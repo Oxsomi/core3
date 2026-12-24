@@ -31,13 +31,15 @@
 typedef enum ETextureFormat ETextureFormat;
 typedef enum EDepthStencilFormat EDepthStencilFormat;
 typedef struct CharString CharString;
+typedef struct JsonWriter JsonWriter;
 
 typedef enum EGraphicsDeviceType {
 	EGraphicsDeviceType_Dedicated,
 	EGraphicsDeviceType_Integrated,
 	EGraphicsDeviceType_Simulated,
 	EGraphicsDeviceType_CPU,
-	EGraphicsDeviceType_Other
+	EGraphicsDeviceType_Other,
+	EGraphicsDeviceType_Count
 } EGraphicsDeviceType;
 
 typedef enum EGraphicsVendorId {
@@ -500,6 +502,8 @@ typedef struct GraphicsDeviceCapabilities {
 
 	U64 maxBufferSize;
 	U64 maxAllocationSize;
+	U64 maxBufferDescriptorRange;        //Most bytes one buffer descriptor may span
+	U64 minBufferViewOffsetAlignment;    //A buffer descriptor's start is a multiple of this (a power of two, at least 4)
 
 } GraphicsDeviceCapabilities;
 
@@ -557,6 +561,15 @@ typedef enum EGraphicsApi {
 } EGraphicsApi;
 
 void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *deviceInfo, Bool printCapabilities);
+
+//Writes the device as one JSON object, with the platform and architecture of this build: names and driver, every capability
+// that is set by its name in the tables below, limits and memory.
+//Experimental capabilities are in the normal lists too, as they are in the flags.
+//tools/device_matrix.py reads this format.
+
+Bool GraphicsDeviceInfo_writeJson(JsonWriter *w, EGraphicsApi api, const GraphicsDeviceInfo *deviceInfo, Error *e_rr);
+
+extern const C8 *EGraphicsDeviceType_names[EGraphicsDeviceType_Count];
 
 //Every capability bit by name, bit indexed: entry i names 1 << i, and a bit with nothing behind it is named
 // ReservedN so the tables stay dense and a name can never silently resolve to the wrong bit.

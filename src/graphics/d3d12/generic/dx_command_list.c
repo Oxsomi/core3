@@ -644,6 +644,25 @@ void DxGraphicsDevice_breadcrumb(
 	buffer->lpVtbl->WriteBufferImmediate(buffer, 1, &param, &mode);
 }
 
+//ClearRenderTargetView takes floats and converts them to the format, so an integer clear value
+// goes in as the float of its value, exact up to 2^24 (every 8- and 16-bit integer format).
+
+static void DxCommandList_clearColor(ETextureFormatId formatId, ClearColor color, F32 out[4]) {
+
+	const ETexturePrimitive prim = ETextureFormat_getPrimitive(ETextureFormatId_unpack[formatId]);
+
+	for(U8 c = 0; c < 4; ++c) {
+
+		if(prim == ETexturePrimitive_UInt)
+			out[c] = (F32) color.coloru[c];
+
+		else if(prim == ETexturePrimitive_SInt)
+			out[c] = (F32) color.colori[c];
+
+		else out[c] = color.colorf[c];
+	}
+}
+
 void DX_WRAP_FUNC(CommandList_process)(
 	CommandList *commandList,
 	GraphicsDeviceRef *deviceRef,
@@ -732,7 +751,10 @@ void DX_WRAP_FUNC(CommandList_process)(
 				//Reuse the same descriptor, it's useless.
 
 				D3D12_CPU_DESCRIPTOR_HANDLE curr = createTempRTV(deviceExt, 0, cpuDesc, heap, active);
-				buffer->lpVtbl->ClearRenderTargetView(buffer, curr, image.color.colorf, 0, NULL);
+
+				F32 clearColor[4];
+				DxCommandList_clearColor(TextureRef_getUnifiedTexture(active, NULL).textureFormatId, image.color, clearColor);
+				buffer->lpVtbl->ClearRenderTargetView(buffer, curr, clearColor, 0, NULL);
 			}
 
 			break;
@@ -1063,12 +1085,17 @@ void DX_WRAP_FUNC(CommandList_process)(
 				UnifiedTexture utex = TextureRef_getUnifiedTexture(active, NULL);
 				Bool hasRect = I32x2_neq2(startRender->size, I32x2_create2(utex.width, utex.height));
 
-				if(((startRender->clearMask & startRender->activeMask) >> i) & 1)
-					buffer->lpVtbl->ClearRenderTargetView(
-						buffer, curr, attachmentsj->color.colorf, hasRect ? 1 : 0, hasRect ? &rect : NULL
-					);
+				if(((startRender->clearMask & startRender->activeMask) >> i) & 1) {
 
-				else if(!(((startRender->preserveMask & startRender->activeMask) >> i) & 1)) {
+					F32 clearColor[4];
+					DxCommandList_clearColor(utex.textureFormatId, attachmentsj->color, clearColor);
+
+					buffer->lpVtbl->ClearRenderTargetView(
+						buffer, curr, clearColor, hasRect ? 1 : 0, hasRect ? &rect : NULL
+					);
+				}
+
+				else if(active && !(((startRender->preserveMask & startRender->activeMask) >> i) & 1)) {
 
 					DxUnifiedTexture *tex = TextureRef_getCurrImgExtT(active, Dx, 0);
 
@@ -1157,7 +1184,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 			}
 
 			buffer->lpVtbl->OMSetRenderTargets(
-				buffer, j,
+				buffer, startRender->colorCount,
 				&cpuDesc, true,
 				!startRender->depthStencil ? NULL : &dsv
 			);
@@ -2048,30 +2075,76 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 				Bool isImage = TextureRef_isTexture(transition.resource);
 				Bool isDepthStencil = TextureRef_isDepthStencil(transition.resource);
-				Bool isShaderRead = transition.type == ETransitionType_ShaderRead;
+				const Bool isWrite = (transition.type & ETransitionType_IsWrite) != 0;
+				Bool isShaderRead = !isWrite && (transition.type & ETransitionType_ShaderRead);
 
 				D3D12_BARRIER_LAYOUT layout = D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS;
 				D3D12_BARRIER_ACCESS access = 0;
 
-				access = isShaderRead ? D3D12_BARRIER_ACCESS_SHADER_RESOURCE : D3D12_BARRIER_ACCESS_UNORDERED_ACCESS;
+				if(isImage)
+					access = isShaderRead ? D3D12_BARRIER_ACCESS_SHADER_RESOURCE : D3D12_BARRIER_ACCESS_UNORDERED_ACCESS;
 
-				//A readable uniform buffer is read through CONSTANT_BUFFER rather than SHADER_RESOURCE;
-				// both can apply when a buffer carries ShaderRead and the uniform usage at once
+				else {
 
-				if (
-					isShaderRead && !isImage &&
-					transition.resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer &&
-					(DeviceBufferRef_ptr(transition.resource)->usage & EDeviceBufferUsage_Uniform)
-				) {
+					if(isShaderRead) {
 
-					access |= D3D12_BARRIER_ACCESS_CONSTANT_BUFFER;
+						access = D3D12_BARRIER_ACCESS_SHADER_RESOURCE;
 
-					if(!(DeviceBufferRef_ptr(transition.resource)->resource.flags & EGraphicsResourceFlag_ShaderRead))
-						access &=~ D3D12_BARRIER_ACCESS_SHADER_RESOURCE;
+						//A readable uniform buffer is read through CONSTANT_BUFFER rather than SHADER_RESOURCE;
+						// both can apply when a buffer carries ShaderRead and the uniform usage at once
+
+						if (
+							transition.resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer &&
+							(DeviceBufferRef_ptr(transition.resource)->usage & EDeviceBufferUsage_Uniform)
+						) {
+							access |= D3D12_BARRIER_ACCESS_CONSTANT_BUFFER;
+							if(!(DeviceBufferRef_ptr(transition.resource)->resource.flags & EGraphicsResourceFlag_ShaderRead))
+								access &=~ D3D12_BARRIER_ACCESS_SHADER_RESOURCE;
+						}
+					}
+
+					if(transition.type == ETransitionType_ShaderWrite)
+						access |= D3D12_BARRIER_ACCESS_UNORDERED_ACCESS;
 				}
 
 				if(isImage)
 					layout = isShaderRead ? D3D12_BARRIER_LAYOUT_SHADER_RESOURCE : D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS;
+
+				//Each buffer read bit adds its own stage and access; this runs outside the !pipelineStage gate
+				// because a combined read already has a stage mask.
+
+				if(!isImage) {
+
+					if(transition.type & ETransitionType_Vertex) {
+						pipelineStage |= D3D12_BARRIER_SYNC_VERTEX_SHADING;
+						access |= D3D12_BARRIER_ACCESS_VERTEX_BUFFER;
+					}
+
+					if(transition.type & ETransitionType_Index) {
+						pipelineStage |= D3D12_BARRIER_SYNC_INDEX_INPUT;
+						access |= D3D12_BARRIER_ACCESS_INDEX_BUFFER;
+					}
+
+					if(transition.type & ETransitionType_Indirect) {
+						pipelineStage |= D3D12_BARRIER_SYNC_EXECUTE_INDIRECT;
+						access |= D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT;
+					}
+
+					if(!isWrite && (transition.type & ETransitionType_CopyRead)) {
+						pipelineStage |= D3D12_BARRIER_SYNC_COPY;
+						access |= D3D12_BARRIER_ACCESS_COPY_SOURCE;
+					}
+
+					if(transition.type & ETransitionType_Predicate) {
+						pipelineStage |= D3D12_BARRIER_SYNC_PREDICATION;
+						access |= D3D12_BARRIER_ACCESS_PREDICATION;
+					}
+
+					if(transition.type == ETransitionType_CopyWrite) {
+						pipelineStage |= D3D12_BARRIER_SYNC_COPY;
+						access |= D3D12_BARRIER_ACCESS_COPY_DEST;
+					}
+				}
 
 				if(!pipelineStage)
 					switch ((ETransitionType) transition.type) {
@@ -2134,26 +2207,6 @@ void DX_WRAP_FUNC(CommandList_process)(
 							pipelineStage =  D3D12_BARRIER_SYNC_COPY;
 							access = D3D12_BARRIER_ACCESS_COPY_DEST;
 							layout = D3D12_BARRIER_LAYOUT_COMMON;
-							break;
-
-						case ETransitionType_Indirect:
-							pipelineStage = D3D12_BARRIER_SYNC_EXECUTE_INDIRECT;
-							access = D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT;
-							break;
-
-						case ETransitionType_Predicate:
-							pipelineStage = D3D12_BARRIER_SYNC_PREDICATION;
-							access = D3D12_BARRIER_ACCESS_PREDICATION;
-							break;
-
-						case ETransitionType_Index:
-							pipelineStage = D3D12_BARRIER_SYNC_INDEX_INPUT;
-							access = D3D12_BARRIER_ACCESS_INDEX_BUFFER;
-							break;
-
-						case ETransitionType_Vertex:
-							pipelineStage = D3D12_BARRIER_SYNC_VERTEX_SHADING;
-							access = D3D12_BARRIER_ACCESS_VERTEX_BUFFER;
 							break;
 
 						default:

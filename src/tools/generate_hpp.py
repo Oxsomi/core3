@@ -295,11 +295,12 @@ def classify(func, spec):
 
 	return "static", None
 
-def emitParams(params, spec, skipSelf, allocName, resultIndex=-1, bindAlloc=True):
+def emitParams(params, spec, skipSelf, allocName, resultIndex=-1, bindAlloc=True, defaults=None):
 	"""C++ parameter list plus the argument list to forward to C.
 
 	skipSelf binds the leading parameter to the wrapped object, resultIndex binds an out-parameter to it
-	(constructors); both disappear from the C++ signature.
+	(constructors); both disappear from the C++ signature. defaults maps a parameter name to a C++
+	default (the spec's paramDefaults); C itself has no syntax for one.
 	"""
 
 	decl = []
@@ -332,6 +333,13 @@ def emitParams(params, spec, skipSelf, allocName, resultIndex=-1, bindAlloc=True
 		# where leaving the Bool out would bind the Error* to it.
 		if p.type == "Bool" and not p.array:
 			decl.append(f"BoolArg {p.name}")
+			call.append(p.name)
+			continue
+
+		# A spec-declared default makes the parameter optional for C++ callers; the C declaration stays
+		# the source of truth for the type and name, and the forwarded argument never changes.
+		if defaults and p.name in defaults:
+			decl.append(f"{qualify(p.type)}{p.name}{p.array} = {defaults[p.name]}")
 			call.append(p.name)
 			continue
 
@@ -434,7 +442,8 @@ def emitClass(spec, funcs):
 
 		decl, call = emitParams(
 			func.params, spec, isMethod, allocName, len(func.params) - 2 if isCtor else -1,
-			bindAlloc=isMethod or isCtor
+			bindAlloc=isMethod or isCtor,
+			defaults=spec.get("paramDefaults", {}).get(func.name)
 		)
 
 		ret = qualify(func.ret)

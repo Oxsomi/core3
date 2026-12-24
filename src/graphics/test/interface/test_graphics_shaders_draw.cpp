@@ -211,20 +211,21 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 		"//OxC3_gtest/test_shaders/test_logicop_vs.oiSH",
 		"//OxC3_gtest/test_shaders/test_logicop_ps.oiSH",
 		"//OxC3_gtest/test_shaders/test_draw_dualsrc_ps.oiSH",
-		"//OxC3_gtest/test_shaders/test_vertex_slot_vs.oiSH"
+		"//OxC3_gtest/test_shaders/test_vertex_slot_vs.oiSH",
+		"//OxC3_gtest/test_shaders/test_draw_second_target_ps.oiSH"
 	};
 
 	//An SHFile has no handle of its own, so the whole set gets one guard that frees on every exit path.
 
 	struct OwnedFiles {
 
-		c::SHFile files[11] = {};
+		c::SHFile files[12] = {};
 		const c::Allocator *alloc;
 
 		explicit OwnedFiles(const c::Allocator *a) : alloc(a) {}
 
 		~OwnedFiles() {
-			for(c::U64 i = 0; i < 11; ++i)
+			for(c::U64 i = 0; i < 12; ++i)
 				c::SHFile_free(&files[i], alloc);
 		}
 	} owned(alloc);
@@ -232,7 +233,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	c::SHFile *files = owned.files;
 	c::Bool loadedAll = true;
 
-	for(c::U64 i = 0; i < 11; ++i)
+	for(c::U64 i = 0; i < 12; ++i)
 		loadedAll &= gfxtest::loadFile(t, drawShaderPaths[i], files[i]);
 
 	if (!loadedAll) {
@@ -241,7 +242,7 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	}
 
 	c::ListSHFile fileList {};
-	c::ListSHFile_createRefConst(files, 11, &fileList, NULL);
+	c::ListSHFile_createRefConst(files, 12, &fileList, NULL);
 
 	gfx::RenderTexture target, msaaTarget, mrtTarget, logicTarget;
 	gfx::DepthStencil depth;
@@ -486,6 +487,52 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 					}
 				}
 			}
+
+			//Color list whose first slot names no image; the pipeline keeps that slot Undefined.
+			//The pixel shader writes only the second target, so no output lands on the absent slot.
+			{
+				using namespace oxc::c;
+
+				gfx::Pipeline gapPipeline;
+				PipelineGraphicsInfo gapInfo = mrtInfo;
+				gapInfo.attachmentFormatsExt[0] = ETextureFormatId_Undefined;
+				gapInfo.blendState.enable = false;
+
+				if(TestShaders_graphicsPipelineNamed(
+					t, dev, &fileList, 0, 11, "mainSecondTarget", &gapInfo, gapPipeline
+				)) {
+
+					Test_assert(t, "beginGap", commandList.begin(true, e_rr));
+
+					const AttachmentInfo gapColors[2] = {
+						AttachmentInfo{},
+						{ .image = mrtTarget.textureRef(), .load = ELoadAttachmentType_Clear }
+					};
+
+					gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+					Test_assert(t, "scopeGap", (Bool) scope);
+
+					gfx::CommandRender render = scope.render(
+						I32x2_zero, I32x2_create2(8, 8), { gapColors[0], gapColors[1] }, NULL, e_rr
+					);
+
+					Test_assert(t, "gapRenderRecorded: render", (Bool) render);
+					Test_assert(t, "viewportGap", render.setViewportAndScissor(I32x2_zero, I32x2_zero, e_rr));
+					Test_assert(t, "bindGap", render.setGraphicsPipeline(gapPipeline, e_rr));
+					Test_assert(t, "pushGap", render.setPushConstants(drawPush, e_rr));
+					Test_assert(t, "gapRenderRecorded: draw", render.drawUnindexed(3, 1, e_rr));
+
+					DrawPass pass{
+						static_cast<gfx::CommandScope&&>(scope), static_cast<gfx::CommandRender&&>(render), true
+					};
+
+					if(TestShaders_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+						Test_assert(t, "gapSecondTargetPixels: second target",
+							gfxtest::checkPixels(t, dev, emptyList, mrtTarget.textureRef(), 0xFF00CC00u)
+						);
+					}
+				}
+			}
 		}
 	}
 
@@ -540,6 +587,96 @@ extern "C" void Test_graphicsShaderDraw(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 						(void) gfxtest::checkPixels(t, dev, emptyList, logicTarget.textureRef(), 0xF06622FFu);
 				}
 			}
+		}
+	}
+
+	//Clear-only passes on integer attachments: a load clear on a sint target and the ClearImages op on a uint target
+	// write the color, the pull sees the packed bits.
+
+	{
+		using namespace oxc::c;
+
+		static const struct {
+			ETextureFormatId format;
+			ClearColor color;
+			U32 expected;
+			Bool clearImages;
+		} clearRows[] = {
+			{
+				.format = ETextureFormatId_RGBA8i,
+				.color = { .colori = { -3, 5, -7, 9 } },
+				.expected = 0x09F905FDu,
+				.clearImages = false
+			},
+			{
+				.format = ETextureFormatId_RGBA8u,
+				.color = { .coloru = { 1, 2, 3, 4 } },
+				.expected = 0x04030201u,
+				.clearImages = true
+			}
+		};
+
+		for(U64 r = 0; r < sizeof(clearRows) / sizeof(clearRows[0]); ++r) {
+
+			gfx::RenderTexture clearTarget;
+
+			const Bool clearTargetCreated = dev.createRenderTexture(
+				8, 8, clearRows[r].format, EGraphicsResourceFlag_None,
+				"Shader draw clear target", clearTarget, EMSAASamples_Off, nullptr, e_rr
+			);
+
+			Test_assert(t, "clearTargetCreated", clearTargetCreated);
+
+			if(!clearTargetCreated)
+				continue;
+
+			const Bool clearBegun = commandList.begin(true, e_rr);
+			Test_assert(t, "clearBegun", clearBegun);
+
+			gfx::CommandScope clearScope = commandList.scope({}, 1, {}, e_rr);
+
+			const Bool clearScoped = (Bool) clearScope;
+			Test_assert(t, "clearScoped", clearScoped);
+
+			Bool cleared = false;
+
+			if(clearRows[r].clearImages) {
+				const ImageRange clearRange{ U32_MAX, U32_MAX };
+				cleared = clearScope.clearImageu(clearRows[r].color.coloru, clearRange, clearTarget.textureRef(), e_rr);
+				Test_assert(t, "clearImagesRecorded", cleared);
+			}
+
+			else {
+
+				const AttachmentInfo clearAttachment = {
+					.image = clearTarget.textureRef(),
+					.load = ELoadAttachmentType_Clear,
+					.color = clearRows[r].color
+				};
+
+				gfx::CommandRender clearRender = clearScope.render(
+					I32x2_zero, I32x2_create2(8, 8), { clearAttachment }, nullptr, e_rr
+				);
+
+				const Bool clearRendered = (Bool) clearRender;
+				Test_assert(t, "clearLoadRendered", clearRendered);
+
+				const Bool clearRenderEnded = clearRender.end(e_rr);
+				Test_assert(t, "clearLoadEnded", clearRenderEnded);
+
+				cleared = clearRendered && clearRenderEnded;
+			}
+
+			const Bool clearScopeEnded = clearScope.end(e_rr);
+			Test_assert(t, "clearScopeEnded", clearScopeEnded);
+
+			const Bool clearListEnded = commandList.end(e_rr);
+			Test_assert(t, "clearListEnded", clearListEnded);
+
+			const Bool clearRecorded = clearBegun && clearScoped && cleared && clearScopeEnded && clearListEnded;
+
+			if(clearRecorded && gfxtest::submitAndWait(t, dev, commandList))
+				(void) gfxtest::checkPixels(t, dev, emptyList, clearTarget.textureRef(), clearRows[r].expected);
 		}
 	}
 

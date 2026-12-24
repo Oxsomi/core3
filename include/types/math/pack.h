@@ -261,6 +261,10 @@ static inline F32x4 F32x4_unpackRGB10A2(U32 packed) {
 
 static inline I32 I32_packRoundEven(F32 value) {
 
+	//Casting NaN to an integer is UB; map it to zero so a NaN channel packs as zero
+
+	value = F32_packNaNToZero(value);
+
 	const F32 lower = F32_floor(value);
 	const F32 fraction = value - lower;
 	const I32 integer = (I32) lower;
