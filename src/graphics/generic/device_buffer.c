@@ -74,8 +74,8 @@ Bool DeviceBufferRef_markDirty(DeviceBufferRef *buf, U64 offset, U64 count, Erro
 			1, offset + count, bufLen, "DeviceBufferRef_markDirty()::offset+count out of bounds"
 		));
 
-	//The device lock before the buffer's, as on every path that takes both: submit holds the device lock while it
-	// locks the resources pending upload, so the other way round here is an AB-BA against a submit on another thread.
+	//The device lock before the buffer's, as a submit does: it holds the device lock while it locks the resources
+	// pending upload, so the other way round here is an AB-BA against a submit on another thread.
 
 	device = GraphicsDeviceRef_ptr(buffer->resource.device);
 

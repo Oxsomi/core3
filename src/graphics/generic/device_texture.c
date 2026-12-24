@@ -73,8 +73,8 @@ Bool DeviceTextureRef_markDirty(DeviceTextureRef *tex, U16 x, U16 y, U16 z, U16 
 			3, z + l, utex->length, "DeviceTextureRef_markDirty()::z+l out of bounds"
 		));
 
-	//The device lock before the texture's, as on every path that takes both: submit holds the device lock while it
-	// locks the resources pending upload, so the other way round here is an AB-BA against a submit on another thread.
+	//The device lock before the texture's, as a submit does: it holds the device lock while it locks the resources
+	// pending upload, so the other way round here is an AB-BA against a submit on another thread.
 
 	device = GraphicsDeviceRef_ptr(utex->resource.device);
 

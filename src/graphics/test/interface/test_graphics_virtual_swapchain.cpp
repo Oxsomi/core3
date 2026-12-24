@@ -101,87 +101,16 @@ namespace {
 			result->mismatches += texels[i] != texels[0];
 	}
 
-	//Resizes on its own thread, so the probe can see which lock it holds while it waits for the device lock.
+	//Resize and markDirty take the device lock and then the resource's lock, as a submit does. The probe holds the
+	// device lock while a second thread makes the call, and checks that the resource's lock stays free.
 
-	namespace resizeProbe {
+	namespace lockProbe {
 
+		using namespace oxc::gfx;
 		using namespace oxc::c;
 
-		struct ResizeWorker {
+		struct LockWorker {
 			oxc::gfx::Swapchain *swapchain;
-			AtomicI64 entered;
-			AtomicI64 finished;
-			Bool resized;
-		};
-
-		void resizeOnThread(void *ptr) {
-			ResizeWorker *worker = (ResizeWorker*) ptr;
-			AtomicI64_store(&worker->entered, 1);
-			worker->resized = worker->swapchain->resize();
-			AtomicI64_store(&worker->finished, 1);
-		}
-
-		void Test_resizeLockOrder(
-			Test *t,
-			GraphicsDeviceRef *deviceRef,
-			oxc::gfx::Swapchain &swapchain,
-			const Allocator *alloc,
-			Error *e_rr
-		) {
-
-			//The resize worker waits for the device lock.
-			#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
-				Test_print(t, "Web without pthreads, skipping the resize lock order check");
-				return;
-			#endif
-
-			GraphicsDevice *device = RefPtr_data(deviceRef, GraphicsDevice);
-			SpinLock *swapchainLock = &swapchain.data()->lock;
-			ResizeWorker worker = { &swapchain, {}, {}, false };
-			oxc::Thread thread;
-
-			if(!Test_assert(t, "lockDevice", SpinLock_lock(&device->lock, 5 * SECOND) == ELockAcquire_Acquired))
-				return;
-
-			const Bool started = oxc::Thread::init(thread, alloc, resizeOnThread, &worker, e_rr);
-
-			if(Test_assert(t, "resizeThread", started)) {
-
-				for(U64 i = 0; !AtomicI64_load(&worker.entered) && i < 1000; ++i)
-					(void) oxc::Thread::sleep(10 * MS);
-
-				if(Test_assert(t, "resizeWorkerEntered", AtomicI64_load(&worker.entered))) {
-					(void) oxc::Thread::sleep(100 * MS);
-					Test_assert(t, "resizeKeepsSwapchainUnlocked", !AtomicI64_load(&swapchainLock->lockedThreadId));
-				}
-			}
-
-			SpinLock_unlock(&device->lock);
-
-			if(!started)
-				return;
-
-			for(U64 i = 0; !AtomicI64_load(&worker.finished) && i < 1000; ++i)
-				(void) oxc::Thread::sleep(10 * MS);
-
-			if(!Test_assert(t, "resizeFinishes", AtomicI64_load(&worker.finished))) {
-				Test_print(t, "Resize worker timed out");
-				_Exit(1);
-			}
-
-			Test_assert(t, "resizeJoin", thread.join(e_rr));
-			Test_assert(t, "resizeSucceeds", worker.resized);
-		}
-	}
-
-	//Marking a resource dirty takes the device lock and then the resource's lock, as a submit does; the probe holds
-	// the device lock and checks the resource's lock stays free while the mark waits.
-
-	namespace markDirtyProbe {
-
-		using namespace oxc::c;
-
-		struct MarkWorker {
 			oxc::gfx::DeviceBuffer *buffer;
 			oxc::gfx::DeviceTexture *texture;
 			SpinLock *resourceLock;
@@ -190,39 +119,52 @@ namespace {
 			Bool ok;
 		};
 
-		void markOnThread(void *ptr) {
-			MarkWorker *worker = (MarkWorker*) ptr;
+		void callOnThread(void *ptr) {
+
+			LockWorker *worker = (LockWorker*) ptr;
 			AtomicI64_store(&worker->entered, 1);
-			worker->ok = worker->buffer
-				? worker->buffer->markDirty(0, 64, NULL)
-				: worker->texture->markDirty(0, 0, 0, 1, 1, 1, NULL);
+
+			if(worker->swapchain)
+				worker->ok = worker->swapchain->resize();
+
+			else if(worker->buffer)
+				worker->ok = worker->buffer->markDirty(0, 64, NULL);
+
+			else worker->ok = worker->texture->markDirty(0, 0, 0, 1, 1, 1, NULL);
+
 			AtomicI64_store(&worker->finished, 1);
 		}
 
-		//The worker blocks on the device lock the main thread holds; until it gets it, the resource's own lock must
-		// stay free.
-
-		void Test_markOne(
+		void Test_lockOrder(
 			Test *t,
-			GraphicsDevice *device,
-			MarkWorker &worker,
-			oxc::Thread &thread,
+			GraphicsDeviceRef *deviceRef,
+			LockWorker &worker,
 			const C8 *unlockedRow,
 			const C8 *finishesRow,
 			const Allocator *alloc,
 			Error *e_rr
 		) {
+
+			//The worker waits for the device lock.
+			#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+				Test_print(t, "Web without pthreads, skipping a lock order check");
+				return;
+			#endif
+
+			GraphicsDevice *device = RefPtr_data(deviceRef, GraphicsDevice);
+			oxc::Thread thread;
+
 			if(!Test_assert(t, "lockDevice", SpinLock_lock(&device->lock, 5 * SECOND) == ELockAcquire_Acquired))
 				return;
 
-			const Bool started = oxc::Thread::init(thread, alloc, markOnThread, &worker, e_rr);
+			const Bool started = oxc::Thread::init(thread, alloc, callOnThread, &worker, e_rr);
 
-			if(Test_assert(t, "markThread", started)) {
+			if(Test_assert(t, "workerThread", started)) {
 
 				for(U64 i = 0; !AtomicI64_load(&worker.entered) && i < 1000; ++i)
 					(void) oxc::Thread::sleep(10 * MS);
 
-				if(Test_assert(t, "markWorkerEntered", AtomicI64_load(&worker.entered))) {
+				if(Test_assert(t, "workerEntered", AtomicI64_load(&worker.entered))) {
 					(void) oxc::Thread::sleep(100 * MS);
 					Test_assert(t, unlockedRow, !AtomicI64_load(&worker.resourceLock->lockedThreadId));
 				}
@@ -237,29 +179,21 @@ namespace {
 				(void) oxc::Thread::sleep(10 * MS);
 
 			if(!Test_assert(t, finishesRow, AtomicI64_load(&worker.finished))) {
-				Test_print(t, "Mark worker timed out");
+				Test_print(t, "Lock order worker timed out");
 				_Exit(1);
 			}
 
-			Test_assert(t, "markJoin", thread.join(e_rr));
-			Test_assert(t, "markSucceeds", worker.ok);
+			Test_assert(t, "workerJoin", thread.join(e_rr));
+			Test_assert(t, "workerSucceeds", worker.ok);
 		}
 
 		void Test_markDirtyLockOrder(
 			Test *t,
 			GraphicsDeviceRef *deviceRef,
-			oxc::gfx::Device &dev,
+			Device &dev,
 			const Allocator *alloc,
 			Error *e_rr
 		) {
-
-			//The mark worker waits for the device lock.
-			#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
-				Test_print(t, "Web without pthreads, skipping the markDirty lock order check");
-				return;
-			#endif
-
-			GraphicsDevice *device = RefPtr_data(deviceRef, GraphicsDevice);
 
 			//The probe's own resources, so nothing else in the suite sees their marks.
 
@@ -287,17 +221,15 @@ namespace {
 			if(!Test_assert(t, "markUpload", dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr)))
 				return;
 
-			{
-				MarkWorker worker = { &buffer, NULL, &buffer.data()->lock, {}, {}, false };
-				oxc::Thread thread;
-				Test_markOne(t, device, worker, thread, "markDirtyKeepsBufferUnlocked", "markBufferFinishes", alloc, e_rr);
-			}
+			LockWorker bufferWorker = { NULL, &buffer, NULL, &buffer.data()->lock, {}, {}, false };
+			Test_lockOrder(
+				t, deviceRef, bufferWorker, "markDirtyKeepsBufferUnlocked", "markBufferFinishes", alloc, e_rr
+			);
 
-			{
-				MarkWorker worker = { NULL, &texture, &texture.data()->lock, {}, {}, false };
-				oxc::Thread thread;
-				Test_markOne(t, device, worker, thread, "markDirtyKeepsTextureUnlocked", "markTextureFinishes", alloc, e_rr);
-			}
+			LockWorker textureWorker = { NULL, NULL, &texture, &texture.data()->lock, {}, {}, false };
+			Test_lockOrder(
+				t, deviceRef, textureWorker, "markDirtyKeepsTextureUnlocked", "markTextureFinishes", alloc, e_rr
+			);
 
 			//The marks left both resources pending; upload them so neither is freed while pending.
 
@@ -369,9 +301,12 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 
 		c::Test_assert(t, "swapchainRGBA8", tex.textureFormatId == c::ETextureFormatId_RGBA8);
 
-		resizeProbe::Test_resizeLockOrder(t, deviceRef, swapchain, dev.alloc(), e_rr);
+		lockProbe::LockWorker resizeWorker = { &swapchain, NULL, NULL, &swapchain.data()->lock, {}, {}, false };
+		lockProbe::Test_lockOrder(
+			t, deviceRef, resizeWorker, "resizeKeepsSwapchainUnlocked", "resizeFinishes", dev.alloc(), e_rr
+		);
 
-		markDirtyProbe::Test_markDirtyLockOrder(t, deviceRef, dev, dev.alloc(), e_rr);
+		lockProbe::Test_markDirtyLockOrder(t, deviceRef, dev, dev.alloc(), e_rr);
 
 		CommandList commandList;
 
