@@ -225,7 +225,7 @@ extern "C" void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef) {
 				captureStages.list.ptrNonConst[i].binaryId = dev.getFirstShaderEntry(files[meshStages[i].fileId], "main");
 			}
 
-			const c::CharString captureName = c::CharString_createRefCStrConst("Mesh capture pipeline");
+			const CharString captureName = CharString_createRefCStrConst("Mesh capture pipeline");
 
 			const Bool captureCreated = GraphicsDeviceRef_createPipelineGraphics(
 				dev.handle(), &captureFiles, &captureStages.list, &info, &captureName, EPipelineFlags_CaptureISA,

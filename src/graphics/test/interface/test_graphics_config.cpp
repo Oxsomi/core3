@@ -204,6 +204,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 				const SHFile files[] = { meshFile.list, pixelFile.list };
 				const gfx::StageEntry meshStages[] = { { "main", 0 }, { "main", 1 } };
+
 				const PipelineGraphicsInfo meshInfo = {
 					.attachmentFormatsExt = { ETextureFormatId_RGBA8 }, .attachmentCountExt = 1
 				};
