@@ -205,6 +205,41 @@ extern "C" void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef) {
 		!taskOnlyCreated && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 26
 	);
 
+	//Only D3D12 refuses EPipelineFlags_CaptureISA on a mesh pipeline, and only the C call takes pipeline flags
+
+	if(dev.api() == EGraphicsApi_Direct3D12) {
+
+		gfx::OwnedList<ListPipelineStage> captureStages(t->alloc);
+		ListSHFile captureFiles{};
+		PipelineRef *capturePipeline = nullptr;
+		Error captureErr = Error_none();
+
+		const Bool captureListed =
+			ListSHFile_createRefConst(files, 5, &captureFiles, e_rr) &&
+			ListPipelineStage_resize(&captureStages.list, 2, t->alloc, e_rr);
+
+		if(Test_assert(t, "captureIsaMeshSetup", captureListed)) {
+
+			for(U64 i = 0; i < 2; ++i) {
+				captureStages.list.ptrNonConst[i].shFileId = meshStages[i].fileId;
+				captureStages.list.ptrNonConst[i].binaryId = dev.getFirstShaderEntry(files[meshStages[i].fileId], "main");
+			}
+
+			const c::CharString captureName = c::CharString_createRefCStrConst("Mesh capture pipeline");
+
+			const Bool captureCreated = GraphicsDeviceRef_createPipelineGraphics(
+				dev.handle(), &captureFiles, &captureStages.list, &info, &captureName, EPipelineFlags_CaptureISA,
+				emptyLayout.handle(), &capturePipeline, &captureErr
+			);
+
+			Test_assert(t, "captureIsaMeshRefused",
+				!captureCreated && captureErr.genericError == EGenericError_UnsupportedOperation && !captureErr.errorSubId
+			);
+		}
+
+		RefPtr_dec(&capturePipeline);
+	}
+
 	//Drawing
 
 	Bool recorded = false;

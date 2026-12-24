@@ -191,6 +191,34 @@ extern "C" void Test_graphicsConfigVariants(
 			Test_assert(t, "configNoMeshTransition",
 				!scope && err.genericError == EGenericError_UnsupportedOperation && err.errorSubId == 4
 			);
+
+			//A mesh pipeline is refused too, its stages are read from the compiled shaders
+
+			gfxtest::OwnedSHFile meshFile(meshOff.alloc()), pixelFile(meshOff.alloc());
+
+			if (
+				(base.flags.features & EGraphicsFeatures_DirectRendering) &&
+				gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_mesh_ms.oiSH", meshFile.list) &&
+				gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_flat_ps.oiSH", pixelFile.list)
+			) {
+
+				const SHFile files[] = { meshFile.list, pixelFile.list };
+				const gfx::StageEntry meshStages[] = { { "main", 0 }, { "main", 1 } };
+				const PipelineGraphicsInfo meshInfo = {
+					.attachmentFormatsExt = { ETextureFormatId_RGBA8 }, .attachmentCountExt = 1
+				};
+
+				gfx::Pipeline meshPipeline;
+				Error meshErr = Error_none();
+
+				const Bool meshCreated = meshOff.createGraphicsPipelineSpan(
+					meshInfo, files, 2, meshStages, 2, "No mesh pipeline", meshPipeline, {}, nullptr, &meshErr
+				);
+
+				Test_assert(t, "configNoMeshPipeline",
+					!meshCreated && meshErr.genericError == EGenericError_UnsupportedOperation && meshErr.errorSubId == 12
+				);
+			}
 		}
 	}
 
