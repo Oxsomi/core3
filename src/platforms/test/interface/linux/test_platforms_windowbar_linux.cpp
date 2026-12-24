@@ -21,6 +21,8 @@
 //platforms/test/interface/linux/test_platforms_windowbar_linux.cpp
 //The linux window bar rows: the reuse decision of LWindow_initBar is pure state, inspected without a compositor.
 
+#include <assert.h>
+
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
