@@ -19,7 +19,6 @@
 */
 
 //types/container/test/test_types_container_string_unicode.cpp
-//No known length limit: the units are counted first and the result reserved once, not once per code point.
 
 #include "types/container/string.hpp"
 
@@ -60,7 +59,7 @@ namespace {
 
 extern "C" void Test_stringUnicode(Test *t) {
 
-	Test_setModule(t, "StringUnicode no limit growth");
+	Test_setModule(t, "CharString from UTF16/UTF32 without limit");
 
 	const U64 units = 4096;
 	U16 utf16[4097] = { 0 };
@@ -74,13 +73,8 @@ extern "C" void Test_stringUnicode(Test *t) {
 	CountAlloc counter = { t->alloc, 0 };
 	const Allocator counting = { .ptr = &counter, .alloc = countAlloc, .free = countFree };
 
-	//The creates are C functions with a CharString out-param and no oxc::String equivalent, so the raw
-	// CharString goes through String::adopt: it owns the string and frees it with the counting allocator.
-
 	oxc::String result(counting);
 	CharString raw = CharString_createNull();
-
-	//UTF16: 4096 'a' units plus a NUL, no known length limit.
 
 	Error e = Error_none();
 	const Bool ok = CharString_createFromUTF16(utf16, U64_MAX, &counting, &raw, &e);
@@ -105,8 +99,6 @@ extern "C" void Test_stringUnicode(Test *t) {
 		t, "createFromUTF16 lone high surrogate refused",
 		!loneOk && loneErr.genericError == EGenericError_OutOfBounds && loneErr.paramId == 1
 	);
-
-	//UTF32: 4096 'a' units plus a NUL, no known length limit; the error pointer stays NULL.
 
 	counter.allocations = 0;
 	raw = CharString_createNull();
