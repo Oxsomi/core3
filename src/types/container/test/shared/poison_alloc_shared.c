@@ -31,7 +31,9 @@ Bool Poison_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
 
 	Bool s_uccess = true;
 
-	(void) allocator;
+	if(((const PoisonAlloc*) allocator)->refuse)
+		retError(clean, Error_outOfMemory(0, "Poison_alloc() was told to refuse"));
+
 	if(!output)
 		retError(clean, Error_nullPointer(2, "Poison_alloc()::output is required"));
 
@@ -49,11 +51,8 @@ clean:
 void Poison_free(void *allocator, Buffer buf) {
 
 	PoisonAlloc *p = (PoisonAlloc*) allocator;
-	const U64 len = Buffer_length(buf);
-	U8 *dst = buf.ptrNonConst;
 
-	for(U64 i = 0; i < len; ++i)
-		dst[i] = 0xDD;
+	Buffer_setAllToU8(buf, 0xDD, NULL);
 
 	if(p->count < 16)
 		p->blocks[p->count++] = buf.ptrNonConst;

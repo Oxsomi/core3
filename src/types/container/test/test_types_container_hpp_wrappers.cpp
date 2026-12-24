@@ -201,6 +201,18 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 
 			const Bool inserted = s.insert(3, s.view().substr(1, 4), e_rr);
 			Test_assert(t, "String: insert own view across the position", inserted && s == StringView("abcbcdedef"));
+
+			//createCopy and format keep the old contents if they fail
+
+			Test_assert(t, "String: refused seed", s.createCopy(StringView("keep me"), e_rr));
+			poisonState.refuse = true;
+
+			Test_assert(t, "String: createCopy refused", !s.createCopy(StringView("new"), nullptr));
+			Test_assert(t, "String: createCopy refused keeps old", s == StringView("keep me"));
+			Test_assert(t, "String: format refused", !s.format(nullptr, "[%s]", "x"));
+			Test_assert(t, "String: format refused keeps old", s == StringView("keep me"));
+
+			poisonState.refuse = false;
 		}
 
 		Poison_release(&poisonState);
