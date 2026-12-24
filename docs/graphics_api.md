@@ -2051,7 +2051,7 @@ drawIndirect transitions the input buffer to IndirectDraw. This means that the b
 
 Sets the primitive buffers (vertex + index buffer(s)) for use by draw commands such as draw, drawIndirect and drawIndirectCountExt. The buffers need the Vertex and/or Index usage set if they're used for that purpose. In the same scope of the setPrimitiveBuffers it is illegal to transition the subresource(s) back to a different state or to write/read from other sources that use it (check the Scope section of this document). The vertex buffer(s) need to have the same layout as specified in the pipeline and the ranges specified by the draw calls (such as count and offset) need to match up as well.
 
-`vertexOffsets` and `indexOffset` bind each buffer from a byte offset, so several streams or meshes can live in one buffer (a vertex stream per offset, the indices at another). An offset has to be a multiple of 4, the floor WebGPU and Metal hold vertex and index offsets to, and inside its buffer; a slot without a buffer keeps offset 0. All 16 vertex slots are validated and transitioned.
+`vertexOffsets` and `indexOffset` bind each buffer from a byte offset, so several streams or meshes can live in one buffer (a vertex stream per offset, the indices at another). Read usages of one buffer in a scope (vertex, index, indirect arguments, shader read, copy read and a scope predicate) combine into one transition; a write or any other usage combined with a different one is refused. An offset has to be a multiple of 4, the floor WebGPU and Metal hold vertex and index offsets to, and inside its buffer; a slot without a buffer keeps offset 0. All 16 vertex slots are validated and transitioned.
 
 ```c
 SetPrimitiveBuffersCmd primitiveBuffers = (SetPrimitiveBuffersCmd) {
@@ -2309,7 +2309,7 @@ startScope		//Transitions resources
     endScope
 ```
 
-Because a scope hoists the transitions of operations such as clearImages, copyImages, copyBuffers, drawIndirect(Count), setPrimitiveBuffers it is impossible to use the same (sub)resource in the same scope for different usages (be it copy/shader write/read). If this is the case then a separate scope is needed.
+Because a scope hoists the transitions of operations such as clearImages, copyImages, copyBuffers, drawIndirect(Count), setPrimitiveBuffers it is impossible to use the same (sub)resource in the same scope for different usages (be it copy/shader write/read). If this is the case then a separate scope is needed. The exception is reading a buffer in several ways at once (vertex, index, indirect arguments, shader read, copy read, predicate), which is allowed; writes are never combined with another usage.
 
 A scope's barriers all run at its start, and none between the work inside it: its dispatches, draws and ray dispatches may run concurrently and in any order, on both APIs. Putting work in one scope is how a caller says it belongs together, so it is also how a caller lets it overlap. Anything that has to see another command's writes, or has to finish before another command writes what it reads, goes in a later scope. OxC3 can't check this: shaders reach resources through bindless handles, so it never sees which bytes a dispatch reads or writes. Two dispatches in one scope may write the same resource only where their writes can't collide (disjoint elements, or atomics where order doesn't matter).
 

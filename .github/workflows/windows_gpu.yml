@@ -1,0 +1,73 @@
+name: Windows x64 D3D12+Vulkan dynamic (Radeon)
+
+# Only a push to main or a run started by hand. Both need write access to the repository, which is what keeps forks
+# and outside pull requests off the self-hosted machines these jobs run on.
+# Never add a trigger anyone else can cause (pull_request, pull_request_target, issue_comment, workflow_run).
+# _ci_green.yml waits for every workflow of a commit, so a release also waits for these cards.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+# Every job here can only read: a self-hosted machine holds the token for as long as the job runs.
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# The Windows counterpart of linux_gpu.yml: builds each configuration once, without a GPU, and runs the suites that need
+# one on real Radeon cards with AMD's own driver, with validation on.
+# The build links both backends dynamically, so one run of the suites covers Direct3D12 and Vulkan on each card.
+# A card is on Linux until a job here waits for it: the machine then hands it to a throwaway Windows VM, which runs that
+# one job and is deleted. A test job therefore stays queued for some minutes before it starts.
+
+jobs:
+
+  # The suites that need no device give the same result on every card, so they run once, here, and the GPU suites
+  # are handed off (see linux_gpu.yml).
+  # The runner is a VM that keeps its Conan cache between runs, so there is no hosted cache to restore.
+
+  build:
+    uses: ./.github/workflows/_build.yml
+    with:
+      name: Windows x64 D3D12+Vulkan dynamic (Radeon), build
+      runner: '["self-hosted", "windows", "win-build"]'
+      os: windows
+      self_hosted: true
+      build_flags: '-dynamic_linking True -o forceVulkan=True -o cliGraphics=False'
+      ctest_flags: '-ctest_exclude_labels gpu'
+      graphics_validation: true
+      python_cmd: python
+      # Per repository, since other repositories share the machine, and per run attempt, so a rerun neither reads
+      # nor overwrites what an earlier attempt wrote.
+      handoff: C:/ci/builds/${{ github.repository }}/${{ github.run_id }}-${{ github.run_attempt }}
+      hook_name: Windows-x64-gpu-build
+    secrets:
+      WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+
+  # OXC3_TEST_GPU makes a run that finds no Radeon fail instead of skipping, and leaves out WARP, which every hosted
+  # Windows job already covers.
+
+  test:
+    needs: build
+    strategy:
+      # One card failing says nothing about the others.
+      fail-fast: false
+      matrix:
+        # Every card that has a Windows VM, by its runner label; the only list of them in this workflow.
+        gpu: [rdna1, rdna2, rdna3, rdna4]
+    uses: ./.github/workflows/_handoff_test.yml
+    with:
+      name: Windows x64 D3D12+Vulkan dynamic (Radeon), ${{ matrix.gpu }}
+      runner: '["self-hosted", "windows", "${{ matrix.gpu }}"]'
+      handoff: ${{ needs.build.outputs.handoff }}
+      test_command: python build.py $HANDOFF_FLAGS -ctest_stage run -ctest_labels gpu -handoff "$HANDOFF_DIR"
+      python_cmd: python
+      test_env: |
+        OXC3_TEST_VALIDATION=1
+        OXC3_TEST_TRACE=1
+        OXC3_TEST_GPU=Radeon
+      hook_name: Windows-x64-gpu-${{ matrix.gpu }}
+    secrets:
+      WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
