@@ -28,12 +28,16 @@
 	extern "C" {
 #endif
 
+//Requires 1 to 255 characters, no leading or trailing space, no trailing dot and no legacy DOS device name.
 Bool CharString_isValidFileName(const CharString str);
+
+//Each part must be a valid file name or . or ..; drive prefixes are accepted only where the platform has drives.
 Bool CharString_isValidFilePath(CharString str);
 
 //Sensitive and InsensitiveAscii compare unsigned bytes (A-Z folded under InsensitiveAscii).
 //Insensitive compares folded code points; a byte that doesn't start valid UTF-8 compares as itself, after every
 // code point.
+//A null string compares as an empty one.
 ECompareResult CharString_compare(const CharString *a, const CharString *b, EStringCase caseSensitive);
 
 static inline ECompareResult CharString_compareSensitive(const CharString *a, const CharString *b) {
@@ -49,6 +53,7 @@ static inline ECompareResult CharString_compareInsensitiveAscii(const CharString
 }
 
 //A C8 overload matches one byte, and either insensitive case only folds A-Z there (see EStringCase).
+//The offset indexes from the start for startsWith and back from the end for endsWith; at or past the end it gives false.
 
 static inline Bool CharString_startsWith(const CharString str, C8 c, EStringCase caseSensitive, U64 off) {
 	return CharString_length(str) > off && str.ptr && C8_matches(str.ptr[off], c, caseSensitive);
@@ -70,6 +75,8 @@ Bool CharString_startsWithString(const CharStringSensOff *strSensOff, const Char
 Bool CharString_endsWithString(const CharStringSensOff *strSensOff, const CharString *other);
 
 U64 CharString_countAll(const CharStringSensOff *strSensOff, C8 c);
+
+//Counts non-overlapping occurrences from off to the end of the string.
 U64 CharString_countAllString(const CharStringSensOff *strSensOff, const CharString *other);
 
 typedef struct CharStringSensOffLen {
@@ -79,6 +86,7 @@ typedef struct CharStringSensOffLen {
 	U64 len;
 } CharStringSensOffLen;
 
+//Gives U64_MAX when not found or when off and len don't fit the string; a zero len runs to the end.
 U64 CharString_findFirst(const CharStringSensOffLen *strSensOffLen, C8 c);
 U64 CharString_findLast(const CharStringSensOffLen *strSensOffLen, C8 c);
 
@@ -110,10 +118,13 @@ Bool CharString_equalsCString(const CharString *s, const C8 *literal, EStringCas
 Bool CharString_equals(const CharString s, C8 c, EStringCase caseSensitive);
 
 //Numeric parsers leave the output unchanged on failure.
+//The nyto, hex, oct and bin parsers take an optional case insensitive 0n, 0x, 0o or 0b prefix.
 
 Bool CharString_parseNyto(CharString s, U64 *result);
 Bool CharString_parseHex(CharString s, U64 *result);
 Bool CharString_parseDec(const CharString s, U64 *result);
+
+//Accepts a leading - or +, and the most negative decimal gives I64_MIN.
 Bool CharString_parseDecSigned(CharString s, I64 *result);
 
 //Decimal syntax permits a sign, decimal point, exponent and optional f/F suffix.
@@ -124,6 +135,9 @@ Bool CharString_parseDouble(CharString s, F64 *result);
 Bool CharString_parseFloat(const CharString s, F32 *result);
 Bool CharString_parseOct(CharString s, U64 *result);
 Bool CharString_parseBin(CharString s, U64 *result);
+
+//A leading 0 reads octal only when a digit or o/O follows it, so 08 fails and a lone 0 reads decimal.
+//0x, 0b and 0n read their base and anything else reads decimal.
 Bool CharString_parseU64(const CharString s, U64 *result);
 
 #define CharString_matchesPattern(testFunc, ...)                                \
@@ -148,6 +162,7 @@ Bool CharString_parseU64(const CharString s, U64 *result);
 		) ? CharString_length(other) : 0                                          \
 	)
 
+//The isNyto, isHex, isOct and isBin checks take their 0n, 0x, 0o or 0b prefix optionally.
 //[0-9A-Za-z_$]+
 static inline Bool CharString_isNyto(const CharString s) {
 	CharString_matchesPatternNum(C8_isNyto, "0n");
@@ -200,7 +215,8 @@ static inline Bool CharString_isUnsignedNumber(const CharString s) {
 //Checks decimal parser syntax without restricting its numeric range.
 Bool CharString_isFloat(const CharString s);
 
-//Cut will return a reference into the current string to avoid copies
+//Cut will return a reference into the current string to avoid copies.
+//A zero length runs to the end of the string; result must be null or already a ref.
 
 Bool CharString_cut(const CharString *s, U64 off, U64 length, CharString *result);
 

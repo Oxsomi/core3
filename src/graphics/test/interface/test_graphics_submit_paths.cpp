@@ -25,22 +25,20 @@
 //  GraphicsDevice/submitSwapchainOnly - a frame carrying swapchains and no command lists
 //  GraphicsDevice/submitFlush         - uploads crossing flushThreshold, which splits the submit mid recording
 //  GraphicsDevice/submitFailure       - a frame whose recording fails, and the frames in flight after it
+//  GraphicsDevice/submitArguments     - the argument refusals of Device::submit and Device::submitJob
 //
-//The flush and failure modules reach into the device's own bookkeeping (flushThreshold, completedSubmitId, the
-//throttled log counters), which the C++ layer deliberately does not expose; those go through the C struct.
+//The flush and failure modules reach into the device's own bookkeeping (flushThreshold, the throttled log counters),
+// which the C++ layer deliberately does not expose; those go through the C struct.
 
 #include <stdlib.h>
 
+#include "types/base/lock.hpp"
+#include "types/base/thread.hpp"
 #include "test_graphics_shared.hpp"
-
-//Log::errorLn is the C++ front for Log_errorLnx; the x macros name ELogOptions_NewLine unqualified and so
-//cannot be reached through the c namespace.
 
 #include "types/container/log.hpp"
 
 namespace oxc { namespace c {
-	#include "types/base/atomic.h"
-	#include "types/base/thread.h"
 	#include "types/base/time.h"
 	#include "types/container/buffer.h"
 	#include "types/container/memory_stream.h"
@@ -131,13 +129,103 @@ namespace {
 
 			if(c::Time_now() - start > w->limit) {
 				Log::errorLn(*w->alloc, "%s didn't finish within its time limit, the device is likely wedged", w->what);
-				_Exit(1);
+				c::Platform_exit(1);
 			}
 
 			c::Thread_sleep(50 * c::MS);
 		}
 	}
 }
+
+namespace oxc { namespace gfxtest {
+
+	using namespace c;
+	using namespace gfx;
+
+	struct RecordingWait {
+		AtomicI64 begun;
+		AtomicI64 release;
+		AtomicI64 finished;
+		oxc::gfx::CommandList *list;
+	};
+
+	static void recordingWorker(void *ptr) {
+
+		RecordingWait *w = (RecordingWait*) ptr;
+		Error werr = Error_none();
+
+		if(!w->list->begin(true, &werr)) {
+			AtomicI64_store(&w->finished, -1);
+			return;
+		}
+
+		AtomicI64_store(&w->begun, 1);
+
+		const Ns start = Time_now();
+
+		while(!AtomicI64_load(&w->release) && Time_now() - start < 10 * SECOND)
+			(void) oxc::Thread::sleep(MS);
+
+		AtomicI64_store(&w->finished, w->list->end(&werr) ? 1 : -1);
+	}
+
+	void submitRefusesRecordingList(Test *t, Device &dev, const Allocator *alloc, const C8 *row) noexcept {
+
+		//Web without pthreads can't spawn the recording thread.
+
+		#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+			(void) t; (void) dev; (void) alloc; (void) row;
+			return;
+		#endif
+
+		oxc::gfx::CommandList list;
+		oxc::Thread thread;
+		RecordingWait recording = { {}, {}, {}, &list };
+
+		if(!Test_assert(t, "createRecordingList", dev.createCommandList(4 * KIBI, 4, 1, list, true, &t->err)))
+			return;
+
+		if(Test_assert(t, "recordingWorker", oxc::Thread::init(
+			thread, alloc, recordingWorker, &recording, &t->err
+		))) {
+
+			const Ns start = Time_now();
+
+			while (
+				!AtomicI64_load(&recording.begun) && !AtomicI64_load(&recording.finished) &&
+				Time_now() - start < 10 * SECOND
+			)
+				(void) oxc::Thread::sleep(MS);
+
+			if(Test_assert(
+				t, "recordingWorkerBegun",
+				AtomicI64_load(&recording.begun) && !AtomicI64_load(&recording.finished)
+			)) {
+				Error refused = Error_none();
+				const Bool refusedSubmit = !dev.submit({ &list }, {}, 0, 0, &refused);
+
+				Test_assert(
+					t, row,
+					refusedSubmit && refused.genericError == EGenericError_InvalidState &&
+					refused.paramId == 0 && refused.errorSubId == 3
+				);
+			}
+
+			AtomicI64_store(&recording.release, 1);
+
+			const Ns joinStart = Time_now();
+
+			while(!AtomicI64_load(&recording.finished) && Time_now() - joinStart < 10 * SECOND)
+				(void) oxc::Thread::sleep(MS);
+
+			if(!Test_assert(t, "recordingWorkerFinished", AtomicI64_load(&recording.finished) != 0))
+				Platform_exit(1);
+
+			Test_assert(t, "recordingWorkerClosed", AtomicI64_load(&recording.finished) == 1);
+			Test_assert(t, "recordingWorkerJoin", thread.join(&t->err));
+		}
+	}
+}}
 
 //A frame of only swapchains is accepted by GraphicsDeviceRef_submitCommands, so it has to work on every backend:
 // nothing is recorded, nothing executes, and the ring still advances.
@@ -273,9 +361,9 @@ extern "C" void Test_graphicsSubmitFlush(oxc::c::Test *t, oxc::c::GraphicsDevice
 	if(!c::Test_assert(t, "submitBefore", dev.submit({ &emptyList }, {}, 0, 0, &t->err)))
 		return;
 
-	const c::U64 submitBefore = device->submitId;
+	const c::U64 submitBefore = dev.submitId();
 
-	c::Test_assert(t, "beforeNotComplete", device->completedSubmitId < submitBefore);
+	c::Test_assert(t, "beforeNotComplete", dev.completedSubmitId() < submitBefore);
 
 	//Eight 16 KiB textures against a 40 KiB threshold: a split after every third, so the last two upload after the
 	// second split, in the part of the submit that executes last.
@@ -340,8 +428,8 @@ extern "C" void Test_graphicsSubmitFlush(oxc::c::Test *t, oxc::c::GraphicsDevice
 		c::AtomicI64_load(&device->logFolded[slot]) != foldedBefore || c::AtomicI64_load(&device->logLast[slot]) != lastBefore
 	);
 
-	c::Test_assert(t, "splitCompletedBefore", device->completedSubmitId == submitBefore);
-	c::Test_assert(t, "splitNotSelf", device->submitId == submitBefore + 1);
+	c::Test_assert(t, "splitCompletedBefore", dev.completedSubmitId() == submitBefore);
+	c::Test_assert(t, "splitNotSelf", dev.submitId() == submitBefore + 1);
 
 	//The pulls land at the wait below and overwrite cpuData, so clearing the host copy now makes the comparison
 	// one against what the device holds rather than against the source the upload was read from.
@@ -352,7 +440,7 @@ extern "C" void Test_graphicsSubmitFlush(oxc::c::Test *t, oxc::c::GraphicsDevice
 	if(!c::Test_assert(t, "waitSplit", dev.wait(&t->err)))
 		return;
 
-	c::Test_assert(t, "waitCompletesAll", device->completedSubmitId == device->submitId);
+	c::Test_assert(t, "waitCompletesAll", dev.completedSubmitId() == dev.submitId());
 
 	c::U32 intact = 0;
 
@@ -401,6 +489,8 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 	for(c::U32 i = 0; i < fif; ++i)
 		if(!c::Test_assert(t, "warmup", dev.submit({ &emptyList }, {}, 0, 0, &t->err)))
 			return;
+
+	gfxtest::submitRefusesRecordingList(t, dev, alloc, "submitRefusesRecordingList");
 
 	constexpr c::U32 elems = 64;
 	c::U32 source[elems];
@@ -512,4 +602,63 @@ clean:
 
 	c::RefPtr_dec((c::RefPtr**) &sink);
 	c::RefPtr_dec((c::RefPtr**) &stream);
+}
+
+extern "C" void Test_graphicsSubmitArguments(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+
+	Test_setModule(t, "GraphicsDevice/submitArguments");
+
+	Device dev = Device::share(deviceRef);
+	gfx::CommandList list;
+
+	if(!makeEmptyList(t, dev, list))
+		return;
+
+	const auto *l = &list;
+
+	Test_assert(t, "17 lists", dev.submit(
+		{ l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l, l }, {}, 0, 0, &t->err
+	));
+
+	const auto refused = [&](const C8 *name, Bool ok, const Error &err, EGenericError kind, U32 paramId, U32 subId) {
+		Test_assert(t, name, !ok && err.genericError == kind && err.paramId == paramId && err.errorSubId == subId);
+	};
+
+	Error err = Error_none();
+	const Bool nullInLists = dev.submit({ l, nullptr }, {}, 0, 0, &err);
+	refused("null list", nullInLists, err, EGenericError_NullPointer, 1, 0);
+
+	JobQueue queue{};
+	err = Error_none();
+	const Bool nullInChains = dev.submitJob({}, { nullptr }, &queue, 0, 0, &err);
+	refused("null swapchain", nullInChains, err, EGenericError_NullPointer, 2, 0);
+
+	CommandListRef *missing = nullptr;
+	ListCommandListRef lists{};
+
+	if(!Test_assert(t, "list refs", ListCommandListRef_createRefConst(&missing, 1, &lists, &t->err)))
+		return;
+
+	err = Error_none();
+	const Bool nullList = GraphicsDeviceRef_submitCommands(deviceRef, &lists, nullptr, 0, 0, &err);
+	refused("missing command handle", nullList, err, EGenericError_NullPointer, 1, 0);
+
+	SwapchainRef *handles[17]{};
+	ListSwapchainRef chains{};
+
+	if(!Test_assert(t, "swapchain refs", ListSwapchainRef_createRefConst(handles, 17, &chains, &t->err)))
+		return;
+
+	err = Error_none();
+	const Bool tooMany = GraphicsDeviceRef_submitCommands(deviceRef, nullptr, &chains, 0, 0, &err);
+	refused("17 swapchains", tooMany, err, EGenericError_InvalidParameter, 2, 1);
+
+	chains.length = 16;
+	err = Error_none();
+	const Bool atLimit = GraphicsDeviceRef_submitCommands(deviceRef, nullptr, &chains, 0, 0, &err);
+	refused("16 swapchains reach element check", atLimit, err, EGenericError_NullPointer, 2, 0);
 }
