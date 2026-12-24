@@ -195,10 +195,12 @@ jobs:
     # hook_name is in it too, for a caller with more than one job in it; each has a hook name of its own.
     # Without it a superseded push leaves 30 jobs running to completion, each writing a cache entry, which is
     # a large part of why the caches evict each other.
+    # A self-hosted build does finish: main moves faster than the cards test, so cancelling could leave them without a
+    # single finished run on a busy day. GitHub keeps only the newest of the jobs that wait, so they don't pile up.
 
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.hook_name }}
-      cancel-in-progress: true
+      cancel-in-progress: ${{ !inputs.self_hosted }}
 
     # Only meaningful for a job that built with -asan/-ubsan, harmless (empty) everywhere else.
     # LeakSanitizer is off on purpose: the suites already assert their own allocation counts return to zero
@@ -466,8 +468,8 @@ jobs:
         shell: bash
         run: |
           conan remote remove ci >/dev/null 2>&1 || true
-          conan remove "*" --confirm
           rm -f "$(conan config home)"/oxc3_deps_*.json
+          conan remove "*" --confirm
 
       # The remote is set again by every job, because a runner that keeps its Conan home keeps its remotes too.
 

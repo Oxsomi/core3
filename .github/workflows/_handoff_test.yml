@@ -53,11 +53,12 @@ jobs:
     # Time spent waiting for the runner, such as while its card is lent out, doesn't count against it.
     timeout-minutes: 90
 
-    # Per caller and hook name, as in _build.yml: a superseded push cancels its own jobs and nobody else's.
+    # Per caller and hook name, as in _build.yml. A run that started finishes, and only the newest of the ones that wait
+    # for it stays, so frequent pushes skip commits rather than leave every one of them half tested.
 
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.hook_name }}
-      cancel-in-progress: true
+      cancel-in-progress: false
 
     steps:
       - uses: actions/checkout@v4

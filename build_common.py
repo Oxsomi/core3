@@ -41,6 +41,8 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
+import time
 import uuid
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
@@ -511,6 +513,37 @@ def visualStudioNinjaConf(compiler):
 
 	return f'-c tools.microsoft.msbuild:installation_path="{install}" '
 
+# MSBuild builds one project at a time unless it's told a number, and a project is one library or one suite.
+# /MP doesn't make up for that, since it only spreads the files inside a project.
+
+def msbuildConf():
+	return f"-c tools.microsoft.msbuild:max_cpu_count={os.cpu_count()} " if hostSystem() == "Windows" else ""
+
+def msbuildEnv(env = None):
+	"""The environment for a command that may run MSBuild. Unchanged on any other system."""
+
+	if hostSystem() != "Windows":
+		return env
+
+	env = dict(os.environ if env is None else env)
+
+	# MSBuild keeps its worker nodes alive after a build so the next one can reuse them, and they hold
+	# handles on the .tlog files of every project they touched.
+	# A build that aborts leaves them behind, and the next build then cannot delete a tlog it owns
+	# (MSB3061: being used by another process) until they time out on their own.
+	# Each build here configures and builds afresh, so reuse saves nothing worth that.
+
+	env["MSBUILDDISABLENODEREUSE"] = "1"
+
+	# Projects in parallel (msbuildConf) times files in parallel (/MP) would start cores * cores compilers.
+	# With these, MSBuild hands out the compilers itself and holds all projects together to one per core.
+	# MSBuild reads environment variables as properties.
+
+	env["UseMultiToolTask"] = "true"
+	env["EnforceProcessCountAcrossBuilds"] = "true"
+
+	return env
+
 def hostProfileArgs(mode, compiler = None):
 	p = hostProfileForMode(mode, compiler)
 	return f"--profile:build={p} --profile:host={p}"
@@ -746,18 +779,31 @@ def exportSharedRecipes():
 
 def loadHashCache():
 
-	if os.path.isfile(HASH_CACHE_FILE):
-		with open(HASH_CACHE_FILE, "r") as f:
-			return json.load(f)
+	if not os.path.isfile(HASH_CACHE_FILE):
+		return {}
 
-	return {}
+	# Without the hashes conan is only asked about every package again, so a damaged file isn't worth failing over.
+
+	try:
+		with open(HASH_CACHE_FILE, "r") as f:
+			cache = json.load(f)
+	except ValueError:
+		cache = None
+
+	return cache if isinstance(cache, dict) else {}
 
 def saveHashCache(cache):
 
 	os.makedirs(CONAN_HOME, exist_ok=True)
 
-	with open(HASH_CACHE_FILE, "w") as f:
+	# Renamed into place, since a CI job can be cancelled halfway and the next one would then read half a file.
+
+	staging = HASH_CACHE_FILE + ".tmp"
+
+	with open(staging, "w") as f:
 		json.dump(cache, f, indent=2)
+
+	os.replace(staging, HASH_CACHE_FILE)
 
 def pruneDeadGenerators(buildDir):
 	"""Drop CMakeDeps files pointing at a package folder that is no longer in the conan cache.
@@ -820,7 +866,10 @@ def conanCreateIfChanged(packagePath, profile, mode, profileArgs, cache, key=Non
 		print(f"-- Skipping {packagePath} ({mode}), unchanged")
 		return
 
-	run(f"conan create \"{resolved}\" {profileArgs} {options} -s build_type={mode} --build=missing", cwd=ROOT)
+	run(
+		f"conan create \"{resolved}\" {profileArgs} {msbuildConf()}{options} -s build_type={mode} --build=missing",
+		cwd=ROOT, env=msbuildEnv()
+	)
 
 	cache[key] = currentHash
 
@@ -1264,6 +1313,48 @@ def writeHandoff(folder, testDir, mode, flags):
 
 	print(f"-- Handed {len(members)} paths off to {folder} ({size // (1024 * 1024)} MiB)", flush=True)
 
+def fetchShared(path, attempts = 10):
+	"""A local copy of path, as an open file that is gone once closed.
+
+	A VM reads a hand off through a folder its host shares, and now and then a read in the middle of a file fails there
+	(Errno 22). Such a read is tried again from where it stopped. The archive has checksums of its own, so a copy that
+	went wrong anyway doesn't unpack.
+	"""
+
+	local = tempfile.TemporaryFile()
+	size, failed = os.path.getsize(path), 0
+
+	while local.tell() < size:
+
+		error = "it ended early"
+
+		try:
+			with open(path, "rb", buffering=0) as shared:
+
+				shared.seek(local.tell())
+				chunk = shared.read(1 << 17)
+
+				while chunk:
+					local.write(chunk)
+					chunk = shared.read(1 << 17)
+
+		except OSError as e:
+			error = e
+
+		if local.tell() >= size:
+			break
+
+		failed += 1
+		print(f"-- Reading {path} failed at {local.tell()} of {size} bytes, attempt {failed}: {error}", flush=True)
+
+		if failed == attempts:
+			sys.exit(1)
+
+		time.sleep(failed)
+
+	local.seek(0)
+	return local
+
 def readHandoff(folder, flags):
 	"""Unpack the hand off in folder over ROOT, after checking that it belongs to this checkout and these flags.
 
@@ -1308,7 +1399,7 @@ def readHandoff(folder, flags):
 	# Python has it from 3.12, and the older lines from their 2023 security releases on (3.8.17 for 3.8);
 	# an interpreter older than that unpacks without it.
 
-	with tarfile.open(os.path.join(folder, HANDOFF_ARCHIVE), "r:gz") as archive:
+	with fetchShared(os.path.join(folder, HANDOFF_ARCHIVE)) as local, tarfile.open(fileobj=local, mode="r:gz") as archive:
 		if hasattr(tarfile, "data_filter"):
 			archive.extractall(ROOT, filter="data")
 		else:

@@ -87,6 +87,10 @@ and runs all of its suites:
 - Windows continues from its last build and compiles what changed. It starts over by itself if the flags, the compiler,
   the profiles or `_build.yml` changed, or if the last build was cancelled.
 
+A newer push doesn't cancel what is already running here, unlike on the hosted runners. Per build and per card, the run
+that started finishes and only the newest of the waiting ones follows, so on a busy day some commits are skipped but the
+cards always finish testing one.
+
 `nightly.yml` starts both workflows as a full run: from scratch, with every suite. Start one by hand with `full` ticked if
 an incremental build is ever suspected of something.
 

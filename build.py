@@ -215,11 +215,8 @@ def main():
 		generatorConf = f'-c tools.cmake.cmaketoolchain:generator="{ninjaGenerator}" '
 		generatorConf += common.visualStudioNinjaConf(compiler)
 
-	# MSBuild builds one project at a time unless it's told a number, and here a project is one library or one suite.
-	# /MP doesn't make up for that, since it only spreads the files inside a project.
-
-	elif system == "Windows":
-		generatorConf = f"-c tools.microsoft.msbuild:max_cpu_count={os.cpu_count()} "
+	else:
+		generatorConf = common.msbuildConf()
 
 	if system == "Windows":
 		dep_modes = common.ALL_MODES if args.mode is None else [ args.mode ]
@@ -340,22 +337,7 @@ def main():
 			filter(None, [ os.environ.get("LSAN_OPTIONS"), f"suppressions={suppressions}" ])
 		)
 
-	# MSBuild keeps its worker nodes alive after a build so the next one can reuse them, and they hold
-	# handles on the .tlog files of every project they touched.
-	# A build that aborts leaves them behind, and the next build then cannot delete a tlog it owns
-	# (MSB3061: being used by another process) until they time out on their own.
-	# Each build here configures and builds afresh, so reuse saves nothing worth that.
-
-	if system == "Windows":
-		buildEnv = dict(os.environ) if buildEnv is None else buildEnv
-		buildEnv["MSBUILDDISABLENODEREUSE"] = "1"
-
-		# Projects in parallel (max_cpu_count above) times files in parallel (/MP) would start cores * cores compilers.
-		# With these, MSBuild hands out the compilers itself and holds all projects together to one per core.
-		# MSBuild reads environment variables as properties.
-
-		buildEnv["UseMultiToolTask"] = "true"
-		buildEnv["EnforceProcessCountAcrossBuilds"] = "true"
+	buildEnv = common.msbuildEnv(buildEnv)
 
 	# A previous install's generator files for other build types are still globbed in by CMakeDeps, and
 	# they outlive the packages they name.
