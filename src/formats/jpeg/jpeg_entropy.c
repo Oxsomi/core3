@@ -108,9 +108,9 @@ Bool Jpeg_huffDecode(JpegBits *bits, const JpegHuff *table, U8 *symOut) {
 
 	//The next 16 bits, MSB-first: the first buffered bit is the top of the peek, and when fewer
 	// bits are buffered the rest read as zeros.
-	const U32 peek = bits->bitcount >= 16
-		? (U32) (bits->bitbuf >> (bits->bitcount - 16))
-		: (U32) (bits->bitbuf << (16 - bits->bitcount));
+	const U32 peek = bits->bitcount >= 16 ?
+		(U32) (bits->bitbuf >> (bits->bitcount - 16)) :
+		(U32) (bits->bitbuf << (16 - bits->bitcount));
 
 	const U16 entry = table->fast[peek >> 7];
 

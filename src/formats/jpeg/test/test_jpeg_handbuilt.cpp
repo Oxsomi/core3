@@ -32,7 +32,7 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 typedef struct HbFixture {
-	const char *name;
+	const C8 *name;
 	const U8 *data;
 	U64 length;
 	const U8 *expect;

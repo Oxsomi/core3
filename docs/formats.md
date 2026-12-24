@@ -46,12 +46,7 @@ refused rather than approximated.
 - **Scaled decode** accepts denominators 1, 2, 4 or 8. Reduced transforms still read the entire scan.
   `JpegInfo` reports both the scaled size `ceil(full/scale)` and the full size.
 - **Color semantics**: chroma is nearest-neighbor replicated (plain, non-fancy upsampling) and YCbCr to RGB
-  uses the spec's integer equations, matching the libjpeg-turbo configuration the goldens come from.
-- **Coverage**: 7 generated fixtures (gray, 4:4:4, 4:2:2, 4:2:0, 4:4:0, 4:1:1, restart interval, quality
-  30..95) decode at all four scales and compare bit for bit against CRC32C digests taken from the system
-  libjpeg-turbo at authoring time, independent of this decoder; hand-built streams pin DC prediction, restart
-  reset, DC clamping and the reduced kernels; malformed and unsupported streams are refused with an error
-  naming why, and a deterministic mutation pass over the scan bytes is the sanitizer-build tripwire.
+  uses libjpeg's fixed point integer equations, matching the libjpeg-turbo configuration the goldens come from.
 
 ## OxC3's own formats
 

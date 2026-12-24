@@ -32,7 +32,7 @@
 //do not edit by hand.
 typedef struct JpegFixture {
 
-	const char *name;
+	const C8 *name;
 	const U8 *data;
 	U64 length;
 

@@ -28,6 +28,7 @@
 #include "types/base/endianness.h"
 #include "types/base/allocator.h"
 #include "types/base/buffer_base.h"
+#include "types/container/buffer.h"
 #include "types/container/texture_format.h"
 
 //T.81 Table 3.5, zigzag scan order: zigzag[i] is the row-major position of the i-th stored
@@ -85,10 +86,8 @@ static Bool jpeg_parseDqt(const U8 *body, U64 len, JpegFrame *frame) {
 			return false;
 
 		for(U32 i = 0; i < 64; ++i) {
-
 			if(!body[pos + i])
 				return false;
-
 			frame->quant[tq][jpeg_zigzag[i]] = body[pos + i];    //Natural order for the IDCTs
 		}
 
@@ -129,9 +128,7 @@ static Bool jpeg_parseDht(const U8 *body, U64 len, JpegFrame *frame) {
 		JpegHuff *h = &frame->huff[(tc << 2) | th];
 
 		h->bits[0] = 0;
-
-		for(U32 l = 1; l <= 16; ++l)
-			h->bits[l] = body[tableStart + l - 1];
+		Buffer_memcpy(Buffer_createRef(h->bits + 1, 16), Buffer_createRefConst(body + tableStart, 16));
 
 		//The canonical code must leave the all-ones prefix free for scan padding.
 		U64 kraft = 0;
@@ -142,8 +139,7 @@ static Bool jpeg_parseDht(const U8 *body, U64 len, JpegFrame *frame) {
 		if(kraft >= 65536)
 			return false;
 
-		for(U64 i = 0; i < valCount; ++i)
-			h->vals[i] = body[tableStart + 16 + i];
+		Buffer_memcpy(Buffer_createRef(h->vals, valCount), Buffer_createRefConst(body + tableStart + 16, valCount));
 
 		h->valCount = (U16) valCount;
 		h->used = true;
@@ -219,7 +215,7 @@ static Bool jpeg_parseDht(const U8 *body, U64 len, JpegFrame *frame) {
 					const U32 size = 1u << width;
 
 					if(subUsed + size > JPEG_SECOND_MAX)
-						return false;    //Pool overflow, unreachable for a valid table (bound in the header)
+						return false;    //Pool overflow, unreachable for a valid table (JPEG_SECOND_MAX covers any valid table)
 
 					h->fast[prefix] = (U16) (0x8000 | (width << 10) | subUsed);
 
@@ -469,8 +465,9 @@ static void jpeg_fillInfo(const JpegFrame *frame, U32 scale, JpegInfo *infoOut) 
 	infoOut->width = (frame->width + scale - 1) / scale;
 	infoOut->height = (frame->height + scale - 1) / scale;
 	infoOut->componentCount = frame->componentCount;
-	infoOut->textureFormatId = frame->componentCount == 1 ? (U8) ETextureFormatId_R8
-		: (U8) ETextureFormatId_RGBA8;
+	infoOut->textureFormatId = frame->componentCount == 1 ?
+		(U8) ETextureFormatId_R8 :
+		(U8) ETextureFormatId_RGBA8;
 	infoOut->xPixPerM = frame->xPixPerM;
 	infoOut->yPixPerM = frame->yPixPerM;
 }
@@ -685,7 +682,7 @@ Bool Jpeg_decode(
 	if((mcuTotal * blocksPerMcu + 7) / 8 > length - scanStart)
 		retError(clean, Error_invalidState(1, "Jpeg_decode()::MCU count exceeds the entropy data"));
 
-	gotoIfError3(clean, alloc->alloc(alloc->ptr, outW * outH * bpp, &pixels, e_rr));
+	gotoIfError3(clean, Buffer_createUninitializedBytes(outW * outH * bpp, alloc, &pixels, e_rr));
 
 	JpegBits bits;
 	Jpeg_bitsInit(&bits, data + scanStart, length - scanStart);
@@ -778,8 +775,7 @@ Bool Jpeg_decode(
 
 clean:
 
-	if(pixels.ptr)
-		alloc->free(alloc->ptr, pixels);
+	Buffer_free(&pixels, alloc);
 
 	return s_uccess;
 }
