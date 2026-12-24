@@ -60,7 +60,7 @@ Bool Ray##T##_intersectAabb(Ray##T ray, T##x4 aabbMin, T##x4 aabbMax, T *t) {   
 		const T ma = T##x4_get(aabbMax, i);                                                                     \
 																												\
 		if(d == 0) {                                                                                            \
-			if(o < mi || o > ma)                                                                                \
+			if(!(o >= mi && o <= ma))                                                                           \
 				return false;                                                                                   \
 		}                                                                                                       \
 																												\

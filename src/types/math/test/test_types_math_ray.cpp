@@ -87,7 +87,8 @@ static void Test_rayBox(Test *t) {
 		{ "boxAlongFace", { -5, 1, 0 }, { 1, 0, 0 }, true, 4 },
 		{ "boxMiss", { -5, 2, 0 }, { 1, 0, 0 }, false, 0 },
 		{ "boxBehind", { 5, 0, 0 }, { 1, 0, 0 }, false, 0 },
-		{ "boxNaN", { notANumber, 0, 0 }, { 1, 0, 0 }, false, 0 }
+		{ "boxNaN", { notANumber, 0, 0 }, { 1, 0, 0 }, false, 0 },
+		{ "boxNaNStillAxis", { -5, notANumber, 0 }, { 1, 0, 0 }, false, 0 }
 	};
 
 	for(const RayRow &row : rows) {
