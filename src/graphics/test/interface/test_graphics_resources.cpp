@@ -990,7 +990,7 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 // -- Variant pairs ---------------------------------------------------------------------
 
-//Binaries without defines, with 16 and with 17 of them. Nothing runs, so the SPIR-V is only a placeholder
+//Binaries without defines, with 16 and with 17 of them. Nothing runs, so SPIR-V and DXIL are only placeholders
 
 extern "C" void Test_graphicsVariantPairs(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
@@ -1024,6 +1024,7 @@ extern "C" void Test_graphicsVariantPairs(oxc::c::Test *t, oxc::c::GraphicsDevic
 		info.identifier.stageType = EGfxPipelineStage_Compute;
 		info.vendorMask = (U16) ESHVendor_allMask(ESHVendor_Count);
 		info.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(spirv, sizeof(spirv));
+		info.binaries[EGfxBinaryType_DXIL] = Buffer_createRefConst(spirv, sizeof(spirv));
 
 		if(i)
 			setup = ListCharString_createRefConst(pairs, i == 1 ? 32 : 34, &info.identifier.defines, e_rr);
