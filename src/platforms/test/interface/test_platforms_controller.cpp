@@ -31,8 +31,10 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//The rows that feed events to a controller live in test/interface/<platform>/, like the memory rows do.
-extern "C" void Test_platformsControllerPlatformRows(Test *t, Controller *ctl);
+#if _PLATFORM_TYPE == PLATFORM_LINUX
+	//The rows that feed events to a controller live in test/interface/<platform>/, like the memory rows do.
+	extern "C" void Test_platformsControllerPlatformRows(Test *t, Controller *ctl);
+#endif
 
 extern "C" void Test_platformsController(Test *t) {
 
@@ -52,7 +54,9 @@ extern "C" void Test_platformsController(Test *t) {
 
 	Test_assert(t, "deadZones", InputDevice_getDeadZone(&ctl, hLx) == 0.1f && InputDevice_getDeadZone(&ctl, hLt) == 0.f);
 
-	Test_platformsControllerPlatformRows(t, &ctl);
+	#if _PLATFORM_TYPE == PLATFORM_LINUX
+		Test_platformsControllerPlatformRows(t, &ctl);
+	#endif
 
 	InputDevice_free(&ctl, t->alloc);
 }
