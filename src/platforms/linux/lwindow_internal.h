@@ -25,7 +25,6 @@
 #include "types/base/error.h"
 
 //Symbols shared between the lwindow*.c translation units only.
-//The Linux controller test includes them from C++, so they are declared with C linkage.
 
 #ifdef __cplusplus
 	extern "C" {

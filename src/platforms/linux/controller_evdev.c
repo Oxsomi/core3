@@ -259,6 +259,7 @@ static void ControllerEvdev_step(
 
 				if(j >= EControllerAxis_LeftTrigger - EControllerAxis_Begin)
 					ControllerEvdev_setAxis(controller, j, ControllerEvdev_mapTrigger(range, value));
+
 				else {
 					const F32 mapped = ControllerEvdev_mapStick(range, value);
 					ControllerEvdev_setAxis(controller, j, flipY[j] ? -mapped : mapped);

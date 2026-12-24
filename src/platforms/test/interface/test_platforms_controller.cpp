@@ -32,7 +32,6 @@ namespace oxc { namespace c {
 using namespace oxc::c;
 
 #if _PLATFORM_TYPE == PLATFORM_LINUX
-	//The rows that feed events to a controller live in test/interface/<platform>/, like the memory rows do.
 	extern "C" void Test_platformsControllerPlatformRows(Test *t, Controller *ctl);
 #endif
 
