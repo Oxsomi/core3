@@ -32,16 +32,14 @@ namespace oxc { namespace c {
 	#include "types/base/thread.h"
 }}
 
-//This TU drives the C JobQueue / Thread API directly (the oxc::JobQueue RAII wrapper is deliberately not
-// used), so the whole oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 //--- Row sizes and expected counts ------
 
 enum { kThreadPushers = 4 };                        //enum, not const: it sizes the threads[] arrays
 #if OXC3_TEST_JOBQUEUE_THREADS > 1
-static const U64 kPushesPerThread = 25;             //Each pusher pushes 25 jobs: 4 x 25 = 100
-static const U64 kThreadedTotal = 100;
+	static const U64 kPushesPerThread = 25;             //Each pusher pushes 25 jobs: 4 x 25 = 100
+	static const U64 kThreadedTotal = 100;
 #endif
 static const U8 kMixedDestructorOrder[] = { 0, 2 }; //The destructor ids of the mixed row, in push order
 
@@ -122,40 +120,40 @@ static Bool jobGroupLeaveWorker(void *data, U64 threadId, JobQueue *queue) {
 
 #if OXC3_TEST_JOBQUEUE_THREADS > 1
 
-//Shared by every job of the threaded rows; the callback counts runs, the destructor counts discards.
+	//Shared by every job of the threaded rows; the callback counts runs, the destructor counts discards.
 
-typedef struct ConcurrentJobData {
-	AtomicI64 *ran;
-	AtomicI64 *destroyed;
-} ConcurrentJobData;
+	typedef struct ConcurrentJobData {
+		AtomicI64 *ran;
+		AtomicI64 *destroyed;
+	} ConcurrentJobData;
 
-static Bool jobConcurrentCallback(void *data, U64 threadId, JobQueue *queue) {
-	(void) threadId; (void) queue;
-	AtomicI64_inc(((ConcurrentJobData*) data)->ran);
-	return true;
-}
+	static Bool jobConcurrentCallback(void *data, U64 threadId, JobQueue *queue) {
+		(void) threadId; (void) queue;
+		AtomicI64_inc(((ConcurrentJobData*) data)->ran);
+		return true;
+	}
 
-static void jobConcurrentDestructor(void *data) {
-	AtomicI64_inc(((ConcurrentJobData*) data)->destroyed);
-}
+	static void jobConcurrentDestructor(void *data) {
+		AtomicI64_inc(((ConcurrentJobData*) data)->destroyed);
+	}
 
-//Pushes 'count' destructor jobs from a dedicated thread, like an application handing work over.
+	//Pushes 'count' destructor jobs from a dedicated thread, like an application handing work over.
 
-typedef struct PusherArgs {
-	JobQueue *queue;
-	void *data;
-	U64 count;
-	AtomicI64 *failures;
-} PusherArgs;
+	typedef struct PusherArgs {
+		JobQueue *queue;
+		void *data;
+		U64 count;
+		AtomicI64 *failures;
+	} PusherArgs;
 
-static void jobPusherThread(void *arg) {
+	static void jobPusherThread(void *arg) {
 
-	PusherArgs *args = (PusherArgs*) arg;
+		PusherArgs *args = (PusherArgs*) arg;
 
-	for(U64 i = 0; i < args->count; ++i)
-		if(!JobQueue_pushDestructor(args->queue, jobConcurrentCallback, args->data, jobConcurrentDestructor, NULL))
-			AtomicI64_inc(args->failures);
-}
+		for(U64 i = 0; i < args->count; ++i)
+			if(!JobQueue_pushDestructor(args->queue, jobConcurrentCallback, args->data, jobConcurrentDestructor, NULL))
+				AtomicI64_inc(args->failures);
+	}
 #endif
 
 //--- Row helpers ----------------------------------------------------------------
@@ -183,27 +181,27 @@ static void jobPushEightDestructorJobs(
 //OXC3_TEST_JOBQUEUE_THREADS is 1 without __EMSCRIPTEN_PTHREADS__ (web), so this block is skipped there.
 
 #if OXC3_TEST_JOBQUEUE_THREADS > 1
-static void jobRunThreadPushers(
-	Test *t, const Allocator *alloc, JobQueue *q, ConcurrentJobData *shared, AtomicI64 *pushFailures,
-	const C8 *createdLabel, const C8 *joinedLabel, Error *e_rr
-) {
-	PusherArgs args = { .queue = q, .data = shared, .count = kPushesPerThread, .failures = pushFailures };
-	Thread *threads[kThreadPushers] = { 0 };
+	static void jobRunThreadPushers(
+		Test *t, const Allocator *alloc, JobQueue *q, ConcurrentJobData *shared, AtomicI64 *pushFailures,
+		const C8 *createdLabel, const C8 *joinedLabel, Error *e_rr
+	) {
+		PusherArgs args = { .queue = q, .data = shared, .count = kPushesPerThread, .failures = pushFailures };
+		Thread *threads[kThreadPushers] = { 0 };
 
-	Bool created = true;
+		Bool created = true;
 
-	for(U64 i = 0; i < (U64) kThreadPushers; ++i)
-		created &= Thread_create(alloc, jobPusherThread, &args, &threads[i], e_rr);
+		for(U64 i = 0; i < (U64) kThreadPushers; ++i)
+			created &= Thread_create(alloc, jobPusherThread, &args, &threads[i], e_rr);
 
-	Test_assert(t, createdLabel, created);
+		Test_assert(t, createdLabel, created);
 
-	Bool joined = true;
+		Bool joined = true;
 
-	for(U64 i = 0; i < (U64) kThreadPushers; ++i)
-		joined &= Thread_waitAndCleanup(alloc, &threads[i], e_rr);
+		for(U64 i = 0; i < (U64) kThreadPushers; ++i)
+			joined &= Thread_waitAndCleanup(alloc, &threads[i], e_rr);
 
-	Test_assert(t, joinedLabel, joined);
-}
+		Test_assert(t, joinedLabel, joined);
+	}
 #endif
 
 //--- Failing allocator ---------------------------------------------------------
@@ -472,54 +470,54 @@ extern "C" void Test_jobQueueDestructor(Test *t) {
 
 #if OXC3_TEST_JOBQUEUE_THREADS > 1
 
-	//7. 100 destructor jobs pushed from 4 dedicated threads, then run: none discarded
+		//7. 100 destructor jobs pushed from 4 dedicated threads, then run: none discarded
 
-	{
-		JobQueue q = { };
-		AtomicI64 ran = { 0 };
-		AtomicI64 destroyed = { 0 };
-		AtomicI64 pushFailures = { 0 };
-		ConcurrentJobData shared = { .ran = &ran, .destroyed = &destroyed };
+		{
+			JobQueue q = { };
+			AtomicI64 ran = { 0 };
+			AtomicI64 destroyed = { 0 };
+			AtomicI64 pushFailures = { 0 };
+			ConcurrentJobData shared = { .ran = &ran, .destroyed = &destroyed };
 
-		if(Test_assert(t, "threaded: queue", JobQueue_create(OXC3_TEST_JOBQUEUE_THREADS, alloc, &q, e_rr))) {
+			if(Test_assert(t, "threaded: queue", JobQueue_create(OXC3_TEST_JOBQUEUE_THREADS, alloc, &q, e_rr))) {
 
-			jobRunThreadPushers(t, alloc, &q, &shared, &pushFailures,
-				"threaded: pushers created", "threaded: pushers joined", e_rr
-			);
+				jobRunThreadPushers(t, alloc, &q, &shared, &pushFailures,
+					"threaded: pushers created", "threaded: pushers joined", e_rr
+				);
 
-			Test_assert(t, "threaded: no push failed", AtomicI64_load(&pushFailures) == 0);
-			Test_assert(t, "threaded: queue drains", JobQueue_wait(&q, e_rr));
-			Test_assert(t, "threaded: every job ran", AtomicI64_load(&ran) == (I64) kThreadedTotal);
+				Test_assert(t, "threaded: no push failed", AtomicI64_load(&pushFailures) == 0);
+				Test_assert(t, "threaded: queue drains", JobQueue_wait(&q, e_rr));
+				Test_assert(t, "threaded: every job ran", AtomicI64_load(&ran) == (I64) kThreadedTotal);
+			}
+
+			JobQueue_free(&q);
+
+			Test_assert(t, "threaded: no destructor ran after completion", AtomicI64_load(&destroyed) == 0);
 		}
 
-		JobQueue_free(&q);
+		//8. The same 100 pushes on a single threaded queue, discarded on free: every destructor runs
 
-		Test_assert(t, "threaded: no destructor ran after completion", AtomicI64_load(&destroyed) == 0);
-	}
+		{
+			JobQueue q = { };
+			AtomicI64 ran = { 0 };
+			AtomicI64 destroyed = { 0 };
+			AtomicI64 pushFailures = { 0 };
+			ConcurrentJobData shared = { .ran = &ran, .destroyed = &destroyed };
 
-	//8. The same 100 pushes on a single threaded queue, discarded on free: every destructor runs
+			if(Test_assert(t, "threaded discard: queue", JobQueue_create(1, alloc, &q, e_rr))) {
 
-	{
-		JobQueue q = { };
-		AtomicI64 ran = { 0 };
-		AtomicI64 destroyed = { 0 };
-		AtomicI64 pushFailures = { 0 };
-		ConcurrentJobData shared = { .ran = &ran, .destroyed = &destroyed };
+				jobRunThreadPushers(t, alloc, &q, &shared, &pushFailures,
+					"threaded discard: pushers created", "threaded discard: pushers joined", e_rr
+				);
 
-		if(Test_assert(t, "threaded discard: queue", JobQueue_create(1, alloc, &q, e_rr))) {
+				Test_assert(t, "threaded discard: no push failed", AtomicI64_load(&pushFailures) == 0);
+			}
 
-			jobRunThreadPushers(t, alloc, &q, &shared, &pushFailures,
-				"threaded discard: pushers created", "threaded discard: pushers joined", e_rr
-			);
+			JobQueue_free(&q);
 
-			Test_assert(t, "threaded discard: no push failed", AtomicI64_load(&pushFailures) == 0);
+			Test_assert(t, "threaded discard: every destructor ran", AtomicI64_load(&destroyed) == (I64) kThreadedTotal);
+			Test_assert(t, "threaded discard: no job ran", AtomicI64_load(&ran) == 0);
 		}
-
-		JobQueue_free(&q);
-
-		Test_assert(t, "threaded discard: every destructor ran", AtomicI64_load(&destroyed) == (I64) kThreadedTotal);
-		Test_assert(t, "threaded discard: no job ran", AtomicI64_load(&ran) == 0);
-	}
 
 #endif
 

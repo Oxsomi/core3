@@ -32,8 +32,6 @@ namespace oxc { namespace c {
 	#include "types/base/error.h"
 }}
 
-//This TU drives the C List API directly (the oxc::List RAII wrapper is deliberately not used), so the whole
-// oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 //Wraps the real allocator, counts the buffers still alive and can fail on the Nth alloc so cleanup paths run.
@@ -123,8 +121,8 @@ TEST_DEFINE_NESTED_BUILD(64)
 		for(U64 i = 0; i < outerLen; ++i) {                                                                        \
 			const ListU##BITS##_Type before = dst.ptrNonConst[i].ptrNonConst[0];                                   \
 			src.ptrNonConst[i].ptrNonConst[0] = TEST_DIRTY(BITS);                                                  \
-			independent = independent && dst.ptrNonConst[i].ptrNonConst[0] == before                               \
-				&& before != TEST_DIRTY(BITS);                                                                     \
+			independent = independent && dst.ptrNonConst[i].ptrNonConst[0] == before &&                            \
+				before != TEST_DIRTY(BITS);                                                                     \
 		}                                                                                                          \
 		Test_assert(t, "ListListU" #BITS "_createCopyUnderlying inner independent", independent);                  \
 		ListListU##BITS##_freeUnderlying(&dst, &trackedAlloc);                                                     \
@@ -141,8 +139,8 @@ TEST_DEFINE_NESTED_BUILD(64)
 		const U64 outerLen = 3, innerLen = 3;                                                            \
 		ListListU##BITS lists = { };                                                 \
 		Test_assert(t, "ListListU" #BITS "_freeUnderlying build",                                        \
-			NestedList##BITS##_build(outerLen, innerLen, &countedAlloc, &lists, e_rr)                    \
-			&& lists.length == outerLen);                                                                \
+			NestedList##BITS##_build(outerLen, innerLen, &countedAlloc, &lists, e_rr) &&                 \
+			lists.length == outerLen);                                                                \
 		Test_assert(t, "ListListU" #BITS "_freeUnderlying tracked", counted.live == (I64) outerLen + 1); \
 		ListListU##BITS##_freeUnderlying(&lists, &countedAlloc);                                         \
 		Test_assert(t, "ListListU" #BITS "_freeUnderlying outer empty", !lists.length && !lists.ptr);    \

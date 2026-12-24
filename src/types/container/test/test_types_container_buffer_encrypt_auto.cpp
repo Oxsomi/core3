@@ -24,15 +24,11 @@
 #include "types/container/buffer.hpp"
 #include "types/container/string.hpp"
 
-//The C test framework and the buffer encryption header both carry extern "C" guards, so both go inside
-// oxc::c after the wrappers; the encryption header has no C++ wrapper, so it goes here raw.
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/container/buffer_encrypt.h"
 }}
 
-//This TU exercises the C Buffer_encryptAuto / Buffer_decryptAuto and I32x4 API directly, so the whole
-// oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 //Tests for Buffer_encryptAuto and Buffer_decryptAuto, the automatic AES256GCM entry points: round trips
@@ -112,7 +108,6 @@ static const U32 zeroKey[8] = { 0 };
 static void fillPattern(Buffer buf) {
 
 	U8 *const ptr = buf.ptrNonConst;
-
 	for(U64 i = 0; i < Buffer_length(buf); ++i)
 		ptr[i] = (U8) (i * 31 + 7);
 }
@@ -288,8 +283,22 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 
 	const U64 sizes[7] = { 0, 1, 15, 16, 17, 1023, 65537 };
 
-	for(U64 i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i)
+	static const C8 *sizeModules[7] = {
+		"bufferEncryptAuto size 0",
+		"bufferEncryptAuto size 1",
+		"bufferEncryptAuto size 15",
+		"bufferEncryptAuto size 16",
+		"bufferEncryptAuto size 17",
+		"bufferEncryptAuto size 1023",
+		"bufferEncryptAuto size 65537"
+	};
+
+	for(U64 i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
+		Test_setModule(t, sizeModules[i]);
 		runRoundTrip(t, sizes[i], aad);
+	}
+
+	Test_setModule(t, "bufferEncryptAuto");
 
 	//The same plaintext encrypted twice gives a different iv, key and ciphertext
 
@@ -432,9 +441,9 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 		Test_assert(t, "Encrypt refusal null key", !Buffer_encryptAuto(&refusalTarget, &aad, false, NULL, &tag, &iv, &err));
 
 		Test_assert(t, "Encrypt refusal null key error",
-			err.genericError == EGenericError_NullPointer
-			&& err.paramId == 4
-			&& err.errorSubId == 0
+			err.genericError == EGenericError_NullPointer &&
+			err.paramId == 4 &&
+			err.errorSubId == 0
 		);
 
 		Test_assert(t, "Encrypt refusal null key target", Buffer_eq(refusalTarget, refusalPattern));
@@ -463,9 +472,9 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 		Test_assert(t, "Encrypt refusal null tag", !Buffer_encryptAuto(&refusalTarget, &aad, false, key, NULL, &iv, &err));
 
 		Test_assert(t, "Encrypt refusal null tag error",
-			err.genericError == EGenericError_NullPointer
-			&& err.paramId == 6
-			&& err.errorSubId == 0
+			err.genericError == EGenericError_NullPointer &&
+			err.paramId == 6 &&
+			err.errorSubId == 0
 		);
 
 		Test_assert(t, "Encrypt refusal null tag target", Buffer_eq(refusalTarget, refusalPattern));
@@ -490,9 +499,9 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 		Test_assert(t, "Encrypt refusal null iv", !Buffer_encryptAuto(&refusalTarget, &aad, false, key, &tag, NULL, &err));
 
 		Test_assert(t, "Encrypt refusal null iv error",
-			err.genericError == EGenericError_InvalidState
-			&& err.paramId == 0
-			&& err.errorSubId == 0
+			err.genericError == EGenericError_InvalidState &&
+			err.paramId == 0 &&
+			err.errorSubId == 0
 		);
 
 		Test_assert(t, "Encrypt refusal null iv target", Buffer_eq(refusalTarget, refusalPattern));
@@ -510,9 +519,9 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 		Test_assert(t, "Encrypt refusal null key gen", !Buffer_encryptAuto(&refusalTarget, &aad, true, NULL, &tag, &iv, &err));
 
 		Test_assert(t, "Encrypt refusal null key gen error",
-			err.genericError == EGenericError_InvalidState
-			&& err.paramId == 0
-			&& err.errorSubId == 1
+			err.genericError == EGenericError_InvalidState &&
+			err.paramId == 0 &&
+			err.errorSubId == 1
 		);
 
 		Test_assert(t, "Encrypt refusal null key gen target", Buffer_eq(refusalTarget, refusalPattern));
@@ -537,9 +546,9 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 
 		Test_assert(t, "Encrypt refusal misaligned", !Buffer_encryptAuto(&mis, &aad, false, key, &tag, &iv, &err));
 		Test_assert(t, "Encrypt refusal misaligned error",
-			err.genericError == EGenericError_UnsupportedOperation
-			&& err.paramId == 0
-			&& err.errorSubId == 0
+			err.genericError == EGenericError_UnsupportedOperation &&
+			err.paramId == 0 &&
+			err.errorSubId == 0
 		);
 
 		Test_assert(t, "Encrypt refusal misaligned length", Buffer_length(mis) == 32);
@@ -564,9 +573,9 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 		));
 
 		Test_assert(t, "Encrypt refusal misaligned aad error",
-			err.genericError == EGenericError_UnsupportedOperation
-			&& err.paramId == 0
-			&& err.errorSubId == 0
+			err.genericError == EGenericError_UnsupportedOperation &&
+			err.paramId == 0 &&
+			err.errorSubId == 0
 		);
 
 		Test_assert(t, "Encrypt refusal misaligned aad target", Buffer_eq(refusalTarget, refusalPattern));
@@ -592,9 +601,9 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 
 		Test_assert(t, "Encrypt refusal limit", !Buffer_encryptAuto(&over, &aad, false, key, &tag, &iv, &err));
 		Test_assert(t, "Encrypt refusal limit error",
-			err.genericError == EGenericError_UnsupportedOperation
-			&& err.paramId == 0
-			&& err.errorSubId == 0
+			err.genericError == EGenericError_UnsupportedOperation &&
+			err.paramId == 0 &&
+			err.errorSubId == 0
 		);
 
 		Test_assert(t, "Encrypt refusal limit length", Buffer_length(over) == limit + 1);
@@ -616,9 +625,9 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 
 		Test_assert(t, "Encrypt refusal const", !Buffer_encryptAuto(&con, &aad, false, key, &tag, &iv, &err));
 		Test_assert(t, "Encrypt refusal const error",
-			err.genericError == EGenericError_ConstData
-			&& err.paramId == 0
-			&& err.errorSubId == 0
+			err.genericError == EGenericError_ConstData &&
+			err.paramId == 0 &&
+			err.errorSubId == 0
 		);
 
 		Test_assert(t, "Encrypt refusal const length", Buffer_length(con) == 33);
@@ -637,9 +646,9 @@ extern "C" void Test_bufferEncryptAuto(Test *t) {
 
 		Test_assert(t, "Decrypt refusal null key", !Buffer_decryptAuto(&refusalTarget, &aad, NULL, tag, iv, &err));
 		Test_assert(t, "Decrypt refusal null key error",
-			err.genericError == EGenericError_NullPointer
-			&& err.paramId == 4
-			&& err.errorSubId == 0
+			err.genericError == EGenericError_NullPointer &&
+			err.paramId == 4 &&
+			err.errorSubId == 0
 		);
 
 		Test_assert(t, "Decrypt refusal null key target", Buffer_eq(refusalTarget, refusalPattern));

@@ -33,8 +33,6 @@ namespace oxc { namespace c {
 	#include "types/container/test/generic_list_create_util.h"
 }}
 
-//This TU drives the C GenericList API directly (the oxc::List RAII wrapper is deliberately not used), so the
-// whole oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 //hand picked source bytes

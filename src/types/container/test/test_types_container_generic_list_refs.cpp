@@ -33,8 +33,6 @@ namespace oxc { namespace c {
 	#include "types/container/test/generic_list_create_util.h"
 }}
 
-//This TU drives the C GenericList API directly (the oxc::List RAII wrapper is deliberately not used), so the
-// whole oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 //createSubset(2, 3) of kTableSrc
@@ -187,7 +185,7 @@ extern "C" void Test_genericListRefs(Test *t) {
 		err = Error_none();
 		Test_assert(t, "GenericList_createSubset length 0 refused", !GenericList_createSubset(sourceRef, 0, 0, &res, e_rr));
 
-		//A zero length is refused; the undocumented kind (NullPointer today) is observed only, not asserted.
+		//A zero length is refused; the error kind is not documented.
 		Test_assert(t, "GenericList_createSubset length 0 result untouched", !res.ptr && !res.length);
 	}
 
@@ -355,7 +353,7 @@ extern "C" void Test_genericListRefs(Test *t) {
 			!GenericList_createSubsetReverse(sourceRef, 0, 0, &countingAlloc, &res, e_rr)
 		);
 
-		//A zero length is refused; the undocumented kind (NullPointer today) is observed only, not asserted.
+		//A zero length is refused; the error kind is not documented.
 		Test_assert(t, "GenericList_createSubsetReverse length 0 result untouched", !res.ptr && !res.length);
 	}
 

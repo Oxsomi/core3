@@ -276,4 +276,6 @@ Bool Buffer_aesExpertFinalize(AESEncryptionContext *restrict ctx, U64 aadLen, U6
 	}
 #endif
 
-#undef restrict
+#ifdef __cplusplus
+	#undef restrict
+#endif

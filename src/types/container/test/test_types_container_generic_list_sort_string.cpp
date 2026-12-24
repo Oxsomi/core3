@@ -31,16 +31,14 @@ namespace oxc { namespace c {
 	#include "types/base/string_read.h"
 }}
 
-//This TU drives the C GenericList API directly (the oxc::List RAII wrapper is deliberately not used), so the
-// whole oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 //The LCG and FNV-1a constants used to generate and checksum the inputs.
-#define sortLcgSeed 20261205ULL
-#define sortLcgMul 6364136223846793005ULL
-#define sortLcgInc 1442695040888963407ULL
-#define sortFnvOffset 14695981039346656037ULL
-#define sortFnvPrime 1099511628211ULL
+static const U64 sortLcgSeed = 20261205ULL;
+static const U64 sortLcgMul = 6364136223846793005ULL;
+static const U64 sortLcgInc = 1442695040888963407ULL;
+static const U64 sortFnvOffset = 14695981039346656037ULL;
+static const U64 sortFnvPrime = 1099511628211ULL;
 
 //Handcrafted string cases, pasted as constants.
 static const C8 *sortStrInPrefix[] = { "ab", "a", "abc" };
@@ -60,7 +58,7 @@ static const C8 *sortStrWantFoldOrderAscii[] = { "a", "\xC2\xB5", "\xE2\x84\xAA"
 static const C8 *sortStrWantFoldOrderInsensitive[] = { "a", "\xE2\x84\xAA", "\xC2\xB5" };
 
 //The 100 string corpus row, checksum plus the three strings at each end.
-#define sortStringCorpusSum 0x9D55C33017128397ULL
+static const U64 sortStringCorpusSum = 0x9D55C33017128397ULL;
 static const C8 *sortStrCorpusFirst3[] = { "0LUPaN", "0z", "1gDgJ0zcbU3" };
 static const C8 *sortStrCorpusLast3[] = { "yb", "z", "zsTaf" };
 
@@ -84,7 +82,7 @@ static void fillSortStrings(C8 out[100][13]) {
 	}
 }
 
-//Fills a CharString list from the oracle string table and compares against the expected table
+//Fills a CharString list from the input string table and compares against the expected table
 // with the sensitive comparator, which checks exact placement for every EStringCase.
 #define Test_stringRow(section, caseExpr, in, want, count) \
 	{ \
@@ -153,8 +151,8 @@ extern "C" void Test_genericListSortString(Test *t) {
 				const CharString wf = CharString_createRefCStrConst(sortStrCorpusFirst3[i]);
 				const CharString wl = CharString_createRefCStrConst(sortStrCorpusLast3[i]);
 
-				same = same && CharString_compareSensitive(&strs[i], &wf) == ECompareResult_Eq
-					&& CharString_compareSensitive(&strs[97 + i], &wl) == ECompareResult_Eq;
+				same = same && CharString_compareSensitive(&strs[i], &wf) == ECompareResult_Eq &&
+					CharString_compareSensitive(&strs[97 + i], &wl) == ECompareResult_Eq;
 			}
 
 			Test_assert(t, "GenericList_sortString lcg 100", same);
@@ -196,9 +194,9 @@ extern "C" void Test_genericListSortString(Test *t) {
 			const Bool sorted = GenericList_sortString(list, EStringCase_Sensitive);
 
 			Test_assert(t, "GenericList_sortString const ref rejected",
-				!sorted && CharString_compareSensitive(&strs[0], &e0) == ECompareResult_Eq
-					&& CharString_compareSensitive(&strs[1], &e1) == ECompareResult_Eq
-					&& CharString_compareSensitive(&strs[2], &e2) == ECompareResult_Eq
+				!sorted && CharString_compareSensitive(&strs[0], &e0) == ECompareResult_Eq &&
+					CharString_compareSensitive(&strs[1], &e1) == ECompareResult_Eq &&
+					CharString_compareSensitive(&strs[2], &e2) == ECompareResult_Eq
 			);
 		} else {
 			Test_assert(t, "GenericList_sortString const ref rejected create", false);

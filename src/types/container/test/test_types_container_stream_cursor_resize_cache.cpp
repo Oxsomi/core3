@@ -30,8 +30,6 @@ namespace oxc { namespace c {
 	#include "types/container/buffer.h"
 }}
 
-//This TU drives the C MemoryStream / StreamCursor API directly (the oxc::MemoryStream wrapper is
-// deliberately not used), so the whole oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 //Reads length bytes from the stream directly at offset into buf, bypassing any cursor

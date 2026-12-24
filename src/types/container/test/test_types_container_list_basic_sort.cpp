@@ -30,8 +30,6 @@ namespace oxc { namespace c {
 	#include "types/base/error.h"
 }}
 
-//This TU drives the C List API directly (the oxc::List RAII wrapper is deliberately not used), so the whole
-// oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 //Expected orders produced by a reference sort of each input; the inputs cover the type's extremes,
@@ -45,7 +43,7 @@ static const I8 i8_out[] = {-128, -128, -3, -1, 0, 5, 42, 127};
 static const F32 f32_in[] = {3.5f, -2.25f, 0.0f, 100.0f, -0.5f, 7.0f, 1.5f, -2.25f};
 static const F32 f32_out[] = {-2.25f, -2.25f, -0.5f, 0.0f, 1.5f, 3.5f, 7.0f, 100.0f};
 
-//Copies the oracle input into a scratch array, sorts it through the typed wrapper, compares against the oracle
+//Copies the input into a scratch array, sorts it through the typed wrapper, compares against the expected
 // output and checks the list still refers to the array at the same length.
 #define TEST_LIST_SORT(LISTTYPE, ELEMTYPE, IN, OUT)                                             \
 	do {                                                                                        \
@@ -59,7 +57,7 @@ static const F32 f32_out[] = {-2.25f, -2.25f, -0.5f, 0.0f, 1.5f, 3.5f, 7.0f, 100
 		Bool sorted = true;                                                                     \
 		for(U64 i = 0; i < n; ++i)                                                              \
 			sorted = (sorted && arr[i] == OUT[i]);                                              \
-		Test_assert(t, #LISTTYPE "_sort matches oracle", sorted);                               \
+		Test_assert(t, #LISTTYPE "_sort matches expected", sorted);                               \
 		Test_assert(t, #LISTTYPE "_sort length and ptr intact", l.length == n && l.ptr == arr); \
 	}                                                                                           \
 	while(0)
@@ -70,7 +68,7 @@ extern "C" void Test_listBasicSort(Test *t) {
 
 	Test_setModule(t, "ListSort");
 
-	//sort: ascending order on the oracle inputs, for each basic element type; the list keeps pointing at the
+	//sort: ascending order on fixed inputs, for each basic element type; the list keeps pointing at the
 	// scratch array at the same length.
 	TEST_LIST_SORT(ListU8, U8, u8_in, u8_out);
 	TEST_LIST_SORT(ListU64, U64, u64_in, u64_out);

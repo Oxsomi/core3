@@ -31,8 +31,6 @@ namespace oxc { namespace c {
 	#include "types/container/buffer.h"
 }}
 
-//This TU drives the C Stream API directly (the oxc::MemoryStream wrapper is deliberately not used), so the whole
-// oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 extern "C" void Test_streamWriteDispatch(Test *t) {

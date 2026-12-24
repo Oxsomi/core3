@@ -29,8 +29,6 @@ namespace oxc { namespace c {
 	#include "types/base/atomic.h"
 }}
 
-//This TU drives the C JobQueue API directly (the oxc::JobQueue RAII wrapper is deliberately not
-// used), so the whole oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 //--- Wrapper payloads & callbacks ----------------------------------------------

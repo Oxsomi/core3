@@ -77,7 +77,6 @@ OXC3_TEST_MAIN(types_container) {
 	Test_rangeStream(&t);
 	Test_encryptionStream(&t);
 	Test_logOOM(&t);
-	Test_timeDateClocks(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 

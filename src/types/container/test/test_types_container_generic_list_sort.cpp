@@ -34,16 +34,14 @@ namespace oxc { namespace c {
 	#include "types/base/string_read.h"
 }}
 
-//This TU drives the C GenericList API directly (the oxc::List RAII wrapper is deliberately not used), so the
-// whole oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 //The LCG and FNV-1a constants used to generate and checksum the inputs.
-#define sortLcgSeed 20261205ULL
-#define sortLcgMul 6364136223846793005ULL
-#define sortLcgInc 1442695040888963407ULL
-#define sortFnvOffset 14695981039346656037ULL
-#define sortFnvPrime 1099511628211ULL
+static const U64 sortLcgSeed = 20261205ULL;
+static const U64 sortLcgMul = 6364136223846793005ULL;
+static const U64 sortLcgInc = 1442695040888963407ULL;
+static const U64 sortFnvOffset = 14695981039346656037ULL;
+static const U64 sortFnvPrime = 1099511628211ULL;
 
 //Maps a raw LCG draw to a float element.
 #define sortFloatDerive ((I64) (x % 400001) - 200000) / 8.0
@@ -121,7 +119,7 @@ static const U8 sortWantU8LcgFirst8[] = {
 static const U8 sortWantU8LcgLast8[] = {
 	0xfe, 0xfe, 0xfe, 0xfe, 0xff, 0xff, 0xff, 0xff
 };
-#define sortWantU8LcgSum 0x4D6349AB9B17F40DULL
+static const U64 sortWantU8LcgSum = 0x4D6349AB9B17F40DULL;
 
 static const U16 sortWantU16LcgFirst8[] = {
 	0x54, 0x59, 0x102, 0x106, 0x133, 0x15b, 0x1b2, 0x1b9
@@ -130,7 +128,7 @@ static const U16 sortWantU16LcgFirst8[] = {
 static const U16 sortWantU16LcgLast8[] = {
 	0xfd67, 0xfdc3, 0xfe72, 0xff40, 0xff6e, 0xff73, 0xff76, 0xff8d
 };
-#define sortWantU16LcgSum 0x5942B6CCE79F9964ULL
+static const U64 sortWantU16LcgSum = 0x5942B6CCE79F9964ULL;
 
 static const U32 sortWantU32LcgFirst8[] = {
 	0x13e2a2, 0x59077a, 0x8edb7e, 0xe5f337, 0xefc9a1, 0x10fa37d, 0x1b49728, 0x2043482
@@ -139,7 +137,7 @@ static const U32 sortWantU32LcgFirst8[] = {
 static const U32 sortWantU32LcgLast8[] = {
 	0xfd3a9900, 0xfda7e34e, 0xfdbbe142, 0xfdd71b99, 0xfe94e472, 0xfebfd94d, 0xfeda9a20, 0xfee0b389
 };
-#define sortWantU32LcgSum 0xA28E861390C74E1BULL
+static const U64 sortWantU32LcgSum = 0xA28E861390C74E1BULL;
 
 static const U64 sortWantU64LcgFirst8[] = {
 	0x31a7322a9c1838U, 0x71b5f9364615f3U, 0xc330845e11a96fU, 0xd4023ce44edf8bU, 0x150e761c50ca3ffU,
@@ -150,7 +148,7 @@ static const U64 sortWantU64LcgLast8[] = {
 	0xfd8be1ee849a2f05U, 0xfd9258879dfa6ad0U, 0xfdd1710881157c47U, 0xfe0a211ba5823c22U, 0xfe0c3fbb00efc9a1U,
 	0xfec5806562de0054U, 0xff4b09efe0ad7b67U, 0xffda9f9a3f771183U
 };
-#define sortWantU64LcgSum 0x0E8291488AF19555ULL
+static const U64 sortWantU64LcgSum = 0x0E8291488AF19555ULL;
 
 static const I8 sortWantI8LcgFirst8[] = {
 	-128, -128, -128, -128, -127, -127, -127, -127
@@ -159,7 +157,7 @@ static const I8 sortWantI8LcgFirst8[] = {
 static const I8 sortWantI8LcgLast8[] = {
 	125, 126, 126, 126, 126, 127, 127, 127
 };
-#define sortWantI8LcgSum 0x18A6B2AFEC36966DULL
+static const U64 sortWantI8LcgSum = 0x18A6B2AFEC36966DULL;
 
 static const I16 sortWantI16LcgFirst8[] = {
 	-32748, -32743, -32530, -32503, -32483, -32455, -32415, -32358
@@ -168,7 +166,7 @@ static const I16 sortWantI16LcgFirst8[] = {
 static const I16 sortWantI16LcgLast8[] = {
 	32427, 32469, 32493, 32504, 32596, 32698, 32714, 32723
 };
-#define sortWantI16LcgSum 0xD77A73AAF689DB54ULL
+static const U64 sortWantI16LcgSum = 0xD77A73AAF689DB54ULL;
 
 static const I32 sortWantI32LcgFirst8[] = {
 	-2143953735, -2141336056, -2141049660, -2140136694, -2132106034, -2129298361, -2116940732, -2114086815
@@ -177,7 +175,7 @@ static const I32 sortWantI32LcgFirst8[] = {
 static const I32 sortWantI32LcgLast8[] = {
 	2121629651, 2122451591, 2123451245, 2123653536, 2123791552, 2131119140, 2132872484, 2136613326
 };
-#define sortWantI32LcgSum 0xB3961EB581BFE873ULL
+static const U64 sortWantI32LcgSum = 0xB3961EB581BFE873ULL;
 
 static const I64 sortWantI64LcgFirst8[] = {
 	-9211460740100203813, -9201055630914908423, -9172319745216654326, -9119890361695071868,
@@ -188,7 +186,7 @@ static const I64 sortWantI64LcgLast8[] = {
 	9103299913322016586, 9105633255096326570, 9117515473749657067, 9181734702327479090, 9187370649469113528,
 	9189551956363950968, 9199968158566750348, 9209924249650325003
 };
-#define sortWantI64LcgSum 0xDD8B9BF266737775ULL
+static const U64 sortWantI64LcgSum = 0xDD8B9BF266737775ULL;
 
 static const F32 sortWantF32LcgFirst8[] = {
 	-24983.5f, -24953.25f, -24923.875f, -24836.0f, -24795.625f, -24732.0f, -24694.5f, -24624.25f
@@ -197,7 +195,7 @@ static const F32 sortWantF32LcgFirst8[] = {
 static const F32 sortWantF32LcgLast8[] = {
 	24827.75f, 24924.375f, 24930.875f, 24953.375f, 24958.0f, 24963.0f, 24985.25f, 24988.375f
 };
-#define sortWantF32LcgSum 0xD1FAF2360FA231CFULL
+static const U64 sortWantF32LcgSum = 0xD1FAF2360FA231CFULL;
 
 static const F64 sortWantF64LcgFirst8[] = {
 	-24983.5, -24953.25, -24923.875, -24836.0, -24795.625, -24732.0, -24694.5, -24624.25
@@ -206,7 +204,7 @@ static const F64 sortWantF64LcgFirst8[] = {
 static const F64 sortWantF64LcgLast8[] = {
 	24827.75, 24924.375, 24930.875, 24953.375, 24958.0, 24963.0, 24985.25, 24988.375
 };
-#define sortWantF64LcgSum 0x4479B07425CC6FBBULL
+static const U64 sortWantF64LcgSum = 0x4479B07425CC6FBBULL;
 
 //5000 value LCG rows, pasted as constants. The qsort path.
 static const U64 sortWantU64QsortFirst8[] = {
@@ -218,7 +216,7 @@ static const U64 sortWantU64QsortLast8[] = {
 	0xff9e8be0a81cb31eU, 0xff9f2eb9bc1d4664U, 0xffa2156b0af490ecU, 0xffa4d18a6a3e5f74U, 0xffba26f2a1275862U,
 	0xffc1ebf02e29a59cU, 0xffc64c0b8d2f4d47U, 0xffda9f9a3f771183U
 };
-#define sortWantU64QsortSum 0xBA31D8426278501DULL
+static const U64 sortWantU64QsortSum = 0xBA31D8426278501DULL;
 
 static const F64 sortWantF64QsortFirst8[] = {
 	-24998.875, -24983.5, -24975.625, -24969.75, -24967.5, -24953.25, -24940.375, -24923.875
@@ -227,7 +225,7 @@ static const F64 sortWantF64QsortFirst8[] = {
 static const F64 sortWantF64QsortLast8[] = {
 	24958.0, 24963.0, 24974.5, 24985.25, 24986.25, 24988.375, 24997.875, 24998.375
 };
-#define sortWantF64QsortSum 0xD6B0ADB5CBD2363EULL
+static const U64 sortWantF64QsortSum = 0xD6B0ADB5CBD2363EULL;
 
 //The path boundary rows: 8192 U8 takes the insertion path and 8193 U8 the qsort path, and the 10000 U8
 // row is the duplicate heavy shape.
@@ -238,7 +236,7 @@ static const U8 sortWantU8Bound8192First8[] = {
 static const U8 sortWantU8Bound8192Last8[] = {
 	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 };
-#define sortWantU8Bound8192Sum 0x473C632882277B25ULL
+static const U64 sortWantU8Bound8192Sum = 0x473C632882277B25ULL;
 
 static const U8 sortWantU8Bound8193First8[] = {
 	0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0
@@ -247,7 +245,7 @@ static const U8 sortWantU8Bound8193First8[] = {
 static const U8 sortWantU8Bound8193Last8[] = {
 	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 };
-#define sortWantU8Bound8193Sum 0xE630F297EA418B9FULL
+static const U64 sortWantU8Bound8193Sum = 0xE630F297EA418B9FULL;
 
 static const U8 sortWantU8QsortDupsFirst8[] = {
 	0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0
@@ -256,9 +254,9 @@ static const U8 sortWantU8QsortDupsFirst8[] = {
 static const U8 sortWantU8QsortDupsLast8[] = {
 	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 };
-#define sortWantU8QsortDupsSum 0x986F39BC37224DF9ULL
+static const U64 sortWantU8QsortDupsSum = 0x986F39BC37224DF9ULL;
 
-//Fills a list from the oracle table, sorts it with the typed entry and compares element by element.
+//Fills a list from the input table, sorts it with the typed entry and compares element by element.
 #define Test_sortRow(T, section, in, want, count) \
 	{ \
 		GenericList list = { }; \
@@ -352,7 +350,7 @@ static const U8 sortWantU8QsortDupsLast8[] = {
 		} \
 	}
 
-//Fills a list from the LCG, sorts it and checks the oracle checksum plus the first and last eight.
+//Fills a list from the LCG, sorts it and checks the expected checksum plus the first and last eight.
 //The derive expression maps the raw LCG draw to the element type.
 #define Test_lcgRow(T, count, derive, wantFirst, wantLast, wantSum) \
 	{ \
@@ -389,7 +387,7 @@ extern "C" void Test_genericListSort(Test *t) {
 
 	Test_setModule(t, "GenericListSort");
 
-	//The shared edge battery, plus the oracle rows for every typed entry. Empty and single are checked
+	//The shared edge battery, plus the expected value rows for every typed entry. Empty and single are checked
 	// once, on U8, since they return before the comparator runs.
 	Test_typeEmptySingle(U8);
 	Test_typeEdges(U8);

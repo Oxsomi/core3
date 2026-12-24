@@ -31,8 +31,6 @@ namespace oxc { namespace c {
 	#include "types/base/string_read.h"
 }}
 
-//This TU drives the C GenericList API directly (the oxc::List RAII wrapper is deliberately not used), so the
-// whole oxc::c namespace is brought in unqualified.
 using namespace oxc::c;
 
 //A 24 byte record for the sortCustom stride row: the key field orders, the rest rides along.
@@ -143,8 +141,8 @@ extern "C" void Test_genericListSortCustom(Test *t) {
 
 		if(GenericList_createRef(v, 5, sizeof(v[0]), &list, e_rr)) {
 			same = GenericList_sortCustom(list, sortProbe, &state);
-			same = same && state.calls > 0 && state.aInRange && state.bValuesKnown
-				&& state.seenContext == &state;
+			same = same && state.calls > 0 && state.aInRange && state.bValuesKnown &&
+				state.seenContext == &state;
 
 			for(U64 i = 0; i < 5; ++i)
 				same = same && v[i] == probeWant[i];
