@@ -353,7 +353,8 @@ The shader compiler needs no extra binaries (DXC is statically linked). `d3d10wa
 Every dependency in `packages/` is pinned, most of them as forks. Each night `deps_watch.yml` posts to Discord what
 upstream did since its last report: how far each pin is behind the repository it forks, the commits and releases
 upstream added, whether the fork moved past its pin, newer Agility SDK and wayland-protocols versions, and the
-Vulkan extensions and SPIR-V capabilities the Vulkan registry gained since the pin. `python tools/deps_watch.py -dry`
+Vulkan extensions and SPIR-V capabilities the Vulkan registry gained since the pin. It also says when AMD released a newer
+Windows driver than the one in [docs/device_matrix.md](docs/device_matrix.md). `python tools/deps_watch.py -dry`
 prints the same report locally (`-all` for everything behind upstream, moved or not). `-root` and `-conandata` point
 it at another repository's pins, and `-branch` follows another upstream branch for one of them.
 

@@ -18,7 +18,8 @@
 # This is called dual licensing.
 
 # Posts to Discord what upstream changed in the dependencies a repository pins.
-# For OxC3 those are the forks in packages/*/conandata.yml, the Agility SDK's NuGet packages and wayland-protocols.
+# For OxC3 those are the forks in packages/*/conandata.yml, the Agility SDK's NuGet packages, wayland-protocols, and the
+# AMD driver that the Radeon cards were last tested with on Windows (docs/device_matrix.md).
 # Another repository is read with -root and -conandata; a pin that is no fork is compared against its own default branch.
 # Only what moved since the last report is posted.
 #
@@ -37,6 +38,7 @@
 # Vulkan-Headers' also lists the extensions and SPIR-V capabilities its registry gained.
 
 import argparse
+import datetime
 import glob
 import http.client
 import json
@@ -176,6 +178,25 @@ def waylandPins(root):
 		"home": "https://gitlab.freedesktop.org/wayland/wayland-protocols"
 	}]
 
+# The device matrix names the driver every card ran, so nobody has to keep a pin up to date by hand.
+# The oldest one counts, since a single card that was left behind still needs the new driver.
+
+def amdPins(root):
+
+	path = os.path.join(root, "docs", "device_matrix.md")
+
+	if not os.path.isfile(path):
+		return []
+
+	with open(path, encoding = "utf-8") as f:
+		versions = re.findall(r"^\| \d+ \| AMD Radeon [^|]*\| \w+ \| Windows \w+ \| (\d+\.\d+\.\d+)\b", f.read(), re.M)
+
+	if not versions:
+		return []
+
+	pin = min(versions, key = versionKey)
+	return [{ "kind": "amd", "id": "AMD Radeon driver (Windows)", "pin": pin, "home": amdNotes(pin) }]
+
 # Where each dependency's upstream is now.
 
 def watchGit(dep, token):
@@ -250,6 +271,46 @@ def watchGitlab(dep):
 		key = versionKey
 	)
 
+	return { "pin": dep["pin"], "latest": newer[-1] if newer else dep["pin"], "newer": newer }
+
+# AMD has no list to ask that keeps up, but every driver has release notes at an address made from its version, which is
+# year.month.number. So this asks for each version that could have come after the pin.
+
+AMD_PER_MONTH = 3
+AMD_MONTHS = 3
+
+def amdNotes(version):
+	name = version.replace(".", "-")
+	return f"https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-{name}.html"
+
+def amdCandidates(pin, today):
+
+	pinned = versionKey(pin)
+	months = [ (today.year * 12 + today.month - 1 - i) for i in range(AMD_MONTHS) ]
+	versions = [ (m // 12 % 100, m % 12 + 1, n) for m in reversed(months) for n in range(1, AMD_PER_MONTH + 1) ]
+
+	return [ ".".join(map(str, v)) for v in versions if v > pinned ]
+
+def amdReleased(version):
+
+	try:
+		return f"Adrenalin Edition {version}" in fetch(amdNotes(version), None, True)
+
+	except urllib.error.HTTPError as e:
+
+		if e.code != 404:
+			raise
+
+		return False
+
+def watchAmd(dep):
+
+	# The pin's own notes exist, so not finding them means the address or the page changed, not that nothing is newer.
+
+	if not amdReleased(dep["pin"]):
+		raise ValueError("the release notes of the pinned driver weren't found, so a newer one wouldn't be either")
+
+	newer = [ v for v in amdCandidates(dep["pin"], datetime.date.today()) if amdReleased(v) ]
 	return { "pin": dep["pin"], "latest": newer[-1] if newer else dep["pin"], "newer": newer }
 
 # What a Vulkan registry names: its Vulkan extensions, SPIR-V capabilities and SPIR-V extensions.
@@ -469,7 +530,7 @@ def main():
 	deps = state.get("deps", {})
 	nextDeps, embeds, embedKeys, failed = dict(deps), [], [], 0
 
-	for dep in gitPins(args.root, args.conandata) + nugetPins(args.root) + waylandPins(args.root):
+	for dep in gitPins(args.root, args.conandata) + nugetPins(args.root) + waylandPins(args.root) + amdPins(args.root):
 
 		dep["branch"] = branches.get(dep["id"])
 		key = f"{dep['kind']}:{dep['id']}"
@@ -490,6 +551,10 @@ def main():
 				embed = describeVersions(
 					dep, now, before, args.all, f"https://www.nuget.org/packages/{dep['id']}/{now['latest']}"
 				)
+
+			elif dep["kind"] == "amd":
+				now = watchAmd(dep)
+				embed = describeVersions(dep, now, before, args.all, amdNotes(now["latest"]))
 
 			else:
 				now = watchGitlab(dep)

@@ -18,12 +18,14 @@
 # This is called dual licensing.
 
 # python tools/test_deps_watch.py
-# The retry behavior of deps_watch.fetch, with the network and the clock replaced.
+# The retry behavior of deps_watch.fetch and the AMD driver watch, with the network and the clock replaced.
 
+import datetime
 import email.message
 import io
 import os
 import sys
+import tempfile
 import unittest
 import urllib.error
 from unittest import mock
@@ -96,6 +98,64 @@ class FetchRetries(unittest.TestCase):
 	def test_gives_up_after_three_attempts(self):
 		result, calls, sleeps = run([httpError(503), httpError(503), httpError(503)])
 		self.assertEqual((result, calls, len(sleeps)), (503, 3, 2))
+
+class AmdDriver(unittest.TestCase):
+
+	def watch(self, pin, released, today = datetime.date(2026, 12, 24), error = 404):
+
+		def fetch(url, token = None, raw = False):
+
+			for version in released:
+				if url == deps_watch.amdNotes(version):
+					return f"<title>AMD Software: Adrenalin Edition {version} Driver Release Notes</title>"
+
+			raise httpError(error)
+
+		class Today(datetime.date):
+			@classmethod
+			def today(cls): return today
+
+		with mock.patch("deps_watch.fetch", fetch), mock.patch("deps_watch.datetime.date", Today):
+			return deps_watch.watchAmd({ "pin": pin })
+
+	def test_nothing_newer(self):
+		self.assertEqual(self.watch("26.12.1", ["26.11.2", "26.12.1"])["newer"], [])
+
+	def test_newer_in_the_same_month(self):
+		self.assertEqual(self.watch("26.12.1", ["26.12.1", "26.12.2"])["latest"], "26.12.2")
+
+	def test_newer_after_new_year(self):
+		now = self.watch("26.12.1", ["26.12.1", "26.12.2", "27.1.1"], datetime.date(2027, 1, 20))
+		self.assertEqual(now["newer"], ["26.12.2", "27.1.1"])
+
+	def test_double_digit_months_sort_as_numbers(self):
+		now = self.watch("26.9.2", ["26.9.2", "26.10.1", "26.11.1"], datetime.date(2026, 11, 5))
+		self.assertEqual(now["latest"], "26.11.1")
+
+	def test_a_refusal_is_a_failed_query(self):
+		with self.assertRaises(urllib.error.HTTPError):
+			self.watch("26.12.1", [], error = 403)
+
+	def test_a_moved_page_is_a_failed_query(self):
+		with self.assertRaises(ValueError):
+			self.watch("26.12.1", ["26.12.2"])
+
+	def test_oldest_driver_in_the_matrix_is_the_pin(self):
+
+		with tempfile.TemporaryDirectory() as root:
+
+			self.assertEqual(deps_watch.amdPins(root), [])
+			os.mkdir(os.path.join(root, "docs"))
+
+			with open(os.path.join(root, "docs", "device_matrix.md"), "w", encoding = "utf-8") as f:
+				f.write(
+					"| 1 | AMD Radeon RX 480 Graphics (RADV POLARIS10) | Vulkan | Linux x64 | Mesa 26.3.2 | a |\n"
+					"| 2 | AMD Radeon RX 7600 | D3D12 | Windows x64 | 26.12.1 | b |\n"
+					"| 3 | AMD Radeon RX 7600 | Vulkan | Windows x64 | 26.9.2 (LLPC) | b |\n"
+					"| 4 | Microsoft Basic Render Driver | D3D12 | Windows x64 | 20.0 | c |\n"
+				)
+
+			self.assertEqual([ p["pin"] for p in deps_watch.amdPins(root) ], ["26.9.2"])
 
 if __name__ == "__main__":
 	unittest.main()
