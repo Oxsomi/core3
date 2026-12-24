@@ -356,7 +356,10 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			const U32 hardware = Buffer_crc32cChained(view, 0);
 			const U32 fallback = Buffer_crc32cFallbackChained(view, 0);
 
-			assertEntry(t, "extreme vector of length", CRC_EXTREME_LENS[i], hardware == CRC_EXPECTED_EXTREME[i] && fallback == CRC_EXPECTED_EXTREME[i]);
+			assertEntry(
+				t, "extreme vector of length", CRC_EXTREME_LENS[i],
+				hardware == CRC_EXPECTED_EXTREME[i] && fallback == CRC_EXPECTED_EXTREME[i]
+			);
 		}
 
 		Buffer_free(&stream, alloc);
@@ -380,7 +383,10 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			const U32 hardware = Buffer_crc32cChained(view, 0);
 			const U32 fallback = Buffer_crc32cFallbackChained(view, 0);
 
-			assertEntry(t, "CRC unaligned vector at offset", off, hardware == CRC_EXPECTED_UNALIGNED[off] && fallback == CRC_EXPECTED_UNALIGNED[off]);
+			assertEntry(
+				t, "CRC unaligned vector at offset", off,
+				hardware == CRC_EXPECTED_UNALIGNED[off] && fallback == CRC_EXPECTED_UNALIGNED[off]
+			);
 		}
 
 		for(U64 i = 0; i < sizeof(CRC_SHORT_LENS) / sizeof(CRC_SHORT_LENS[0]); ++i) {
@@ -389,7 +395,10 @@ extern "C" void Test_bufferCrcUtf(Test *t) {
 			const U32 hardware = Buffer_crc32cChained(view, 0);
 			const U32 fallback = Buffer_crc32cFallbackChained(view, 0);
 
-			assertEntry(t, "short vector of length", CRC_SHORT_LENS[i], hardware == CRC_EXPECTED_SHORT[i] && fallback == CRC_EXPECTED_SHORT[i]);
+			assertEntry(
+				t, "short vector of length", CRC_SHORT_LENS[i],
+				hardware == CRC_EXPECTED_SHORT[i] && fallback == CRC_EXPECTED_SHORT[i]
+			);
 		}
 
 		Buffer_free(&storage, alloc);
