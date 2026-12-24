@@ -49,23 +49,7 @@ namespace oxc { namespace c {
 	#include "types/base/time.h"
 }}
 
-//File_foreach's callback type is declared inside extern "C",
-// so the callback handed to it is defined with C linkage rather than written as a captureless lambda.
-//A lambda would convert in practice, but its function type carries C++ language linkage,
-// which -fsanitize=function reads as a call through an incorrect function type,
-// the same reason test_types_container_hpp.cpp keeps its comparator in C.
-
-extern "C" {
-
-	static oxc::c::Bool Test_platformsHppOnFile(
-		const oxc::c::FileInfo*, void*, const oxc::c::Allocator*, oxc::c::Error*
-	) {
-		return true;
-	}
-}
-
 //Member function form of the window callbacks, handling every callback the wrapper knows.
-//That is what forces detail::Bind<T> to instantiate all nine thunks.
 
 struct TypeCheckApp {
 
@@ -79,13 +63,16 @@ struct TypeCheckApp {
 	void onUpdate(oxc::win::Window, oxc::c::F64) {}
 	void onCursorMove(oxc::win::Window) {}
 
+	void onDeviceAdd(oxc::win::Window, oxc::c::InputDevice*) {}
+	void onDeviceRemove(oxc::win::Window, oxc::c::InputDevice*) {}
+
 	void onButton(oxc::win::Window, oxc::c::InputDevice*, oxc::c::InputHandle, oxc::c::Bool) {}
 	void onAxis(oxc::win::Window, oxc::c::InputDevice*, oxc::c::InputHandle, oxc::c::F32) {}
 	void onTypeChar(oxc::win::Window, oxc::c::CharString) {}
 };
 
 //An app that handles a single callback.
-//The other eight detections have to compile to false rather than to an error,
+//The other detections have to compile to false rather than to an error,
 // which is the half of the `if constexpr(requires ...)` chain the app above cannot reach.
 
 struct TypeCheckMinimalApp {
@@ -127,12 +114,11 @@ extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const
 	(void) file::write(data.handle(), loc, types, 0, 0, c::U64_MAX, true, e_rr);
 
 	//Directory queries.
-	//The callback is the C typed one defined above.
 
 	c::U64 fileCount = 0;
 	(void) file::count(loc, c::EFileType_File, true, fileCount, alloc, e_rr);
 	(void) file::countAll(loc, true, fileCount, alloc, e_rr);
-	(void) file::foreach(loc, Test_platformsHppOnFile, nullptr, true, alloc, e_rr, false);
+	(void) file::foreach(loc, [](const c::FileInfo&) { return true; }, true, alloc, e_rr, false);
 
 	//Mutating the filesystem.
 	//rename takes a NAME, move takes the destination directory.
@@ -654,4 +640,53 @@ extern "C" void Test_platformsWindowCopyResize(oxc::c::Test *t) {
 
 	if(resize("grow", 672, 384, false) && resize("narrow", 656, 392, true))
 		resize("widen", 680, 360, false);
+}
+
+namespace {
+
+	struct DeviceApp {
+		oxc::c::InputDevice *added, *removed;
+
+		void onDeviceAdd(oxc::win::Window, oxc::c::InputDevice *d) { added = d; }
+		void onDeviceRemove(oxc::win::Window, oxc::c::InputDevice *d) { removed = d; }
+	};
+}
+
+//Calls the window's C device callbacks from C
+
+extern "C" void Test_windowDevice(oxc::c::Window *w, oxc::c::InputDevice *device, oxc::c::Bool added);
+
+extern "C" void Test_platformsWindowDeviceHpp(oxc::c::Test *t) {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	Test_setModule(t, "Window/DeviceCallbacks (C++)");
+
+	InputDevice device{};
+	DeviceApp app{};
+	win::Callbacks plain{};
+	plain.onDeviceAdd = [](win::Window w, InputDevice *d) { w.data<DeviceApp>()->added = d; };
+	plain.onDeviceRemove = [](win::Window w, InputDevice *d) { w.data<DeviceApp>()->removed = d; };
+
+	win::Manager manager;
+	const c::I32x2 size = I32x2_create2(64, 64);
+
+	const Bool created =
+		manager.create(&t->err) &&
+		manager.createWindow(app, size, "device app", 0, &t->err, EWindowType_Virtual) &&
+		manager.createWindow(plain, size, "device plain", sizeof(DeviceApp), &t->err, EWindowType_Virtual);
+
+	if(!Test_assert(t, "create windows", created))
+		return;
+
+	const DeviceApp *received[] = { &app, manager.window(1).data<DeviceApp>() };
+
+	for(U32 i = 0; i < 2; ++i) {
+		c::Window *w = manager.window(i).handle();
+		Test_windowDevice(w, &device, true);
+		Test_assert(t, "device added", received[i]->added == &device && !received[i]->removed);
+		Test_windowDevice(w, &device, false);
+		Test_assert(t, "device removed", received[i]->removed == &device);
+	}
 }
