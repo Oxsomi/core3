@@ -31,6 +31,11 @@
 #include "types/base/c8.h"
 #include "types/base/constants.h"
 
+Bool FileInvoke_forward(const FileInfo *info, void *invoke, const Allocator *alloc, Error *e_rr) {
+	const FileInvoke *call = (const FileInvoke*) invoke;
+	return call->onFile(info, call->userData, alloc, e_rr);
+}
+
 Bool File_resolve(
 	const CharString *locPtr,
 	Bool *isVirtual,

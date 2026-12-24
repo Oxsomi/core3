@@ -37,7 +37,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import tempfile
+import uuid
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
 
@@ -311,6 +311,7 @@ def resolveCompilerExe(exe):
 def detectedCompilerVersion(exe, compiler = None):
 	"""The version `exe` actually reports, or None if it isn't there.
 
+	A query that takes longer than 10 s raises subprocess.TimeoutExpired, because a slow compiler is still there.
 	Only the major matters, which is what conan keys package ids on for every compiler this repo uses.
 	"""
 
@@ -323,6 +324,8 @@ def detectedCompilerVersion(exe, compiler = None):
 
 		try:
 			probe = subprocess.run(args, capture_output=True, text=True, timeout=10)
+		except subprocess.TimeoutExpired:
+			raise
 		except Exception:
 			continue
 
@@ -389,7 +392,14 @@ def verifyHostCompiler(compiler, system):
 
 	ensureCompilerOnPath(exe)
 
-	version = detectedCompilerVersion(exe, compiler)
+	try:
+		version = detectedCompilerVersion(exe, compiler)
+	except subprocess.TimeoutExpired:
+
+		# A slow start says nothing about the compiler; conan detects the version itself.
+
+		print(f"{exe} took over 10 s to report its version, so its version isn't checked here.")
+		return
 
 	if version is None:
 		print(
@@ -1133,16 +1143,21 @@ def writeHandoff(folder, testDir, mode, flags):
 		print(f"-- Error: ctest lists nothing to hand off in {testDir}", file=sys.stderr)
 		sys.exit(1)
 
-	parent = os.path.dirname(os.path.realpath(folder))
+	# Not realpath: on Windows it fails for a folder that a VM shares with its host (WinError 1005).
+
+	folder = os.path.abspath(folder)
+	parent, name = os.path.split(folder)
 	os.makedirs(parent, exist_ok=True)
 
-	staging = tempfile.mkdtemp(prefix=f".{os.path.basename(folder)}.", dir=parent)
+	staging = os.path.join(parent, f".{name}.{uuid.uuid4().hex}")
 	archivePath = os.path.join(staging, HANDOFF_ARCHIVE)
 
 	try:
 
-		# mkdtemp makes the folder private to this user, and the machines that read it may run as another one.
+		# The machines that read it may run as another user, which a strict umask would keep out.
+		# tempfile.mkdtemp would keep them out on Windows too, through an ACL that chmod can't lift.
 
+		os.mkdir(staging)
 		os.chmod(staging, 0o755)
 
 		# Level 1 already more than halves the binaries; the higher levels take several times as long for a few

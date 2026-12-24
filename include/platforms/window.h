@@ -136,6 +136,32 @@ typedef struct WindowCallbacks {
 	WindowLoadCallback onLoad;
 } WindowCallbacks;
 
+//The callbacks of a wrapper written in another language; they mention no struct or enum type so both sides agree on it.
+//The wrapper puts a pointer to its table at the start of the manager's extendedData and installs WindowCallbacks_wrapper.
+
+typedef struct WindowInvoke {
+	Bool (*onCreate)(void *window, void *e_rr);
+	Bool (*onResize)(void *window, void *e_rr);
+	void (*onDestroy)(void *window);
+	void (*onDraw)(void *window);
+	void (*onUpdate)(void *window, F64 dt);
+	void (*onCursorMove)(void *window);
+	void (*onDeviceAdd)(void *window, void *device);
+	void (*onDeviceRemove)(void *window, void *device);
+	void (*onDeviceButton)(void *window, void *device, InputHandle handle, Bool down);
+	void (*onDeviceAxis)(void *window, void *device, InputHandle handle, F32 value);
+	void (*onTypeChar)(void *window, const void *str);       //Points at a CharString
+} WindowInvoke;
+
+typedef struct WindowWrapperData {
+	const WindowInvoke *invoke;
+} WindowWrapperData;
+
+//Callbacks that forward to the WindowInvoke at the start of the owning manager's extendedData.
+//They are C functions, so the window calls them with the type they were defined with.
+
+WindowCallbacks WindowCallbacks_wrapper();
+
 //Window itself
 
 //There are three types of windows;
