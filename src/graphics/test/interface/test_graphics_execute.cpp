@@ -245,6 +245,12 @@ extern "C" void Test_graphicsDeviceMemory(oxc::c::Test *t, oxc::c::GraphicsDevic
 			Test_assert(t, "largeOwnBlock", block->isDedicated);
 			Test_assert(t, "largeExactBlock", blockBytes >= largeSize && blockBytes < largeSize + 4 * c::MIBI);
 
+			//An offset that isn't where an allocation starts is reported
+
+			Test_assert(t, "largeBadOffsetRefused", !c::DeviceMemoryAllocator_freeAllocation(
+				&device->allocator, blockId, large.data()->resource.blockOffset + 1
+			));
+
 			large.release();
 
 			Test_assert(t, "largeBlockFreed",

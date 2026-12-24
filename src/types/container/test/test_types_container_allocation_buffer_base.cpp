@@ -93,7 +93,7 @@ static void Test_baseFree(Test *t) {
 	Test_assert(t, "freeOverflowFalse", !overflowFalse);
 
 	const Bool heldTrue = AllocationBuffer_freeBlock(&ab, held);
-	Test_assert(t, "freeInsideBlockTrue", heldTrue);
+	Test_assert(t, "freeHeldTrue", heldTrue);
 
 	//Three blocks, free the middle one, then free its pointer a second time
 

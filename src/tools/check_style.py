@@ -228,12 +228,7 @@ BANNED_SYMBOLS: list[dict] = [
     {
         "pattern": re.compile(r'\bassert\s*\('),
         "message": "'assert(', forbidden; use OxC3 assertion macros",
-        "allow_paths": (
-            "include/types/base/lock.h",
-            # The AllocationBuffer_freeBlock callers assert that a free matched a held block.
-            "src/graphics/generic/device_allocator.c",
-            "src/graphics/d3d12/generic/dx_descriptor_heap.c",
-        ),
+        "allow_paths": ("include/types/base/lock.h",),
     },
     # B5, always-banned unsafe C string functions
     {

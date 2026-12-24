@@ -55,10 +55,9 @@ Bool AllocationBuffer_create(const AllocationBufferCreate *create, Bool isVirtua
 				create->size, create->baseAlignment, 0, create->alloc, &create->allocationBuffer->buffer, e_rr
 			));
 
-		else
-			gotoIfError3(clean, Buffer_createEmptyBytes(
-				create->size, create->alloc, &create->allocationBuffer->buffer, e_rr
-			));
+		else gotoIfError3(clean, Buffer_createEmptyBytes(
+			create->size, create->alloc, &create->allocationBuffer->buffer, e_rr
+		));
 	}
 
 	else create->allocationBuffer->buffer = Buffer_createVirtualRefConst(create->size);
