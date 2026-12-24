@@ -167,34 +167,6 @@ extern "C" void Test_shaderCompilerFeaturesCoopMat(Test *t) {
 		err = Error_none();
 	}
 
-	//8 bit integer types, ESHExtension2's I8: SPIR-V only, carried in the second mask alone and, as it is in neither
-	// Native set, never dormant.
-
-	{
-		ListBuffer out = {};
-		SHFile shFile = {};
-
-		const Bool read =
-			compileFileShader(alloc, "features/int8_declared.hlsl", EGfxBinaryType_SPIRV, true, false, &out, &err) &&
-			out.length == 1 && readOiSH(alloc, out.ptr[0], &shFile, &err);
-
-		const Bool carried =
-			read && shFile.binaries.length == 1 &&
-			!shFile.binaries.ptr[0].identifier.extensions &&
-			shFile.binaries.ptr[0].identifier.extensions2 == ESHExtension2_I8 &&
-			!(shFile.binaries.ptr[0].dormantExtensions2 & ESHExtension2_I8) &&
-			oiSHRoundtrips(alloc, out.ptr[0], &err);
-
-		if(!carried)
-			Error_print(alloc, &err, ELogLevel_Debug, ELogOptions_Default);
-
-		Test_assert(t, "int8_declared.hlsl carries I8 (spirv)", carried);
-
-		SHFile_free(&shFile, alloc);
-		ListBuffer_freeUnderlying(&out, alloc);
-		err = Error_none();
-	}
-
 	//The int8 and 8 row cooperative matrix shapes, SPIR-V alone: each carries CoopMat used and I8, the binary's
 	// cooperative matrix words are the shape's, and it round trips.
 
@@ -281,26 +253,6 @@ extern "C" void Test_shaderCompilerFeaturesCoopMat(Test *t) {
 		Test_assert(t, "coop_mat_f32.hlsl records CoopMat, not dormant (dxil)", recorded);
 
 		SHFile_free(&shFile, alloc);
-		ListBuffer_freeUnderlying(&out, alloc);
-		err = Error_none();
-	}
-
-	//The undeclared variant asks for the Int8 capability without declaring I8, and the declared one has no DXIL form
-	// (the refused rows of the C suite's refused table).
-
-	static const struct { const C8 *file; U8 mode; const C8 *label; } refused[] = {
-		{ "features/int8_undeclared.hlsl", EGfxBinaryType_SPIRV, "int8_undeclared.hlsl (spirv)" },
-		{ "features/int8_declared.hlsl",   EGfxBinaryType_DXIL,  "int8_declared.hlsl (dxil)" }
-	};
-
-	for(U64 i = 0; i < sizeof(refused) / sizeof(refused[0]); ++i) {
-
-		ListBuffer out = {};
-
-		const Bool compiled = compileFileShader(alloc, refused[i].file, refused[i].mode, false, false, &out, &err);
-
-		Test_assert(t, refused[i].label, !compiled || out.length != 1 || !Buffer_length(out.ptr[0]));
-
 		ListBuffer_freeUnderlying(&out, alloc);
 		err = Error_none();
 	}

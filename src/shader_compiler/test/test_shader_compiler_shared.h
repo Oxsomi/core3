@@ -36,7 +36,7 @@ void Test_shaderCompilerReflectSR(Test *t);       //Frontend symbol AST -> SRFil
 void Test_shaderCompilerBuiltInIncludes(Test *t); //The enumerable @-prefixed built-in include table
 void Test_shaderCompilerAnnotations(Test *t);     //oxc:: extensions / model / vendor / defines / uniforms / stages / binary
 void Test_shaderCompilerFeatures(Test *t);        //Shaders *using* extension features -> compiled + reflected
-void Test_shaderCompilerFeaturesCoopMat(Test *t); //The cooperative matrix and int8 rows of the features suite (C++)
+void Test_shaderCompilerFeaturesCoopMat(Test *t); //The cooperative matrix rows of the features suite (C++)
 void Test_shaderCompilerI8(Test *t);
 void Test_shaderCompilerStages(Test *t);          //One shader per pipeline stage -> reflected stage matches
 void Test_shaderCompilerReflection(Test *t);      //Resource registers reflect with correct type/write/array/stride
