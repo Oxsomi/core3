@@ -103,7 +103,7 @@ Bool AllocationBuffer_createRefFromRegion(const AllocationBufferCreate *create, 
 
 	if (
 		create->baseAlignment &&
-		((U64) (const void*) origin.ptr + offset) % create->baseAlignment
+		(((U64) (const void*) origin.ptr + offset) & (create->baseAlignment - 1))
 	)
 		retError(clean, Error_invalidParameter(
 			0, 2, "AllocationBuffer_createRefFromRegion()::origin.ptr + offset is not a multiple of baseAlignment"

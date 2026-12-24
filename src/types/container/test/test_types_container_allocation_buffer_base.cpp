@@ -75,25 +75,19 @@ static void Test_baseFree(Test *t) {
 
 	AllocationBuffer ab = {};
 
-	if(!Test_baseCreate(t, &ab, 1024, 0, 0, &t->err)) {
-		Test_assert(t, "baseFreeCreate", false);
+	if(!Test_assert(t, "baseFreeCreate", Test_baseCreate(t, &ab, 1024, 0, 0, &t->err)))
 		return;
-	}
 
 	const U8 *held = Test_baseAlloc(t, &ab, 64, 1);
 	Test_assert(t, "baseFreeHeld", held);
 
-	const Bool insideFalse = AllocationBuffer_freeBlock(&ab, held + 1);
-	Test_assert(t, "freeInsideBlockFalse", !insideFalse);
+	Test_assert(t, "freeInsideBlockFalse", !AllocationBuffer_freeBlock(&ab, held + 1));
 
-	const Bool underflowFalse = AllocationBuffer_freeBlock(&ab, ab.buffer.ptr - 1);
-	Test_assert(t, "freeUnderflowFalse", !underflowFalse);
+	Test_assert(t, "freeUnderflowFalse", !AllocationBuffer_freeBlock(&ab, ab.buffer.ptr - 1));
 
-	const Bool overflowFalse = AllocationBuffer_freeBlock(&ab, ab.buffer.ptr + Buffer_length(ab.buffer));
-	Test_assert(t, "freeOverflowFalse", !overflowFalse);
+	Test_assert(t, "freeOverflowFalse", !AllocationBuffer_freeBlock(&ab, ab.buffer.ptr + Buffer_length(ab.buffer)));
 
-	const Bool heldTrue = AllocationBuffer_freeBlock(&ab, held);
-	Test_assert(t, "freeHeldTrue", heldTrue);
+	Test_assert(t, "freeHeldTrue", AllocationBuffer_freeBlock(&ab, held));
 
 	//Three blocks, free the middle one, then free its pointer a second time
 
@@ -104,19 +98,15 @@ static void Test_baseFree(Test *t) {
 	Test_assert(t, "baseFreeAllocB", b);
 	Test_assert(t, "baseFreeAllocC", c);
 
-	const Bool holeFirstTrue = AllocationBuffer_freeBlock(&ab, b);
-	Test_assert(t, "freeHoleFirst", holeFirstTrue);
+	Test_assert(t, "freeHoleFirst", AllocationBuffer_freeBlock(&ab, b));
 
-	const Bool holeFalse = AllocationBuffer_freeBlock(&ab, b);
-	Test_assert(t, "freeHoleFalse", !holeFalse);
+	Test_assert(t, "freeHoleFalse", !AllocationBuffer_freeBlock(&ab, b));
 
 	//Freeing the first block pops it, so freeing it again has to be refused
 
-	const Bool poppedFrontTrue = AllocationBuffer_freeBlock(&ab, a);
-	Test_assert(t, "freePoppedFrontTrue", poppedFrontTrue);
+	Test_assert(t, "freePoppedFrontTrue", AllocationBuffer_freeBlock(&ab, a));
 
-	const Bool poppedFrontFalse = AllocationBuffer_freeBlock(&ab, a);
-	Test_assert(t, "freePoppedFrontFalse", !poppedFrontFalse);
+	Test_assert(t, "freePoppedFrontFalse", !AllocationBuffer_freeBlock(&ab, a));
 
 	AllocationBuffer_free(&ab, t->alloc);
 
@@ -124,17 +114,14 @@ static void Test_baseFree(Test *t) {
 
 	AllocationBuffer ab2 = {};
 
-	if(!Test_baseCreate(t, &ab2, 1024, 0, 0, &t->err)) {
-		Test_assert(t, "baseFreeAlignedCreate", false);
+	if(!Test_assert(t, "baseFreeAlignedCreate", Test_baseCreate(t, &ab2, 1024, 0, 0, &t->err)))
 		return;
-	}
 
 	Test_baseAlloc(t, &ab2, 100, 1);
 	const U8 *aligned = Test_baseAlloc(t, &ab2, 64, 256);
 	Test_assert(t, "baseFreeAlignedAlloc", aligned);
 
-	const Bool alignedTrue = AllocationBuffer_freeBlock(&ab2, aligned);
-	Test_assert(t, "freeAlignedStartTrue", alignedTrue);
+	Test_assert(t, "freeAlignedStartTrue", AllocationBuffer_freeBlock(&ab2, aligned));
 
 	AllocationBuffer_free(&ab2, t->alloc);
 
@@ -142,10 +129,8 @@ static void Test_baseFree(Test *t) {
 
 	AllocationBuffer ab3 = {};
 
-	if(!Test_baseCreate(t, &ab3, 64 * 256, 0, 0, &t->err)) {
-		Test_assert(t, "baseFreeManyCreate", false);
+	if(!Test_assert(t, "baseFreeManyCreate", Test_baseCreate(t, &ab3, 64 * 256, 0, 0, &t->err)))
 		return;
-	}
 
 	const U8 *ptrs[200];
 	U64 allocCount = 0;
@@ -165,8 +150,7 @@ static void Test_baseFree(Test *t) {
 	Test_assert(t, "freeManyBlocks", freeCount == 100);
 
 #ifndef NDEBUG
-	const Bool manyValid = AllocationBuffer_validate(&ab3);
-	Test_assert(t, "freeManyBlocksValidate", manyValid);
+	Test_assert(t, "freeManyBlocksValidate", AllocationBuffer_validate(&ab3));
 #endif
 
 	AllocationBuffer_free(&ab3, t->alloc);
@@ -181,22 +165,17 @@ static void Test_baseFree(Test *t) {
 		.allocationBuffer   = &abv
 	};
 
-	if(!AllocationBuffer_create(&virtualCreate, true, &t->err)) {
-		Test_assert(t, "baseFreeVirtualCreate", false);
+	if(!Test_assert(t, "baseFreeVirtualCreate", AllocationBuffer_create(&virtualCreate, true, &t->err)))
 		return;
-	}
 
 	const U8 *vp = Test_baseAlloc(t, &abv, 64, 1);
 	Test_assert(t, "baseFreeVirtualAllocOffsetZero", !vp);
 
-	const U8 *vq = Test_baseAlloc(t, &abv, 256, 1);
-	Test_assert(t, "baseFreeVirtualSecond", vq);
+	Test_assert(t, "baseFreeVirtualSecond", Test_baseAlloc(t, &abv, 256, 1));
 
-	const Bool virtualTrue = AllocationBuffer_freeBlock(&abv, vp);
-	Test_assert(t, "freeVirtualTrue", virtualTrue);
+	Test_assert(t, "freeVirtualTrue", AllocationBuffer_freeBlock(&abv, vp));
 
-	const Bool virtualPastEndFalse = AllocationBuffer_freeBlock(&abv, (const U8*) (U64) 2000);
-	Test_assert(t, "freeVirtualPastEndFalse", !virtualPastEndFalse);
+	Test_assert(t, "freeVirtualPastEndFalse", !AllocationBuffer_freeBlock(&abv, (const U8*) (U64) 2000));
 
 	AllocationBuffer_free(&abv, t->alloc);
 }
@@ -209,15 +188,12 @@ static void Test_baseAlignment(Test *t) {
 
 	AllocationBuffer ab = {};
 
-	if(!Test_baseCreate(t, &ab, 4096, 64, 0, &t->err)) {
-		Test_assert(t, "baseAlignmentCreate", false);
+	if(!Test_assert(t, "baseAlignmentCreate", Test_baseCreate(t, &ab, 4096, 64, 0, &t->err)))
 		return;
-	}
 
 	Test_assert(t, "baseAlignmentPointerBuffer", !((U64) (const void*) ab.buffer.ptr % 64));
 
-	const U8 *shortBlock = Test_baseAlloc(t, &ab, 8, 1);
-	Test_assert(t, "baseAlignmentShortBlock", shortBlock);
+	Test_assert(t, "baseAlignmentShortBlock", Test_baseAlloc(t, &ab, 8, 1));
 
 	const U8 *p = Test_baseAlloc(t, &ab, 64, 64);
 	Test_assert(t, "baseAlignmentPointerAlloc", p);
@@ -232,9 +208,8 @@ static void Test_baseAlignment(Test *t) {
 
 	Error err = Error_none();
 	const U8 *tooBig = (const U8*) 1;
-	const Bool refused = AllocationBuffer_allocateBlock(&allocate, 64, &tooBig, &err);
 
-	Test_assert(t, "baseAlignmentTooBigRefused", !refused);
+	Test_assert(t, "baseAlignmentTooBigRefused", !AllocationBuffer_allocateBlock(&allocate, 64, &tooBig, &err));
 	Test_assert(t, "baseAlignmentTooBigNullResult", !tooBig);
 	Test_assert(t, "baseAlignmentTooBigError", err.paramId == 2 && err.errorSubId == 0);
 
@@ -244,13 +219,10 @@ static void Test_baseAlignment(Test *t) {
 
 	AllocationBuffer ab2 = {};
 
-	if(!Test_baseCreate(t, &ab2, 4096, 0, 0, &t->err)) {
-		Test_assert(t, "baseAlignmentZeroCreate", false);
+	if(!Test_assert(t, "baseAlignmentZeroCreate", Test_baseCreate(t, &ab2, 4096, 0, 0, &t->err)))
 		return;
-	}
 
-	const U8 *wide = Test_baseAlloc(t, &ab2, 64, 128);
-	Test_assert(t, "baseAlignmentZeroKeeps", wide);
+	Test_assert(t, "baseAlignmentZeroKeeps", Test_baseAlloc(t, &ab2, 64, 128));
 
 	AllocationBuffer_free(&ab2, t->alloc);
 
@@ -258,14 +230,12 @@ static void Test_baseAlignment(Test *t) {
 
 	AllocationBuffer bad = {};
 	Error errBad = Error_none();
-	const Bool createdBad3 = Test_baseCreate(t, &bad, 1024, 3, 0, &errBad);
-	Test_assert(t, "baseAlignmentBadValue3", !createdBad3);
+	Test_assert(t, "baseAlignmentBadValue3", !Test_baseCreate(t, &bad, 1024, 3, 0, &errBad));
 	Test_assert(t, "baseAlignmentBadValue3Error", errBad.genericError == EGenericError_InvalidParameter);
 
 	AllocationBuffer bad2 = {};
 	Error errBad2 = Error_none();
-	const Bool createdBad256 = Test_baseCreate(t, &bad2, 1024, 256, 0, &errBad2);
-	Test_assert(t, "baseAlignmentBadValue256", !createdBad256);
+	Test_assert(t, "baseAlignmentBadValue256", !Test_baseCreate(t, &bad2, 1024, 256, 0, &errBad2));
 	Test_assert(t, "baseAlignmentBadValue256Error", errBad2.genericError == EGenericError_InvalidParameter);
 
 	AllocationBuffer_free(&bad, t->alloc);
@@ -286,8 +256,7 @@ static void Test_baseAlignment(Test *t) {
 	};
 
 	Error errRegion = Error_none();
-	const Bool regionMisalignedCreated = AllocationBuffer_createRefFromRegion(&create, origin, 8, &errRegion);
-	Test_assert(t, "regionMisaligned", !regionMisalignedCreated);
+	Test_assert(t, "regionMisaligned", !AllocationBuffer_createRefFromRegion(&create, origin, 8, &errRegion));
 	Test_assert(t, "regionMisalignedError", errRegion.paramId == 0 && errRegion.errorSubId == 2);
 
 	AllocationBufferCreate createBadAlign = {
@@ -298,8 +267,7 @@ static void Test_baseAlignment(Test *t) {
 	};
 
 	Error errRegionBad = Error_none();
-	const Bool regionBadCreated = AllocationBuffer_createRefFromRegion(&createBadAlign, origin, 0, &errRegionBad);
-	Test_assert(t, "regionBadPower", !regionBadCreated);
+	Test_assert(t, "regionBadPower", !AllocationBuffer_createRefFromRegion(&createBadAlign, origin, 0, &errRegionBad));
 	Test_assert(t, "regionBadPowerError", errRegionBad.paramId == 0 && errRegionBad.errorSubId == 3);
 
 	AllocationBuffer_free(&region, t->alloc);
@@ -314,8 +282,7 @@ static void Test_baseAlignment(Test *t) {
 	};
 
 	Error errRegionOk = Error_none();
-	const Bool regionOkCreated = AllocationBuffer_createRefFromRegion(&createOk, origin, 0, &errRegionOk);
-	Test_assert(t, "regionAligned", regionOkCreated);
+	Test_assert(t, "regionAligned", AllocationBuffer_createRefFromRegion(&createOk, origin, 0, &errRegionOk));
 
 	AllocationBuffer_free(&regionOk, t->alloc);
 }
@@ -328,13 +295,10 @@ static void Test_baseCapacity(Test *t) {
 
 	AllocationBuffer ab = {};
 
-	if(!Test_baseCreate(t, &ab, 4096, 0, 64, &t->err)) {
-		Test_assert(t, "initialCapacityCreate", false);
+	if(!Test_assert(t, "initialCapacityCreate", Test_baseCreate(t, &ab, 4096, 0, 64, &t->err)))
 		return;
-	}
 
-	const U64 capacity = GenericList_capacity(ListAllocationBufferBlock_toList(ab.allocations));
-	Test_assert(t, "initialCapacity", capacity >= 64);
+	Test_assert(t, "initialCapacity", GenericList_capacity(ListAllocationBufferBlock_toList(ab.allocations)) >= 64);
 
 	AllocationBuffer_free(&ab, t->alloc);
 
@@ -342,17 +306,12 @@ static void Test_baseCapacity(Test *t) {
 
 	AllocationBuffer ab2 = {};
 
-	if(!Test_baseCreate(t, &ab2, 4096, 0, 4, &t->err)) {
-		Test_assert(t, "reserveFirstCreate", false);
+	if(!Test_assert(t, "reserveFirstCreate", Test_baseCreate(t, &ab2, 4096, 0, 4, &t->err)))
 		return;
-	}
 
-	const U8 *reserveA = Test_baseAlloc(t, &ab2, 1, 1);
-	Test_assert(t, "reserveFirstA", reserveA);
-	const U8 *reserveB = Test_baseAlloc(t, &ab2, 1, 1);
-	Test_assert(t, "reserveFirstB", reserveB);
-	const U8 *reserveC = Test_baseAlloc(t, &ab2, 1, 1);
-	Test_assert(t, "reserveFirstC", reserveC);
+	Test_assert(t, "reserveFirstA", Test_baseAlloc(t, &ab2, 1, 1));
+	Test_assert(t, "reserveFirstB", Test_baseAlloc(t, &ab2, 1, 1));
+	Test_assert(t, "reserveFirstC", Test_baseAlloc(t, &ab2, 1, 1));
 
 	const Allocator failing = {};
 
@@ -365,14 +324,12 @@ static void Test_baseCapacity(Test *t) {
 
 	Error err = Error_none();
 	const U8 *result = (const U8*) 1;
-	const Bool full = AllocationBuffer_allocateBlock(&allocate, 1, &result, &err);
 
-	Test_assert(t, "reserveFirstRefused", !full);
+	Test_assert(t, "reserveFirstRefused", !AllocationBuffer_allocateBlock(&allocate, 1, &result, &err));
 	Test_assert(t, "reserveFirstCount", ab2.allocations.length == 3);
 
 #ifndef NDEBUG
-	const Bool reserveValid = AllocationBuffer_validate(&ab2);
-	Test_assert(t, "reserveFirstValidate", reserveValid);
+	Test_assert(t, "reserveFirstValidate", AllocationBuffer_validate(&ab2));
 #endif
 
 	AllocationBuffer_free(&ab2, t->alloc);
