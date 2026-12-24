@@ -78,7 +78,7 @@ struct TangentMesh {
 static const F32 square[4][3] = { { 0, 0, 0 }, { 1, 0, 0 }, { 1, 1, 0 }, { 0, 1, 0 } };
 static const F32 squareUvs[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
 
-//Plain floats: an F32x4 member after the arrays pads the struct, which MSVC on ARM64 refuses (C4324 as an error)
+//Plain floats, since an F32x4 member would pad the struct
 
 struct TangentRow {
 	const C8 *name;
@@ -139,8 +139,6 @@ extern "C" void Test_meshTangents(Test *t) {
 		Test_assert(t, row.name, mesh.vertices[3].uv[1] == row.uvs[3][1]);
 	}
 
-	//Refusals
-
 	const TangentMesh source(square, squareUvs, oxc::F32x4(0, 0, 1));
 	MeshFlat mesh = source.mesh;
 
@@ -194,13 +192,9 @@ extern "C" void Test_meshTangents(Test *t) {
 	mesh.attributeLayout = pastStride;
 	Test_tangentRefused(t, "tangentPastStride", mesh, EGenericError_InvalidParameter, 6);
 
-	//A layout with more entries than the max is refused before any attribute is looked at
-
 	MeshFlat wide = source.mesh;
 	wide.attributeLayout.entryCount = MeshAttributeLayout_maxEntries + 1;
 	Test_tangentRefused(t, "layoutAboveMax", wide, EGenericError_InvalidParameter, 0);
-
-	//A NULL mesh is refused before anything else
 
 	Error err = Error_none();
 	const Bool nullRefused = MeshFlat_computeTangents(NULL, t->alloc, &err);

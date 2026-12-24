@@ -290,7 +290,6 @@ static void MeshFlat_attributeAt(const MeshFlat *mesh, const MeshAttributeEntry 
 // clamp the negative halves of normals and tangents; only the signed primitives carry them
 
 static Bool ETextureFormatId_canGoNegative(ETextureFormatId id) {
-
 	const ETexturePrimitive prim = ETextureFormat_getPrimitive(ETextureFormatId_unpack[id]);
 	return prim == ETexturePrimitive_SNorm || prim == ETexturePrimitive_SInt || prim == ETexturePrimitive_Float;
 }
