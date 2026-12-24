@@ -1592,7 +1592,7 @@ A refit (also called an update) rebuilds an acceleration structure from the one 
 To refit, change the inputs and record the update again:
 
 - A **BLAS** reads its own position buffer, so rewriting that buffer (and marking it dirty if it is CPUBacked) is the change. Only the vertex data may move; the topology, formats and counts are fixed for the life of the structure, because an update refits an existing structure rather than sizing a new one.
-- A **TLAS** takes new instances through `TLASRef_setInstancesExt`, which requires the same instance count it was built with. The upload happens at build time, so setting instances repeatedly before recording an update costs one upload rather than one per call.
+- A **TLAS** takes new instances through `TLASRef_setInstancesExt`, which requires the same instance count it was built with and BLASes of the device it was created on. The upload happens at build time, so setting instances repeatedly before recording an update costs one upload rather than one per call.
 
 A BLAS that was refitted leaves every TLAS over it stale, since an instance caches the bounds of the BLAS it points at, so record the TLAS update in the same submit right after the BLAS one.
 

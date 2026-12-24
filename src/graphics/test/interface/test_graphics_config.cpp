@@ -972,6 +972,35 @@ extern "C" void Test_graphicsConfigVariants(
 					err.genericError == EGenericError_InvalidParameter && err.paramId == 0 && err.errorSubId == 0
 				);
 
+				//A refit takes a BLAS of the TLAS's device only, so another device's BLAS is refused there too
+
+				Blas otherBlas;
+
+				Test_assert(t, "otherBlasCreate", otherDev.createBlas(
+					BLASCreateInfo_single(ERTASBuildFlags_DefaultBLAS, &geometry), "Other device refit BLAS", otherBlas, &err
+				));
+
+				TLASInstance instance = {
+					.transform = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } },
+					.data = { .instanceId24_mask8 = 0xFFu << 24 }
+				};
+
+				Tlas updatable;
+
+				Test_assert(t, "refitTlasCreate", baseDev.createTlas(
+					(ERTASBuildFlags) (ERTASBuildFlags_DefaultTLAS | ERTASBuildFlags_AllowUpdate),
+					&instance, 1, "Other device refit TLAS", updatable, true, &err
+				));
+
+				instance.data.blasCpu = otherBlas.handle();
+				err = Error_none();
+
+				Test_assert(t, "otherDeviceRefitInstances", !updatable.setInstances(&instance, 1, &err));
+
+				Test_assert(t, "otherDeviceRefitError",
+					err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && err.errorSubId == 0
+				);
+
 				(void) otherDev.wait();
 			}
 		}
