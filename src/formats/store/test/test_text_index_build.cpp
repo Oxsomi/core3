@@ -85,8 +85,9 @@ void Test_textIndexBuild(Test *t) {
 
 			const Bool refused = !TextIndex_findToken(&index, &q, &hits, &err);
 
-			Test_assert(t, "Token before build", refused && err.genericError == EGenericError_InvalidOperation
-				&& err.errorSubId == 1
+			Test_assert(
+				t, "Token before build",
+				refused && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 1
 			);
 
 			Test_assert(t, "Token before build untouched",
@@ -100,8 +101,9 @@ void Test_textIndexBuild(Test *t) {
 
 			const Bool refused = !TextIndex_findPhrase(&index, &q, &hits, &err);
 
-			Test_assert(t, "Phrase before build", refused && err.genericError == EGenericError_InvalidOperation
-				&& err.errorSubId == 1
+			Test_assert(
+				t, "Phrase before build",
+				refused && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 1
 			);
 
 			Test_assert(t, "Phrase before build untouched",
@@ -115,8 +117,9 @@ void Test_textIndexBuild(Test *t) {
 
 			const Bool refused = !TextIndex_findPrefix(&index, &q, &hits, &err);
 
-			Test_assert(t, "Prefix before build", refused && err.genericError == EGenericError_InvalidOperation
-				&& err.errorSubId == 1
+			Test_assert(
+				t, "Prefix before build",
+				refused && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 1
 			);
 
 			Test_assert(t, "Prefix before build untouched",
@@ -130,8 +133,9 @@ void Test_textIndexBuild(Test *t) {
 
 			const Bool refused = !TextIndex_findToken(&index, NULL, &hits, &err);
 
-			Test_assert(t, "Token null query before build", refused
-				&& err.genericError == EGenericError_InvalidOperation && err.errorSubId == 1
+			Test_assert(
+				t, "Token null query before build",
+				refused && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 1
 			);
 		}
 
@@ -163,8 +167,9 @@ void Test_textIndexBuild(Test *t) {
 
 			const Bool refused = !TextIndex_add(&index, 2, &more, &err);
 
-			Test_assert(t, "Add after build", refused && err.genericError == EGenericError_InvalidOperation
-				&& err.errorSubId == 0
+			Test_assert(
+				t, "Add after build",
+				refused && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 0
 			);
 		}
 
@@ -200,8 +205,12 @@ void Test_textIndexBuild(Test *t) {
 
 			const Bool refused = !TextIndex_findToken(&index, &q, &hits, &err);
 
-			Test_assert(t, "Token multi-word", refused && err.genericError == EGenericError_InvalidParameter
-				&& err.paramId == 1 && err.errorSubId == 0
+			Test_assert(
+				t, "Token multi-word",
+				refused &&
+				err.genericError == EGenericError_InvalidParameter &&
+				err.paramId == 1 &&
+				err.errorSubId == 0
 			);
 
 			Test_assert(t, "Token multi-word untouched",
@@ -295,22 +304,31 @@ void Test_textIndexBuild(Test *t) {
 		//NULL token -> no document; NULL phrase -> no document.
 		Error err = Error_none();
 		ListU64_resize(&hits, 0, &alloc, NULL);
-		Test_assert(t, "Null token query", TextIndex_findToken(&index, NULL, &hits, &err)
-			&& !err.genericError && ListU64_toList(hits).length == 0
+		Test_assert(
+			t, "Null token query",
+			TextIndex_findToken(&index, NULL, &hits, &err) &&
+			!err.genericError &&
+			ListU64_toList(hits).length == 0
 		);
 
 		err = Error_none();
 		ListU64_resize(&hits, 0, &alloc, NULL);
-		Test_assert(t, "Null phrase query", TextIndex_findPhrase(&index, NULL, &hits, &err)
-			&& !err.genericError && ListU64_toList(hits).length == 0
+		Test_assert(
+			t, "Null phrase query",
+			TextIndex_findPhrase(&index, NULL, &hits, &err) &&
+			!err.genericError &&
+			ListU64_toList(hits).length == 0
 		);
 
 		//NULL prefix -> every document that holds any token (doc 1 here).
 		err = Error_none();
 		ListU64_resize(&hits, 0, &alloc, NULL);
-		Test_assert(t, "Null prefix query", TextIndex_findPrefix(&index, NULL, &hits, &err)
-			&& !err.genericError && ListU64_toList(hits).length == 1
-			&& *ListU64_ptrConst(hits, 0) == 1
+		Test_assert(
+			t, "Null prefix query",
+			TextIndex_findPrefix(&index, NULL, &hits, &err) &&
+			!err.genericError &&
+			ListU64_toList(hits).length == 1 &&
+			*ListU64_ptrConst(hits, 0) == 1
 		);
 
 		ListU64_free(&hits, &alloc);
@@ -333,72 +351,92 @@ void Test_textIndexBuild(Test *t) {
 
 		{
 			Error err = Error_none();
-			Test_assert(t, "Init null index",
-				!TextIndex_init(NULL, &alloc, &err) && err.genericError == EGenericError_NullPointer
-				&& err.paramId == 0
+			Test_assert(
+				t, "Init null index",
+				!TextIndex_init(NULL, &alloc, &err) &&
+				err.genericError == EGenericError_NullPointer &&
+				err.paramId == 0
 			);
 		}
 		{
 			Error err = Error_none();
-			Test_assert(t, "Init null alloc",
-				!TextIndex_init(&index, NULL, &err) && err.genericError == EGenericError_NullPointer
-				&& err.paramId == 1
+			Test_assert(
+				t, "Init null alloc",
+				!TextIndex_init(&index, NULL, &err) &&
+				err.genericError == EGenericError_NullPointer &&
+				err.paramId == 1
 			);
 		}
 		{
 			Error err = Error_none();
-			Test_assert(t, "Add null index",
-				!TextIndex_add(NULL, 1, &text, &err) && err.genericError == EGenericError_NullPointer
-				&& err.paramId == 0
+			Test_assert(
+				t, "Add null index",
+				!TextIndex_add(NULL, 1, &text, &err) &&
+				err.genericError == EGenericError_NullPointer &&
+				err.paramId == 0
 			);
 		}
 		{
 			Error err = Error_none();
-			Test_assert(t, "Build null",
-				!TextIndex_build(NULL, &err) && err.genericError == EGenericError_NullPointer
-				&& err.paramId == 0
+			Test_assert(
+				t, "Build null",
+				!TextIndex_build(NULL, &err) &&
+				err.genericError == EGenericError_NullPointer &&
+				err.paramId == 0
 			);
 		}
 		{
 			Error err = Error_none();
-			Test_assert(t, "FindToken null out",
-				!TextIndex_findToken(&index, &q, NULL, &err) && err.genericError == EGenericError_NullPointer
-				&& err.paramId == 2
+			Test_assert(
+				t, "FindToken null out",
+				!TextIndex_findToken(&index, &q, NULL, &err) &&
+				err.genericError == EGenericError_NullPointer &&
+				err.paramId == 2
 			);
 		}
 		{
 			Error err = Error_none();
-			Test_assert(t, "FindPhrase null out",
-				!TextIndex_findPhrase(&index, &q, NULL, &err) && err.genericError == EGenericError_NullPointer
-				&& err.paramId == 2
+			Test_assert(
+				t, "FindPhrase null out",
+				!TextIndex_findPhrase(&index, &q, NULL, &err) &&
+				err.genericError == EGenericError_NullPointer &&
+				err.paramId == 2
 			);
 		}
 		{
 			Error err = Error_none();
-			Test_assert(t, "FindPrefix null out",
-				!TextIndex_findPrefix(&index, &q, NULL, &err) && err.genericError == EGenericError_NullPointer
-				&& err.paramId == 2
+			Test_assert(
+				t, "FindPrefix null out",
+				!TextIndex_findPrefix(&index, &q, NULL, &err) &&
+				err.genericError == EGenericError_NullPointer &&
+				err.paramId == 2
 			);
 		}
 		{
 			Error err = Error_none();
-			Test_assert(t, "FindToken null index",
-				!TextIndex_findToken(NULL, &q, &hits, &err) && err.genericError == EGenericError_NullPointer
-				&& err.paramId == 0
+			Test_assert(
+				t, "FindToken null index",
+				!TextIndex_findToken(NULL, &q, &hits, &err) &&
+				err.genericError == EGenericError_NullPointer &&
+				err.paramId == 0
 			);
 		}
 		{
 			Error err = Error_none();
-			Test_assert(t, "FindPhrase null index",
-				!TextIndex_findPhrase(NULL, &q, &hits, &err) && err.genericError == EGenericError_NullPointer
-				&& err.paramId == 0
+			Test_assert(
+				t, "FindPhrase null index",
+				!TextIndex_findPhrase(NULL, &q, &hits, &err) &&
+				err.genericError == EGenericError_NullPointer &&
+				err.paramId == 0
 			);
 		}
 		{
 			Error err = Error_none();
-			Test_assert(t, "FindPrefix null index",
-				!TextIndex_findPrefix(NULL, &q, &hits, &err) && err.genericError == EGenericError_NullPointer
-				&& err.paramId == 0
+			Test_assert(
+				t, "FindPrefix null index",
+				!TextIndex_findPrefix(NULL, &q, &hits, &err) &&
+				err.genericError == EGenericError_NullPointer &&
+				err.paramId == 0
 			);
 		}
 		{
@@ -426,7 +464,6 @@ void Test_textIndexBuild(Test *t) {
 		Test_assert(t, "MemoryUsed null", TextIndex_memoryUsed(NULL) == 0);
 
 		TextIndex_free(NULL);    //must not crash
-		Test_assert(t, "Free null", true);
 
 		ListU64_free(&hits, &alloc);
 		TextIndex_free(&index);
@@ -535,10 +572,8 @@ void Test_textIndexBuild(Test *t) {
 			Error err = Error_none();
 
 			for(U64 d = 0; d < docCount && ok; ++d) {
-
 				const C8 letter[2] = { (C8) ('a' + (d % 26)), 0 };
 				const CharString text = CharString_createRefCStrConst(letter);
-
 				ok = TextIndex_add(&index, d, &text, &err) && !err.genericError;
 			}
 

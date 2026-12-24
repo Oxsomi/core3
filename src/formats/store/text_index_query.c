@@ -46,8 +46,8 @@ static U64 _dictLowerBound(const TextIndex *index, const CharString *key) {
 
 		if(cmp == ECompareResult_Lt)
 			low = mid + 1;
-		else
-			high = mid;
+
+		else high = mid;
 	}
 
 	return low;
@@ -66,10 +66,10 @@ static U64 _dictPrefixStart(const TextIndex *index, const CharString *prefix) {
 
 		const TextIndexDictEntry *e = ListTextIndexDictEntry_ptrConst(index->dict, low);
 
-		if(e->tokenLen >= plen && Buffer_cmp(
+		if(e->tokenLen >= plen && Buffer_eq(
 			Buffer_createRefConst((const U8 *) index->tokenText.ptr + e->tokenOff, plen),
 			CharString_bufferConst(*prefix)
-		) == ECompareResult_Eq)
+		))
 			return low;
 	}
 
@@ -93,8 +93,8 @@ static I64 _postingFind(const TextIndex *index, const TextIndexDictEntry *e, U64
 
 		if(at < docId)
 			low = mid + 1;
-		else
-			high = mid;
+
+		else high = mid;
 	}
 
 	return -1;
@@ -117,8 +117,8 @@ static Bool _positionsHas(const TextIndex *index, const TextIndexPosting *p, U32
 
 		if(at < position)
 			low = mid + 1;
-		else
-			high = mid;
+
+		else high = mid;
 	}
 
 	return false;
@@ -181,9 +181,7 @@ static Bool _collectPostingsDocs(const TextIndex *index, const TextIndexDictEntr
 	Bool s_uccess = true;
 
 	for(U32 pi = 0; pi < e->postingsLen; ++pi) {
-
 		const U64 docId = ListTextIndexPosting_ptrConst(index->postings, e->postingsOff + pi)->docId;
-
 		gotoIfError3(clean, ListU64_pushBack(results, docId, index->alloc, e_rr));
 	}
 
@@ -204,10 +202,10 @@ static Bool _collectTokenDocs(const TextIndex *index, const CharString *folded, 
 
 		const TextIndexDictEntry *e = ListTextIndexDictEntry_ptrConst(index->dict, at);
 
-		if(e->tokenLen == CharString_bytes(*folded) && Buffer_cmp(
+		if(e->tokenLen == CharString_bytes(*folded) && Buffer_eq(
 			Buffer_createRefConst((const U8 *) index->tokenText.ptr + e->tokenOff, e->tokenLen),
 			CharString_bufferConst(*folded)
-		) == ECompareResult_Eq)
+		))
 			gotoIfError3(clean, _collectPostingsDocs(index, e, results, e_rr));
 	}
 
@@ -255,10 +253,10 @@ static Bool _phraseResolve(const TextIndex *index, const CharString *folded,
 
 			const TextIndexDictEntry *e = ListTextIndexDictEntry_ptrConst(index->dict, at);
 
-			if(e->tokenLen == occ->tokenLen && Buffer_cmp(
+			if(e->tokenLen == occ->tokenLen && Buffer_eq(
 				Buffer_createRefConst((const U8 *) index->tokenText.ptr + e->tokenOff, e->tokenLen),
 				CharString_bufferConst(term)
-			) == ECompareResult_Eq) {
+			)) {
 
 				found = true;
 
@@ -395,11 +393,8 @@ Bool TextIndex_findToken(const TextIndex *index, const CharString *token, ListU6
 		retError(clean, Error_invalidParameter(1, 0, "TextIndex_findToken()::the query holds more than one token"));
 
 	if(terms.length == 1) {
-
 		const TextIndexOccurrence *t = ListTextIndexOccurrence_ptrConst(terms, 0);
-
 		const CharString term = CharString_createRefSizedConst(folded.ptr + t->tokenOff, t->tokenLen, false);
-
 		gotoIfError3(clean, _collectTokenDocs(index, &term, &results, e_rr));
 	}
 
@@ -435,16 +430,13 @@ Bool TextIndex_findPhrase(const TextIndex *index, const CharString *phrase, List
 	gotoIfError3(clean, TextIndex_tokenize(phrase, 0, 0, &folded, &terms, index->alloc, e_rr));
 
 	if(terms.length == 1) {
-
 		const TextIndexOccurrence *t = ListTextIndexOccurrence_ptrConst(terms, 0);
-
 		const CharString term = CharString_createRefSizedConst(folded.ptr + t->tokenOff, t->tokenLen, false);
-
 		gotoIfError3(clean, _collectTokenDocs(index, &term, &results, e_rr));
-	} else if(terms.length > 1) {
+	}
 
+	else if(terms.length > 1) {
 		gotoIfError3(clean, _phraseResolve(index, &folded, &terms, &entryIdx, &rarest, e_rr));
-
 		if(entryIdx.length == terms.length)
 			gotoIfError3(clean, _phraseChain(index, &terms, &entryIdx, rarest, &results, e_rr));
 	}
@@ -483,12 +475,12 @@ Bool TextIndex_findPrefix(const TextIndex *index, const CharString *prefix, List
 		//Every document that holds any token.
 
 		for(U64 i = 0; i < index->dict.length; ++i) {
-
 			const TextIndexDictEntry *e = ListTextIndexDictEntry_ptrConst(index->dict, i);
-
 			gotoIfError3(clean, _collectPostingsDocs(index, e, &results, e_rr));
 		}
-	} else {
+	}
+
+	else {
 
 		U64 i = _dictPrefixStart(index, &folded);
 		const U64 plen = CharString_bytes(folded);
@@ -497,10 +489,10 @@ Bool TextIndex_findPrefix(const TextIndex *index, const CharString *prefix, List
 
 			const TextIndexDictEntry *e = ListTextIndexDictEntry_ptrConst(index->dict, i);
 
-			if(e->tokenLen < plen || Buffer_cmp(
+			if(e->tokenLen < plen || !Buffer_eq(
 				Buffer_createRefConst((const U8 *) index->tokenText.ptr + e->tokenOff, plen),
 				CharString_bufferConst(folded)
-			) != ECompareResult_Eq)
+			))
 				break;
 
 			gotoIfError3(clean, _collectPostingsDocs(index, e, &results, e_rr));

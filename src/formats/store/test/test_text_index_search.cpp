@@ -101,9 +101,7 @@ void Test_textIndexSearch(Test *t) {
 	TextIndex_init(&index, &alloc, NULL);
 
 	for(U64 i = 0; i < sizeof(Search_corpus) / sizeof(Search_corpus[0]); ++i) {
-
 		const CharString text = CharString_createRefCStrConst(Search_corpus[i].text);
-
 		TextIndex_add(&index, Search_corpus[i].docId, &text, NULL);
 	}
 

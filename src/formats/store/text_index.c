@@ -60,7 +60,6 @@ clean:
 // non-ASCII code point is a token character.
 
 static Bool _isTokenCodePoint(UnicodeCodePoint c) {
-
 	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80;
 }
 
@@ -198,7 +197,6 @@ static ECompareResult _cmpOccurrence(const void *a, const void *b, void *context
 }
 
 static Bool _sameToken(const CharString *scratch, const TextIndexOccurrence *a, const TextIndexOccurrence *b) {
-
 	return a->tokenLen == b->tokenLen && Buffer_eq(Buffer_createRefConst((const U8 *) scratch->ptr + a->tokenOff,
 		a->tokenLen
 	), Buffer_createRefConst((const U8 *) scratch->ptr + b->tokenOff, b->tokenLen));
@@ -374,8 +372,8 @@ static Bool _docPosFindOrInsert(TextIndex *index, U64 docId, U64 *next, Error *e
 
 		if(at < docId)
 			low = mid + 1;
-		else
-			high = mid;
+
+		else high = mid;
 	}
 
 	const TextIndexDocPosState entry = { .docId = docId, .nextPosition = 0 };
@@ -410,8 +408,8 @@ static void _docPosAdvance(TextIndex *index, U64 docId, U64 count) {
 
 		if(at < docId)
 			low = mid + 1;
-		else
-			high = mid;
+
+		else high = mid;
 	}
 
 	//Unreachable: add inserted the cursor before tokenizing.
@@ -460,7 +458,9 @@ Bool TextIndex_add(TextIndex *index, U64 docId, const CharString *text, Error *e
 
 	if(s_uccess) {
 		_docPosAdvance(index, docId, index->occurrences.length - startLen);
-	} else {
+	}
+
+	else {
 		ListTextIndexOccurrence_resize(&index->occurrences, startLen, index->alloc, NULL);
 		CharString_resize(&index->scratch, startBytes, 0, index->alloc, NULL);
 	}
@@ -470,12 +470,10 @@ clean:
 }
 
 U64 TextIndex_tokenCount(const TextIndex *index) {
-
 	return index ? ListTextIndexDictEntry_toList(index->dict).length : 0;
 }
 
 U64 TextIndex_postingCount(const TextIndex *index) {
-
 	return index ? ListTextIndexPosting_toList(index->postings).length : 0;
 }
 

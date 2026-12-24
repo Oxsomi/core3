@@ -128,7 +128,6 @@ static Bool Hostile_hitsEqual(const ListU64 *hits, const ListU64 *ref) {
 		return false;
 
 	for(U64 i = 0; i < ListU64_toList(*ref).length; ++i) {
-
 		if(*ListU64_ptrConst(*hits, i) != *ListU64_ptrConst(*ref, i))
 			return false;
 	}
@@ -322,16 +321,18 @@ void Test_textIndexHostile(Test *t) {
 		res = 0x12345678;
 		err = Error_none();
 		const Bool okOver = TextIndex_checkU32((U64) U32_MAX + 1, &res, "hostile", &err);
-		Test_assert(t, "checkU32: past the limit refused", !okOver && err.genericError == EGenericError_OutOfBounds
-			&& err.paramId == 0
+		Test_assert(
+			t, "checkU32: past the limit refused",
+			!okOver && err.genericError == EGenericError_OutOfBounds && err.paramId == 0
 		);
 
 		Test_assert(t, "checkU32: refusal leaves res", res == 0x12345678);
 
 		err = Error_none();
 		const Bool okNull = TextIndex_checkU32(42, NULL, "hostile", &err);
-		Test_assert(t, "checkU32: missing out refused", !okNull && err.genericError == EGenericError_NullPointer
-			&& err.paramId == 1
+		Test_assert(
+			t, "checkU32: missing out refused",
+			!okNull && err.genericError == EGenericError_NullPointer && err.paramId == 1
 		);
 	}
 
@@ -351,8 +352,9 @@ void Test_textIndexHostile(Test *t) {
 
 		Error err = Error_none();
 		const Bool ok = TextIndex_findToken(&index, &q, &hits, &err);
-		Test_assert(t, "Refusal: unbuilt query refused", !ok && err.genericError == EGenericError_InvalidOperation
-			&& err.errorSubId == 1
+		Test_assert(
+			t, "Refusal: unbuilt query refused",
+			!ok && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 1
 		);
 
 		Test_assert(t, "Refusal: length untouched", ListU64_toList(hits).length == 1);
