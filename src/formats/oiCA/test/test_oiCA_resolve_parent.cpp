@@ -145,7 +145,6 @@ static Bool caAddStateSame(CAAddState a, CAAddState b) {
 }
 
 static void nameFromCStr(Test *t, const C8 *str, oxc::String &s) {
-
 	if(!s.createCopy(CharString_createRefCStrConst(str), &t->err))
 		Test_assert(t, "CharString_createCopy nameFromCStr", false);
 }
