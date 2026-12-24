@@ -33,8 +33,16 @@
 // caller skips the frame; decoding stops at the first NUL unit, so a v2.4 multi-value field yields its
 // first value; the NUL check happens on the raw unit first, because Buffer_readAsUTF16 refuses a NUL
 // unit as invalid ascii.
-static Bool decodeUTF16(Buffer out, const U8 *bytes, U64 length, Bool bigEndian,
-	const Allocator *alloc, U64 *written, Bool *invalidOut, Error *e_rr) {
+static Bool decodeUTF16(
+	Buffer out,
+	const U8 *bytes,
+	U64 length,
+	Bool bigEndian,
+	const Allocator *alloc,
+	U64 *written,
+	Bool *invalidOut,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 	Buffer scratch = Buffer_createNull();
@@ -99,18 +107,23 @@ Bool Tags_textIsValidUtf8(const U8 *bytes, U64 length) {
 	UnicodeCodePointInfo codepoint = { 0 };
 
 	for(U64 i = 0; i < length; ) {
-
 		if(!Buffer_readAsUTF8(buf, i, &codepoint, NULL))
 			return false;
-
 		i += codepoint.chars;
 	}
 
 	return true;
 }
 
-C8 *Tags_decodeText(Tags *tags, U8 encoding, const U8 *bytes, U64 length, const Allocator *alloc,
-	Bool *invalidOut, Error *e_rr) {
+C8 *Tags_decodeText(
+	Tags *tags,
+	U8 encoding,
+	const U8 *bytes,
+	U64 length,
+	const Allocator *alloc,
+	Bool *invalidOut,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 
@@ -132,11 +145,8 @@ C8 *Tags_decodeText(Tags *tags, U8 encoding, const U8 *bytes, U64 length, const 
 
 	if(encoding == Id3TextEncoding_Latin1) {
 
-		//Latin-1: every byte is the codepoint of the same number. core3 has no Latin-1 decoder
-		// (the string helpers cover UTF-8, UTF-16 and UTF-32 only), so this small loop stays; the
-		// writing itself goes through Buffer_writeAsUTF8. Stops at the first NUL byte. A control
-		// character (below U+0080, tab, newline and carriage return excepted) refuses the text;
-		// the high bytes stay, as Latin-1 reads them.
+		//Latin-1: every byte is the codepoint of the same number. A control character other than tab, newline and
+		// carriage return refuses the text.
 
 		for(U64 i = 0; i < length && bytes[i]; ++i) {
 

@@ -34,12 +34,10 @@ namespace oxc { namespace c {
 
 using namespace oxc::c;
 
-//Fixtures shared by the split test files. They are static inline so a file that does not use one of
-// them does not trip an unused-function warning.
+//Fixtures shared by the split test files
 
 //The stream type has to outlive every stream made from it
 static inline const RefPtrType *streamType(Test *t) {
-
 	static RefPtrType storage;
 	storage = MemoryStream_makeType(t->alloc);
 	return &storage;
@@ -111,7 +109,6 @@ static inline void putSynchsafe(U8 *p, U64 v) {
 
 //An ID3v2 tag header: version, flags byte and the synchsafe size of everything that follows.
 static inline void writeTagHeader(U8 *p, U8 version, U8 flags, U64 bodyLength) {
-
 	p[0] = 'I'; p[1] = 'D'; p[2] = '3';
 	p[3] = version; p[4] = 0; p[5] = flags;
 	putSynchsafe(p + 6, bodyLength);
@@ -126,15 +123,20 @@ static inline void writeFrameHeader(U8 *p, const C8 *id, U64 dataLength, Bool sy
 	if(synchsafe)
 		putSynchsafe(p + 4, dataLength);
 
-	else
-		putBE32(p + 4, (U32) dataLength);
+	else putBE32(p + 4, (U32) dataLength);
 
 	p[8] = 0; p[9] = frameFlagsLo;
 }
 
 //A frame with a raw payload; returns the bytes written.
-static inline U64 writeFrame(U8 *p, const C8 *id, const void *data, U64 dataLength,
-	Bool synchsafe, U8 frameFlagsLo) {
+static inline U64 writeFrame(
+	U8 *p,
+	const C8 *id,
+	const void *data,
+	U64 dataLength,
+	Bool synchsafe,
+	U8 frameFlagsLo
+) {
 
 	writeFrameHeader(p, id, dataLength, synchsafe, frameFlagsLo);
 	Buffer_memcpy(Buffer_createRef(p + 10, dataLength), Buffer_createRefConst(data, dataLength));
@@ -154,8 +156,14 @@ static inline U64 writeTextFrame(U8 *p, const C8 *id, U8 encoding, const C8 *tex
 
 //Reads the tags of a crafted MP3 byte array from offset 0. expectFail routes the expected error to a
 // local (Test.err must stay clear) and asserts the output stayed zeroed: a refused read leaves nothing.
-static inline bool readMp3Bytes(Test *t, const C8 *name, const U8 *file, U64 length,
-	Tags *out, Bool expectFail) {
+static inline bool readMp3Bytes(
+	Test *t,
+	const C8 *name,
+	const U8 *file,
+	U64 length,
+	Tags *out,
+	Bool expectFail
+) {
 
 	oxc::RefPtr<MemoryStream> stream;
 
@@ -166,15 +174,12 @@ static inline bool readMp3Bytes(Test *t, const C8 *name, const U8 *file, U64 len
 	const Bool ok = Tags_readMp3(stream.handle(), 0, 0, t->alloc, out, expectFail ? &err : &t->err);
 
 	if(expectFail) {
-
 		if(!Test_assert(t, name, !ok && err.genericError))
 			return false;
-
 		return Test_assert(t, "output untouched", Tags_isEmpty(out));
 	}
 
 	if(!Test_assert(t, name, ok)) {
-
 		Tags_clear(out, t->alloc);
 		return false;
 	}
@@ -188,7 +193,6 @@ static const U8 mp3Sync[4] = { 0xFF, 0xFB, 0x90, 0x00 };
 //A metadata block header: the last-block flag on top of the seven-bit type, then a 24-bit big endian
 // length. A block is the header followed by its body; both helpers return the bytes written.
 static inline void writeBlockHeader(U8 *p, Bool last, U8 type, U64 length) {
-
 	p[0] = (U8) ((last ? 0x80 : 0) | type);
 	p[1] = (U8) (length >> 16); p[2] = (U8) (length >> 8); p[3] = (U8) length;
 }
@@ -232,8 +236,18 @@ static inline U64 writeCommentEntry(U8 *p, const C8 *entry) {
 
 //A PICTURE block body: type, NUL-free MIME and description with their big endian lengths, the four
 // geometry numbers, then the image bytes. Returns the bytes written.
-static inline U64 writePicture(U8 *p, U32 type, const C8 *mime, const C8 *desc, U32 width,
-	U32 height, U8 depth, U32 colors, const void *data, U64 dataLength) {
+static inline U64 writePicture(
+	U8 *p,
+	U32 type,
+	const C8 *mime,
+	const C8 *desc,
+	U32 width,
+	U32 height,
+	U8 depth,
+	U32 colors,
+	const void *data,
+	U64 dataLength
+) {
 
 	const U64 mimeLength = cLen(mime);
 	const U64 descLength = cLen(desc);
@@ -258,10 +272,17 @@ static inline U64 writePicture(U8 *p, U32 type, const C8 *mime, const C8 *desc, 
 	return q;
 }
 
-//Reads the tags of a crafted FLAC byte array. expectFail routes the expected error to a local, per
-// the harness rule that Test.err must stay clear; a refused read leaves the output zeroed.
-static inline bool readFlacBytes(Test *t, const C8 *name, const U8 *file, U64 length,
-	Tags *out, FlacStreamInfo *info, Bool expectFail) {
+//Reads the tags of a crafted FLAC byte array. expectFail routes the expected error to a local; a
+// refused read leaves the output zeroed.
+static inline bool readFlacBytes(
+	Test *t,
+	const C8 *name,
+	const U8 *file,
+	U64 length,
+	Tags *out,
+	FlacStreamInfo *info,
+	Bool expectFail
+) {
 
 	oxc::RefPtr<MemoryStream> stream;
 

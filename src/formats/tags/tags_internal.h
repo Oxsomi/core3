@@ -32,11 +32,11 @@
 
 //A block or frame claiming more than this is refused; 16 MiB is the FLAC block maximum and well past any
 // real cover art, so a bigger number is a corrupt or hostile file either way.
-#define TAGS_MAX_BLOCK (16 * 1024 * 1024)
+static const U64 TAGS_MAX_BLOCK = 16 * 1024 * 1024;
 
 //The reader's limit on an ID3v2 tag body; the size field is synchsafe 28-bit (256 MiB format ceiling),
 // this reader stops at 32 MiB, past any real tag. A tag past it fails the read.
-#define ID3V2_MAX_TAG (32 * 1024 * 1024)
+static const U64 ID3V2_MAX_TAG = 32 * 1024 * 1024;
 
 //An ID3 text encoding byte, as carried by every text frame and by the text parts of COMM and APIC.
 enum Id3TextEncoding {
@@ -72,8 +72,15 @@ Bool Tags_textIsValidUtf8(const U8 *bytes, U64 length);
 
 //Decodes an ID3 text field to a NUL-terminated UTF-8 string recorded in the ledger; a multi-value field
 // yields its first value. A refused text sets *invalidOut with e_rr clear; only an allocation failure sets e_rr.
-C8 *Tags_decodeText(Tags *tags, U8 encoding, const U8 *bytes, U64 length, const Allocator *alloc,
-	Bool *invalidOut, Error *e_rr);
+C8 *Tags_decodeText(
+	Tags *tags,
+	U8 encoding,
+	const U8 *bytes,
+	U64 length,
+	const Allocator *alloc,
+	Bool *invalidOut,
+	Error *e_rr
+);
 
 //Parses "12", "12/14" and "12 of 14" into number and total; a missing part stays 0.
 void Tags_parseNumbered(const C8 *text, U16 *number, U16 *total);
@@ -107,8 +114,16 @@ U64 Tags_unsync(U8 *bytes, U64 length);
 
 //Reads an ID3v2.3/2.4 tag at off of stream[off, regionEnd): no tag is a success with *present false,
 // a broken tag fails. *tagEnd receives the offset just past the tag, 0 when none is present.
-Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
-	const Allocator *alloc, Tags *out, Bool *present, U64 *tagEnd, Error *e_rr);
+Bool Id3v2_read(
+	StreamRef *stream,
+	U64 off,
+	U64 regionEnd,
+	const Allocator *alloc,
+	Tags *out,
+	Bool *present,
+	U64 *tagEnd,
+	Error *e_rr
+);
 
 //Reads the ID3v1 tag at the end of the region, filling only the fields out has left unset. A region under
 // 128 bytes has no ID3v1 trailer; otherwise no tag is a success with *present false.

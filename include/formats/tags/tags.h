@@ -23,7 +23,7 @@
 #pragma once
 #include "types/base/types.h"
 #include "types/base/buffer_base.h"
-#include "formats/decode/decode_format.h"        //StreamRef comes from here
+#include "formats/decode/decode_format.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -40,14 +40,10 @@ typedef enum ETagsRefusal {
 
 //A tag carries at most this many pictures; a file past the cap keeps the first 64 and the walk goes on.
 //ID3 has 21 picture types and FLAC files carry a few, so 64 is past any real cover set.
-#define TAGS_MAX_PICTURES 64
+static const U64 TAGS_MAX_PICTURES = 64;
 
-//Reader caps, restated in docs/formats.md: 16 MiB per ID3v2 frame or FLAC block, 32 MiB per ID3v2 tag,
-// and TAGS_MAX_PICTURES pictures per tag. Past a cap: a frame over 16 MiB inside a walkable tag is
-// skipped like a refused frame and the walk continues; a tag over 32 MiB fails the read; a tag carrying
-// more pictures than the cap keeps the first TAGS_MAX_PICTURES and the walk continues. A FLAC block
-// length is 24 bits wide, so it cannot pass the block cap; the check stays so the cap is one rule for
-// both formats.
+//Caps: 16 MiB per ID3v2 frame or FLAC block (an ID3v2 frame past it is skipped), 32 MiB per ID3v2 tag
+// (past it the read fails) and TAGS_MAX_PICTURES pictures (later ones are skipped).
 
 //Picture types, the ID3 APIC numbering; FLAC PICTURE blocks use the same table.
 typedef enum ETagPictureType {
@@ -89,8 +85,6 @@ typedef struct TagPicture {
 
 //The tag fields a music library runs on. Every string is UTF-8 and NUL-terminated, NULL when unset.
 //Numbers are 0 when unset; "12/14" splits into number 12 and total 14, a bare "12" leaves the total 0.
-//Keys beyond these fields (the less common Vorbis comments, ID3 TXXX pairs) are not carried; a later change
-// can widen this struct when it needs them.
 //Within one read the first frame or comment entry for a field wins, and an empty value counts: fieldsSet
 // records which fields were set, so a later duplicate frame never decodes over it.
 //The two Buffers and the counts below are the readers' bookkeeping: allocations holds every allocation the
@@ -126,20 +120,21 @@ Bool Tags_isEmpty(const Tags *tags);
 //The readers keep no state and are reentrant; a Tags value is not shared between threads while one of them
 // writes it, and the stream must not be used concurrently during the call.
 
-//Text rule, one for all four ID3 encodings (Latin-1, UTF-16 with BOM, UTF-16BE, UTF-8) and for every
-// text frame, comment and APIC description: the same characters are kept whatever the encoding byte says.
-//Kept: printable ASCII plus tab, LF and CR; 0x80-0xFF as the Latin-1 code points they name; and every
-// valid Unicode code point above that. Refused, and the frame skipped while the read continues: a
-// control character in text, an unpaired surrogate, an odd length in UTF-16, invalid UTF-8, and an
-// unknown encoding byte (4 and above). A NUL ends an ID3 text field structurally; a NUL inside a Vorbis
-// comment value or FLAC picture description is invalid and refuses that comment or picture. Only an
-// allocation failure fails the read.
+//Text that is not valid (bad encoding, control character, unpaired surrogate) skips its frame or comment;
+// only an allocation failure fails the read.
 
 //Reads the tags of stream[off, off+length) (length 0 = to the end). format Unknown probes the stream first.
 //Only the formats with a tag reader are accepted; the probe answering a format without one is a failure.
 //Reads into a zeroed Tags; on failure every field is back to NULL.
-Bool Tags_read(DecodeFormat format, StreamRef *stream, U64 off, U64 length,
-	const Allocator *alloc, Tags *out, Error *e_rr);
+Bool Tags_read(
+	DecodeFormat format,
+	StreamRef *stream,
+	U64 off,
+	U64 length,
+	const Allocator *alloc,
+	Tags *out,
+	Error *e_rr
+);
 
 //MP3: an ID3v2 tag (2.3 or 2.4) when present, then ID3v1 at the region end filling only the fields ID3v2
 // left unset. A stream with neither reads as success with an empty Tags; a valid MP3 may carry no tags.
@@ -152,8 +147,15 @@ Bool Tags_readMp3(StreamRef *stream, U64 off, U64 length, const Allocator *alloc
 // ID3v2 tag is skipped and the FLAC stream after it is read; its ID3 frames are not merged into the
 // result. infoOut optionally receives STREAMINFO and only on success: a failed read zeroes it; NULL when
 // unwanted.
-Bool Tags_readFlac(StreamRef *stream, U64 off, U64 length,
-	const Allocator *alloc, Tags *out, FlacStreamInfo *infoOut, Error *e_rr);
+Bool Tags_readFlac(
+	StreamRef *stream,
+	U64 off,
+	U64 length,
+	const Allocator *alloc,
+	Tags *out,
+	FlacStreamInfo *infoOut,
+	Error *e_rr
+);
 
 //The ID3v1 genre table, which ID3v2 "(NN)" genre references index too. NULL for an index past the table.
 const C8 *Tags_id3v1Genre(U8 index);

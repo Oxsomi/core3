@@ -70,9 +70,7 @@ extern "C" void Test_TagsFlacLeadingId3(Test *t) {
 	Tags tags = {};
 
 	if(readFlacBytes(t, "leading id3 skipped", file, pos, &tags, NULL, false)) {
-
 		Test_assert(t, "flac title read", textEq(tags.title, "Real"));    //Not "Ignored": no merge
-
 		Tags_clear(&tags, t->alloc);
 	}
 }

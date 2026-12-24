@@ -47,41 +47,15 @@ static U8 Id3v2_frameId(const U8 *id) {
 		if(id[i] < 0x20 || id[i] > 0x7E)
 			return Id3FrameId_Unknown;
 
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("TIT2", 4)))
-		return Id3FrameId_TIT2;
+	//In the order of the Id3FrameId values
 
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("TPE1", 4)))
-		return Id3FrameId_TPE1;
+	static const C8 *const ids[] = {
+		"TIT2", "TPE1", "TPE2", "TALB", "TCOM", "TCON", "TYER", "TDRC", "TRCK", "TPOS", "COMM", "APIC"
+	};
 
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("TPE2", 4)))
-		return Id3FrameId_TPE2;
-
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("TALB", 4)))
-		return Id3FrameId_TALB;
-
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("TCOM", 4)))
-		return Id3FrameId_TCOM;
-
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("TCON", 4)))
-		return Id3FrameId_TCON;
-
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("TYER", 4)))
-		return Id3FrameId_TYER;
-
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("TDRC", 4)))
-		return Id3FrameId_TDRC;
-
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("TRCK", 4)))
-		return Id3FrameId_TRCK;
-
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("TPOS", 4)))
-		return Id3FrameId_TPOS;
-
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("COMM", 4)))
-		return Id3FrameId_COMM;
-
-	if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst("APIC", 4)))
-		return Id3FrameId_APIC;
+	for(U8 i = 0; i < Id3FrameId_Unknown; ++i)
+		if(Buffer_eq(Buffer_createRefConst(id, 4), Buffer_createRefConst(ids[i], 4)))
+			return i;
 
 	return Id3FrameId_Unknown;
 }
@@ -111,7 +85,6 @@ static U64 findTerminator(const U8 *bytes, U64 length, U8 encoding) {
 	}
 
 	else {
-
 		const C8 *hit = memchr(bytes, 0, length);
 
 		if(hit)
@@ -169,8 +142,14 @@ static Bool textFrameFieldSet(const Tags *tags, U8 frame) {
 	}
 }
 
-static Bool handleTextFrame(Tags *tags, U8 frame, const U8 *data, U64 length,
-	const Allocator *alloc, Error *e_rr) {
+static Bool handleTextFrame(
+	Tags *tags,
+	U8 frame,
+	const U8 *data,
+	U64 length,
+	const Allocator *alloc,
+	Error *e_rr
+) {
 
 	if(!length)
 		return true;
@@ -228,8 +207,13 @@ static Bool handleTextFrame(Tags *tags, U8 frame, const U8 *data, U64 length,
 	return true;
 }
 
-static Bool handleCommentFrame(Tags *tags, const U8 *data, U64 length,
-	const Allocator *alloc, Error *e_rr) {
+static Bool handleCommentFrame(
+	Tags *tags,
+	const U8 *data,
+	U64 length,
+	const Allocator *alloc,
+	Error *e_rr
+) {
 
 	//Encoding byte, three language bytes, a short description in the encoding, then the value.
 
@@ -265,8 +249,13 @@ static Bool handleCommentFrame(Tags *tags, const U8 *data, U64 length,
 	return true;
 }
 
-static Bool handlePictureFrame(Tags *tags, const U8 *data, U64 length,
-	const Allocator *alloc, Error *e_rr) {
+static Bool handlePictureFrame(
+	Tags *tags,
+	const U8 *data,
+	U64 length,
+	const Allocator *alloc,
+	Error *e_rr
+) {
 
 	//Encoding byte, MIME as NUL-terminated ISO-8859-1, one picture type byte, a description in the
 	// encoding, then the image bytes.
@@ -285,7 +274,7 @@ static Bool handlePictureFrame(Tags *tags, const U8 *data, U64 length,
 	if(encoding >= Id3TextEncoding_Count)
 		return true;    //Unreadable frame, not an unreadable tag
 
-	//The MIME runs to its NUL; memchr finds it rather than walking byte by byte.
+	//The MIME runs to its NUL
 
 	const C8 *mimeNul = memchr(data + 1, 0, length - 1);
 
@@ -327,9 +316,7 @@ static Bool handlePictureFrame(Tags *tags, const U8 *data, U64 length,
 	Bool invalid = false;
 
 	if(terminator) {
-
 		description = Tags_decodeText(tags, encoding, data + descStart, terminator, alloc, &invalid, e_rr);
-
 		if(!description)
 			return invalid;
 	}
@@ -350,7 +337,6 @@ static Bool handlePictureFrame(Tags *tags, const U8 *data, U64 length,
 	const U64 imageLength = length - imageStart;
 
 	if(!Tags_recordAlloc(tags, alloc, imageLength, &picture->data, e_rr)) {
-
 		picture->data = Buffer_createNull();
 		--tags->pictureCount;
 		return false;
@@ -360,8 +346,16 @@ static Bool handlePictureFrame(Tags *tags, const U8 *data, U64 length,
 	return true;
 }
 
-Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
-	const Allocator *alloc, Tags *out, Bool *present, U64 *tagEnd, Error *e_rr) {
+Bool Id3v2_read(
+	StreamRef *stream,
+	U64 off,
+	U64 regionEnd,
+	const Allocator *alloc,
+	Tags *out,
+	Bool *present,
+	U64 *tagEnd,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 
@@ -424,7 +418,6 @@ Bool Id3v2_read(StreamRef *stream, U64 off, U64 regionEnd,
 	//A synchsafe size of zero is a tag that is present with nothing to parse: no body, no frames.
 
 	if(tagSize) {
-
 		gotoIfError3(clean, alloc->alloc(alloc->ptr, tagSize, &body, e_rr));
 		gotoIfError3(clean, Stream_read(os, off + 10, tagSize, body, alloc, e_rr));
 	}

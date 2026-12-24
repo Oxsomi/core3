@@ -53,10 +53,8 @@ extern "C" void Test_TagsFlacStreamInfo(Test *t) {
 	writeStreamInfo(file + 8, 48000, 6, 24, 0xFFFFFFFFFULL);
 
 	if(readFlacBytes(t, "streaminfo wide", file, sizeof(file), &tags, NULL, false)) {
-
 		Test_assert(t, "null infoOut leaves info alone", info.totalSamples == 0xFEDCBA987ULL);
 		Test_assert(t, "wide tags empty", Tags_isEmpty(&tags));
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -213,10 +211,8 @@ extern "C" void Test_TagsFlacVorbisComment(Test *t) {
 	writeBlock(file + 4 + 4 + 34, true, 4, vc, v);
 
 	if(readFlacBytes(t, "year only", file, 4 + 4 + 34 + 4 + v, &tags, NULL, false)) {
-
 		Test_assert(t, "year from YEAR", tags.year == 2020);
 		Test_assert(t, "nothing else", tags.title == NULL && tags.artist == NULL);
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -232,9 +228,7 @@ extern "C" void Test_TagsFlacVorbisComment(Test *t) {
 	writeBlock(file + 4 + 4 + 34, true, 4, vc, v);
 
 	if(readFlacBytes(t, "vendor only", file, 4 + 4 + 34 + 4 + v, &tags, NULL, false)) {
-
 		Test_assert(t, "vendor only empty", Tags_isEmpty(&tags));
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -286,10 +280,8 @@ extern "C" void Test_TagsFlacVorbisComment(Test *t) {
 	writeBlock(file + 4 + 4 + 34, true, 4, vc, v);
 
 	if(readFlacBytes(t, "disc and track totals", file, 4 + 4 + 34 + 4 + v, &tags, NULL, false)) {
-
 		Test_assert(t, "track total first wins", tags.trackNumber == 3 && tags.trackTotal == 9);
 		Test_assert(t, "disc total mapped", tags.discNumber == 1 && tags.discTotal == 3);
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -308,10 +300,8 @@ extern "C" void Test_TagsFlacVorbisComment(Test *t) {
 	writeBlock(file + 4 + 4 + 34, true, 4, vc, v);
 
 	if(readFlacBytes(t, "invalid utf8 value skipped", file, 4 + 4 + 34 + 4 + v, &tags, NULL, false)) {
-
 		Test_assert(t, "invalid value skipped", tags.comment == NULL);
 		Test_assert(t, "valid value read", textEq(tags.title, "Real"));
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -368,10 +358,8 @@ extern "C" void Test_TagsFlacVorbisComment(Test *t) {
 	writeBlock(file + 4 + 4 + 34, true, 4, vc, v);
 
 	if(readFlacBytes(t, "totals before numbers kept", file, 4 + 4 + 34 + 4 + v, &tags, NULL, false)) {
-
 		Test_assert(t, "track kept with total", tags.trackNumber == 3 && tags.trackTotal == 12);
 		Test_assert(t, "disc kept with total", tags.discNumber == 1 && tags.discTotal == 2);
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -392,10 +380,8 @@ extern "C" void Test_TagsFlacVorbisComment(Test *t) {
 	writeBlock(file + 4 + 4 + 34, true, 4, vc, v);
 
 	if(readFlacBytes(t, "numbers before totals kept", file, 4 + 4 + 34 + 4 + v, &tags, NULL, false)) {
-
 		Test_assert(t, "track kept with total", tags.trackNumber == 3 && tags.trackTotal == 12);
 		Test_assert(t, "disc kept with total", tags.discNumber == 1 && tags.discTotal == 2);
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -415,9 +401,7 @@ extern "C" void Test_TagsFlacVorbisComment(Test *t) {
 	writeBlock(file + 4 + 4 + 34, true, 4, vc, v);
 
 	if(readFlacBytes(t, "first track number wins", file, 4 + 4 + 34 + 4 + v, &tags, NULL, false)) {
-
 		Test_assert(t, "track zero kept", tags.trackNumber == 0);
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -437,9 +421,7 @@ extern "C" void Test_TagsFlacVorbisComment(Test *t) {
 	writeBlock(file + 4 + 4 + 34, true, 4, vc, v);
 
 	if(readFlacBytes(t, "first date wins", file, 4 + 4 + 34 + 4 + v, &tags, NULL, false)) {
-
 		Test_assert(t, "year zero kept", tags.year == 0);
-
 		Tags_clear(&tags, t->alloc);
 	}
 }
@@ -495,9 +477,7 @@ extern "C" void Test_TagsFlacPicture(Test *t) {
 			Test_assert(t, "picture 0 size", Buffer_length(tags.pictures[0].data) == 4);
 
 			if(Buffer_length(tags.pictures[0].data) == 4) {
-
 				const U8 *img = (const U8 *) tags.pictures[0].data.ptr;
-
 				Test_assert(t, "picture 0 bytes", img[0] == 0x89 && img[1] == 'P' && img[2] == 'N' && img[3] == 'G');
 			}
 
@@ -545,7 +525,6 @@ extern "C" void Test_TagsFlacPicture(Test *t) {
 		Test_assert(t, "empty picture kept", tags.pictureCount == 1);
 
 		if(tags.pictureCount == 1) {
-
 			Test_assert(t, "empty picture no data", Buffer_length(tags.pictures[0].data) == 0);
 			Test_assert(t, "empty picture mime", textEq(tags.pictures[0].mime, "image/png"));
 		}
@@ -568,9 +547,7 @@ extern "C" void Test_TagsFlacPicture(Test *t) {
 	bpos += writeBlock(badDescFile + bpos, true, 6, picBad, pb);
 
 	if(readFlacBytes(t, "bad description picture skipped", badDescFile, bpos, &tags, NULL, false)) {
-
 		Test_assert(t, "bad description skipped", tags.pictureCount == 0);
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -589,9 +566,7 @@ extern "C" void Test_TagsFlacPicture(Test *t) {
 	mpos += writeBlock(badMimeFile + mpos, true, 6, picBadMime, pm);
 
 	if(readFlacBytes(t, "bad mime picture skipped", badMimeFile, mpos, &tags, NULL, false)) {
-
 		Test_assert(t, "bad mime skipped", tags.pictureCount == 0);
-
 		Tags_clear(&tags, t->alloc);
 	}
 

@@ -23,22 +23,27 @@
 #include "tags_internal.h"
 
 //The length of one ID3v1 text field, and the tag as a whole.
-#define ID3V1_FIELD 30
-#define ID3V1_SIZE 128
+static const U64 ID3V1_FIELD = 30;
+
+enum { ID3V1_SIZE = 128 };        //An array length, so not a const object
 
 //A field slice with trailing spaces and NULs cut off.
 static U64 trimmedLength(const U8 *field, U64 length) {
-
 	while(length && (field[length - 1] == ' ' || !field[length - 1]))
 		--length;
-
 	return length;
 }
 
 //Reads one ISO-8859-1 field into out when out is still unset. Refused text leaves the field unset and
 // the read continues; only an allocation failure fails the read.
-static Bool readField(Tags *tags, const C8 **field, const U8 *raw, U64 length,
-	const Allocator *alloc, Error *e_rr) {
+static Bool readField(
+	Tags *tags,
+	const C8 **field,
+	const U8 *raw,
+	U64 length,
+	const Allocator *alloc,
+	Error *e_rr
+) {
 
 	if(*field)
 		return true;
@@ -58,7 +63,15 @@ static Bool readField(Tags *tags, const C8 **field, const U8 *raw, U64 length,
 	return true;
 }
 
-Bool Id3v1_read(StreamRef *stream, U64 off, U64 regionEnd, const Allocator *alloc, Tags *out, Bool *present, Error *e_rr) {
+Bool Id3v1_read(
+	StreamRef *stream,
+	U64 off,
+	U64 regionEnd,
+	const Allocator *alloc,
+	Tags *out,
+	Bool *present,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 
@@ -98,7 +111,6 @@ Bool Id3v1_read(StreamRef *stream, U64 off, U64 regionEnd, const Allocator *allo
 	gotoIfError3(clean, readField(out, &out->comment, tag + 97, v11 ? 28 : ID3V1_FIELD, alloc, e_rr));
 
 	if(!out->year) {
-
 		C8 yearField[5] = { (C8) tag[93], (C8) tag[94], (C8) tag[95], (C8) tag[96], '\0' };
 		out->year = Tags_parseYear(yearField);    //Four digits, or spaces where a tag has none
 	}

@@ -83,9 +83,7 @@ extern "C" void Test_TagsMp3Errors(Test *t) {
 	Error cutErr = Error_none();
 
 	if(bytesStream(t, cutBuf, sizeof(cutBuf), cutStream)) {
-
 		const Bool ok = Tags_readMp3(cutStream.handle(), 64, 150, t->alloc, &cutTags, &cutErr);
-
 		Test_assert(t, "tag past region refused", !ok && cutErr.genericError == EGenericError_OutOfBounds);
 		Test_assert(t, "tag past region untouched", Tags_isEmpty(&cutTags));
 	}
@@ -147,7 +145,6 @@ extern "C" void Test_TagsMp3Errors(Test *t) {
 	oxc::RefPtr<MemoryStream> stream;
 
 	if(bytesStream(t, noTags, 128, stream)) {
-
 		tags = {};
 		Test_assert(t, "no tags ok", Tags_readMp3(stream.handle(), 0, 0, t->alloc, &tags, &t->err));
 		Test_assert(t, "no tags empty", Tags_isEmpty(&tags));

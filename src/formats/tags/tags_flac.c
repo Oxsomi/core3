@@ -25,7 +25,7 @@
 #include <string.h>
 
 //STREAMINFO is exactly 34 bytes (RFC 9639 section 8.2).
-#define FLAC_STREAMINFO_SIZE 34
+static const U64 FLAC_STREAMINFO_SIZE = 34;
 
 //The metadata block types this reader acts on; everything else is skipped.
 enum FlacBlockType {
@@ -34,9 +34,87 @@ enum FlacBlockType {
 	FlacBlockType_Picture = 6
 };
 
+//A number with an optional total; the total only lands when no earlier entry set it.
+
+static Bool setNumbered(
+	Tags *tags,
+	const U8 *value,
+	U64 valueLength,
+	U16 *numberOut,
+	U16 *totalOut,
+	U64 numberMask,
+	U64 totalMask,
+	const Allocator *alloc,
+	Error *e_rr
+) {
+
+	if((tags->fieldsSet & numberMask) != 0)
+		return true;
+
+	C8 *text = Tags_dupTracked(tags, value, valueLength, alloc, e_rr);
+
+	if(!text)
+		return false;
+
+	U16 number = 0;
+	U16 total = 0;
+
+	Tags_parseNumbered(text, &number, &total);
+
+	*numberOut = number;
+	tags->fieldsSet |= numberMask;
+
+	if(total && (tags->fieldsSet & totalMask) == 0) {
+		*totalOut = total;
+		tags->fieldsSet |= totalMask;
+	}
+
+	return true;
+}
+
+//A plain total; the first entry that holds a number wins.
+
+static Bool setTotal(
+	Tags *tags,
+	const U8 *value,
+	U64 valueLength,
+	U16 *totalOut,
+	U64 mask,
+	const Allocator *alloc,
+	Error *e_rr
+) {
+
+	if((tags->fieldsSet & mask) != 0)
+		return true;
+
+	C8 *text = Tags_dupTracked(tags, value, valueLength, alloc, e_rr);
+
+	if(!text)
+		return false;
+
+	U16 number = 0;
+	U16 total = 0;
+
+	Tags_parseNumbered(text, &number, &total);
+
+	if(number) {
+		*totalOut = number;
+		tags->fieldsSet |= mask;
+	}
+
+	return true;
+}
+
 //Vorbis comment values are UTF-8 already: stored as they stand, NUL-terminated.
-static Bool setCommentField(Tags *tags, const U8 *key, U64 keyLength, const U8 *value, U64 valueLength,
-	const Allocator *alloc, Error *e_rr) {
+static Bool setCommentField(
+	Tags *tags,
+	const U8 *key,
+	U64 keyLength,
+	const U8 *value,
+	U64 valueLength,
+	const Allocator *alloc,
+	Error *e_rr
+) {
 
 	//A value that is not valid UTF-8 is refused like a bad ID3 frame: the entry is skipped and the
 	// rest of the block still reads. A NUL inside the value refuses too.
@@ -114,106 +192,23 @@ static Bool setCommentField(Tags *tags, const U8 *key, U64 keyLength, const U8 *
 
 	//"12/14" and "12 of 14" split into number and total.
 
-	if(Tags_keyEquals(key, keyLength, "TRACKNUMBER")) {
+	if(Tags_keyEquals(key, keyLength, "TRACKNUMBER"))
+		return setNumbered(
+			tags, value, valueLength, &tags->trackNumber, &tags->trackTotal,
+			TagField_TrackNumber, TagField_TrackTotal, alloc, e_rr
+		);
 
-		if((tags->fieldsSet & TagField_TrackNumber) != 0)
-			return true;
+	if(Tags_keyEquals(key, keyLength, "DISCNUMBER"))
+		return setNumbered(
+			tags, value, valueLength, &tags->discNumber, &tags->discTotal,
+			TagField_DiscNumber, TagField_DiscTotal, alloc, e_rr
+		);
 
-		C8 *text = Tags_dupTracked(tags, value, valueLength, alloc, e_rr);
+	if(Tags_keyEquals(key, keyLength, "TRACKTOTAL") || Tags_keyEquals(key, keyLength, "TOTALTRACKS"))
+		return setTotal(tags, value, valueLength, &tags->trackTotal, TagField_TrackTotal, alloc, e_rr);
 
-		if(!text)
-			return false;
-
-		U16 number = 0;
-		U16 total = 0;
-
-		Tags_parseNumbered(text, &number, &total);
-
-		tags->trackNumber = number;
-		tags->fieldsSet |= TagField_TrackNumber;
-
-		if(total && (tags->fieldsSet & TagField_TrackTotal) == 0) {
-			tags->trackTotal = total;
-			tags->fieldsSet |= TagField_TrackTotal;
-		}
-
-		return true;
-	}
-
-	if(Tags_keyEquals(key, keyLength, "DISCNUMBER")) {
-
-		if((tags->fieldsSet & TagField_DiscNumber) != 0)
-			return true;
-
-		C8 *text = Tags_dupTracked(tags, value, valueLength, alloc, e_rr);
-
-		if(!text)
-			return false;
-
-		U16 number = 0;
-		U16 total = 0;
-
-		Tags_parseNumbered(text, &number, &total);
-
-		tags->discNumber = number;
-		tags->fieldsSet |= TagField_DiscNumber;
-
-		if(total && (tags->fieldsSet & TagField_DiscTotal) == 0) {
-			tags->discTotal = total;
-			tags->fieldsSet |= TagField_DiscTotal;
-		}
-
-		return true;
-	}
-
-	//"TRACKTOTAL" and "TOTALTRACKS" carry the track total, "DISCTOTAL" the disc total; the value is a
-	// plain number and first wins.
-
-	if(Tags_keyEquals(key, keyLength, "TRACKTOTAL") || Tags_keyEquals(key, keyLength, "TOTALTRACKS")) {
-
-		if((tags->fieldsSet & TagField_TrackTotal) != 0)
-			return true;
-
-		C8 *text = Tags_dupTracked(tags, value, valueLength, alloc, e_rr);
-
-		if(!text)
-			return false;
-
-		U16 number = 0;
-		U16 total = 0;
-
-		Tags_parseNumbered(text, &number, &total);
-
-		if(number) {
-			tags->trackTotal = number;
-			tags->fieldsSet |= TagField_TrackTotal;
-		}
-
-		return true;
-	}
-
-	if(Tags_keyEquals(key, keyLength, "DISCTOTAL")) {
-
-		if((tags->fieldsSet & TagField_DiscTotal) != 0)
-			return true;
-
-		C8 *text = Tags_dupTracked(tags, value, valueLength, alloc, e_rr);
-
-		if(!text)
-			return false;
-
-		U16 number = 0;
-		U16 total = 0;
-
-		Tags_parseNumbered(text, &number, &total);
-
-		if(number) {
-			tags->discTotal = number;
-			tags->fieldsSet |= TagField_DiscTotal;
-		}
-
-		return true;
-	}
+	if(Tags_keyEquals(key, keyLength, "DISCTOTAL"))
+		return setTotal(tags, value, valueLength, &tags->discTotal, TagField_DiscTotal, alloc, e_rr);
 
 	return true;    //A field this struct does not carry is not a problem
 }
@@ -255,7 +250,7 @@ static Bool readVorbisComment(Tags *tags, const U8 *body, U64 length, const Allo
 
 		const U8 *entry = body + pos;
 
-		//The key runs to the '=' separator; memchr finds it rather than walking byte by byte.
+		//The key runs to the '=' separator
 
 		const C8 *eqHit = memchr(entry, '=', entryLength);
 		const U64 eq = eqHit ? (U64) (eqHit - (const C8 *) entry) : entryLength;
@@ -387,7 +382,6 @@ static Bool readPicture(Tags *tags, const U8 *body, U64 length, const Allocator 
 	if(dataLength) {
 
 		if(!Tags_recordAlloc(tags, alloc, dataLength, &picture->data, e_rr)) {
-
 			picture->data = Buffer_createNull();
 			--tags->pictureCount;
 			return false;
@@ -402,8 +396,15 @@ clean:
 	return s_uccess;
 }
 
-Bool Tags_readFlac(StreamRef *stream, U64 off, U64 length,
-	const Allocator *alloc, Tags *out, FlacStreamInfo *infoOut, Error *e_rr) {
+Bool Tags_readFlac(
+	StreamRef *stream,
+	U64 off,
+	U64 length,
+	const Allocator *alloc,
+	Tags *out,
+	FlacStreamInfo *infoOut,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
 
@@ -564,8 +565,7 @@ Bool Tags_readFlac(StreamRef *stream, U64 off, U64 length,
 			else if(type == FlacBlockType_VorbisComment)
 				gotoIfError3(clean, readVorbisComment(out, (const U8*) body.ptr, blockLength, alloc, e_rr));
 
-			else
-				gotoIfError3(clean, readPicture(out, (const U8*) body.ptr, blockLength, alloc, e_rr));
+			else gotoIfError3(clean, readPicture(out, (const U8*) body.ptr, blockLength, alloc, e_rr));
 		}
 
 		pos += blockLength;
@@ -585,10 +585,8 @@ clean:
 	// never leaves a half-filled struct behind.
 
 	if(!s_uccess) {
-
 		if(infoOut)
 			*infoOut = (FlacStreamInfo) { 0 };
-
 		Tags_clear(out, alloc);
 	}
 

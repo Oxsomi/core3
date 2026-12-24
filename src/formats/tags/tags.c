@@ -76,7 +76,6 @@ void Tags_clear(Tags *tags, const Allocator *alloc) {
 }
 
 Bool Tags_isEmpty(const Tags *tags) {
-
 	return !tags->title && !tags->artist && !tags->albumArtist && !tags->album && !tags->genre &&
 		!tags->composer && !tags->comment && !tags->year && !tags->trackNumber && !tags->trackTotal &&
 		!tags->discNumber && !tags->discTotal && !tags->pictureCount;
@@ -97,7 +96,6 @@ Bool Tags_recordAlloc(Tags *tags, const Allocator *alloc, U64 length, Buffer *ou
 		Buffer old = tags->allocations;
 
 		if(old.ptr && !Buffer_memcpy(grown, Buffer_createRef(old.ptrNonConst, tags->allocationCount * sizeof(Buffer)))) {
-
 			alloc->free(alloc->ptr, grown);
 			retError(clean, Error_invalidOperation(0, "Tags_recordAlloc()::ledger copy failed"));
 		}
@@ -155,7 +153,6 @@ TagPicture *Tags_addPicture(Tags *tags, const Allocator *alloc, Error *e_rr) {
 		Buffer old = tags->pictureStorage;
 
 		if(old.ptr && !Buffer_memcpy(grown, Buffer_createRef(old.ptrNonConst, tags->pictureCount * sizeof(TagPicture)))) {
-
 			alloc->free(alloc->ptr, grown);
 			retError(clean, Error_invalidOperation(0, "Tags_addPicture()::array copy failed"));
 		}
@@ -216,8 +213,7 @@ Bool Tags_read(
 	else if(format == EDecodeFormat_Flac)
 		gotoIfError3(clean, Tags_readFlac(stream, off, length, alloc, out, NULL, e_rr));
 
-	else
-		retError(clean, Error_invalidParameter(0, format, "Tags_read()::no tag reader for this format"));
+	else retError(clean, Error_invalidParameter(0, format, "Tags_read()::no tag reader for this format"));
 
 clean:
 

@@ -77,10 +77,8 @@ extern "C" void Test_TagsMp3Id3v24(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v24 footer", file, paddedRegion(10 + body + 10), &tags, false)) {
-
 		Test_assert(t, "v24 footer title", textEq(tags.title, "With Footer"));
 		Test_assert(t, "v24 footer no junk", tags.album == NULL && tags.pictureCount == 0);
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -105,7 +103,6 @@ extern "C" void Test_TagsMp3Id3v24(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v24 frame unsync", file, paddedRegion(10 + body), &tags, false)) {
-
 		Test_assert(t, "unsync collapsed", textEq(tags.title, "a\xC3\xBF" "b"));
 		Tags_clear(&tags, t->alloc);
 	}
@@ -154,7 +151,6 @@ extern "C" void Test_TagsMp3Id3v24(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v24 synchsafe top bit ends the walk", file, paddedRegion(10 + body), &tags, false)) {
-
 		Test_assert(t, "v24 fields before the top bit kept", textEq(tags.title, "Kept") && tags.album == NULL);
 		Tags_clear(&tags, t->alloc);
 	}
@@ -185,7 +181,6 @@ extern "C" void Test_TagsMp3Id3v24(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v24 tcon bare", file, paddedRegion(10 + body), &tags, false)) {
-
 		Test_assert(t, "v24 bare genre", textEq(tags.genre, "Rock"));
 		Tags_clear(&tags, t->alloc);
 	}
@@ -196,7 +191,6 @@ extern "C" void Test_TagsMp3Id3v24(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v24 tcon paren", file, paddedRegion(10 + body), &tags, false)) {
-
 		Test_assert(t, "v24 paren genre", textEq(tags.genre, "Rock"));
 		Tags_clear(&tags, t->alloc);
 	}
@@ -210,7 +204,6 @@ extern "C" void Test_TagsMp3Id3v24(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v24 tcon past the table", file, paddedRegion(10 + body), &tags, false)) {
-
 		Test_assert(t, "v24 genre past the table kept", textEq(tags.genre, "(200)"));
 		Tags_clear(&tags, t->alloc);
 	}
@@ -223,7 +216,6 @@ extern "C" void Test_TagsMp3Id3v24(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v24 tdrc year text", file, paddedRegion(10 + body), &tags, false)) {
-
 		Test_assert(t, "v24 year from text", tags.year == 1977);
 		Tags_clear(&tags, t->alloc);
 	}
@@ -235,9 +227,7 @@ static U64 syncBytes(const U8 *src, U64 length, U8 *dst) {
 	U64 j = 0;
 
 	for(U64 i = 0; i < length; ++i) {
-
 		dst[j++] = src[i];
-
 		if(src[i] == 0xFF)
 			dst[j++] = 0x00;
 	}
@@ -266,10 +256,8 @@ extern "C" void Test_TagsMp3Unsync(Test *t) {
 	Tags tags = {};
 
 	if(readMp3Bytes(t, "v23 unsync", file, paddedRegion(10 + stored), &tags, false)) {
-
 		Test_assert(t, "unsync title", textEq(tags.title, "x\xC3\xBF" "y"));
 		Test_assert(t, "unsync second frame", textEq(tags.album, "Album"));
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -283,10 +271,8 @@ extern "C" void Test_TagsMp3Unsync(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v23 compressed skipped", file, paddedRegion(10 + body), &tags, false)) {
-
 		Test_assert(t, "compressed frame no album", tags.album == NULL);
 		Test_assert(t, "frame after compressed read", textEq(tags.title, "Still Read"));
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -309,9 +295,7 @@ extern "C" void Test_TagsMp3Unsync(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v23 unsync ext header", file, paddedRegion(10 + body), &tags, false)) {
-
 		Test_assert(t, "unsync ext title", textEq(tags.title, "After Unsync"));
-
 		Tags_clear(&tags, t->alloc);
 	}
 }

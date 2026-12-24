@@ -69,7 +69,6 @@ extern "C" void Test_TagsMp3PicturesAndComments(Test *t) {
 			Test_assert(t, "picture 0 size", Buffer_length(tags.pictures[0].data) == 4);
 
 			if(Buffer_length(tags.pictures[0].data) == 4) {
-
 				const U8 *img = (const U8*) tags.pictures[0].data.ptr;
 				Test_assert(t, "picture 0 bytes", img[0] == 1 && img[1] == 2 && img[2] == 3 && img[3] == 4);
 			}
@@ -119,9 +118,7 @@ extern "C" void Test_TagsMp3PicturesAndComments(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "bad mime skipped", file, paddedRegion(10 + body), &tags, false)) {
-
 		Test_assert(t, "bad mime skipped", tags.pictureCount == 0);
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -133,7 +130,6 @@ extern "C" void Test_TagsMp3PicturesAndComments(Test *t) {
 
 	for(U64 i = 0; i < 64; ++i) {
 		const U8 capPic[] = { 0, 'i', 0, 3, 0, (U8) (i + 1) };
-
 		capBody += writeFrame(capFile + 10 + capBody, "APIC", capPic, sizeof(capPic), false, 0);
 	}
 
@@ -174,9 +170,7 @@ extern "C" void Test_TagsMp3PicturesAndComments(Test *t) {
 	Tags capMore = {};
 
 	if(readMp3Bytes(t, "65th picture skipped", capFile, 10 + capBody, &capMore, false)) {
-
 		Test_assert(t, "cap holds at 64", capMore.pictureCount == 64);
-
 		Tags_clear(&capMore, t->alloc);
 	}
 }

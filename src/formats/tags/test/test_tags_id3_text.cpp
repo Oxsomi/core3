@@ -97,7 +97,6 @@ extern "C" void Test_TagsMp3Id3v2Frames(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v23 genre text", file, paddedRegion(10 + body), &tags, false)) {
-
 		Test_assert(t, "genre text", textEq(tags.genre, "Post-metal"));
 		Tags_clear(&tags, t->alloc);
 	}
@@ -113,7 +112,6 @@ extern "C" void Test_TagsMp3Id3v2Frames(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v23 padding", file, paddedRegion(10 + body), &tags, false)) {
-
 		Test_assert(t, "padding title", textEq(tags.title, "Padded"));
 		Test_assert(t, "padding no second frame", tags.album == NULL);
 		Tags_clear(&tags, t->alloc);
@@ -136,7 +134,6 @@ extern "C" void Test_TagsMp3Id3v2Frames(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v23 extended header", file, paddedRegion(10 + 4 + 6 + extFrame), &tags, false)) {
-
 		Test_assert(t, "title past ext", textEq(tags.title, "After Ext"));
 		Tags_clear(&tags, t->alloc);
 	}
@@ -248,10 +245,8 @@ extern "C" void Test_TagsMp3Id3v2Frames(Test *t) {
 	Tags hugeTags = {};
 
 	if(readMp3Bytes(t, "frame past 16 MiB skipped", huge, hugeTotal, &hugeTags, false)) {
-
 		Test_assert(t, "huge frame skipped", textEq(hugeTags.title, "Second"));
 		Test_assert(t, "frame after the cap read", textEq(hugeTags.composer, "Composer X"));
-
 		Tags_clear(&hugeTags, t->alloc);
 	}
 
@@ -290,10 +285,8 @@ extern "C" void Test_TagsMp3ManyFrames(Test *t) {
 	Tags tags = {};
 
 	if(readMp3Bytes(t, "ten thousand frames", file, total, &tags, false)) {
-
 		Test_assert(t, "first of ten thousand wins", textEq(tags.title, "First"));
 		Test_assert(t, "frame after ten thousand read", textEq(tags.composer, "Composer X"));
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -440,10 +433,8 @@ extern "C" void Test_TagsMp3Id3v1(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v1.0 read", file, 128, &tags, false)) {
-
 		Test_assert(t, "v1 genre unset", tags.genre == NULL);
 		Test_assert(t, "v1.0 no track", tags.trackNumber == 0);
-
 		Tags_clear(&tags, t->alloc);
 	}
 
@@ -472,9 +463,7 @@ extern "C" void Test_TagsMp3Id3v1(Test *t) {
 	Tags smallTags = {};
 
 	if(readMp3Bytes(t, "v2 in 100 byte region", small, sizeof(small), &smallTags, false)) {
-
 		Test_assert(t, "small region title", textEq(smallTags.title, "Small Region"));
-
 		Tags_clear(&smallTags, t->alloc);
 	}
 
@@ -488,7 +477,6 @@ extern "C" void Test_TagsMp3Id3v1(Test *t) {
 	tags = {};
 
 	if(readMp3Bytes(t, "v1 empty fields", file, 128, &tags, false)) {
-
 		Test_assert(t, "v1 empty", Tags_isEmpty(&tags));
 		Tags_clear(&tags, t->alloc);
 	}
@@ -536,7 +524,6 @@ extern "C" void Test_TagsMp3Id3v1(Test *t) {
 	Tags overlapTags = {};
 
 	if(readMp3Bytes(t, "v1 skipped on overlap", overlap, sizeof(overlap), &overlapTags, false)) {
-
 		Test_assert(t, "overlap tag empty", Tags_isEmpty(&overlapTags));
 		Tags_clear(&overlapTags, t->alloc);
 	}
