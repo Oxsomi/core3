@@ -22,6 +22,8 @@
 
 #include "types/container/buffer.hpp"
 
+#include <inttypes.h>
+
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "types/container/string.h"
