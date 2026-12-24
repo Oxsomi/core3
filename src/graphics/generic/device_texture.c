@@ -23,6 +23,7 @@
 #include "graphics/generic/interface.h"
 #include "graphics/generic/device.h"
 #include "graphics/generic/device_buffer.h"
+#include "graphics/generic/device_internal.h"
 #include "graphics/generic/device_texture.h"
 #include "graphics/generic/pipeline_structs.h"
 #include "types/container/buffer.h"
@@ -258,6 +259,16 @@ void DeviceTexture_free(void *textureGeneric, const Allocator *alloc) {
 	(void) alloc;
 
 	RefPtr *refPtr = (RefPtr*)((const U8*) texture - sizeof(RefPtr));
+
+	GraphicsDeviceRef *device = texture->base.resource.device;
+
+	//Off the pending list and out of the registry before the texture lock: a submit holds the device lock while it
+	// waits for each pending resource's lock.
+
+	if(device) {
+		GraphicsDevice_unregisterResource(GraphicsDeviceRef_ptr(device), refPtr);
+		GraphicsDeviceRef_removePending(device, refPtr);
+	}
 
 	SpinLock_lock(&texture->lock, U64_MAX);
 

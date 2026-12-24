@@ -126,15 +126,16 @@ static inline F32x4 F32x4_negTwo() { return F32x4_xxxx4(-2); }
 
 //Clamp (standardized)
 
-static inline F32x4 F32x4_clamp(F32x4 a, F32x4 mi, F32x4 ma) { return F32x4_max(mi, F32x4_min(ma, a)); }
+//Clamp maps NaN to mi and gives the bound on a tie, like F32_clamp: every backend's max(a, b) returns b unless a > b.
+static inline F32x4 F32x4_clamp(F32x4 a, F32x4 mi, F32x4 ma) { return F32x4_min(F32x4_max(a, mi), ma); }
 
 //Saturate maps NaN and negative zero to positive zero.
-static inline F32x4 F32x4_saturate(F32x4 a) { return F32x4_min(F32x4_max(a, F32x4_zero()), F32x4_one()); }
+static inline F32x4 F32x4_saturate(F32x4 a) { return F32x4_clamp(a, F32x4_zero(), F32x4_one()); }
 
 //Math (standardized)
 
 static inline F32x4 F32x4_fract(F32x4 v) { return F32x4_sub(v, F32x4_floor(v)); }
-static inline F32x4 F32x4_mod(F32x4 v, F32x4 d) { return F32x4_mul(F32x4_fract(F32x4_div(v, d)), d); }
+static inline F32x4 F32x4_mod(F32x4 v, F32x4 d) { return F32x4_fma(F32x4_negate(d), F32x4_floor(F32x4_div(v, d)), v); }
 
 static inline F32x4 F32x4_complement(F32x4 a) { return F32x4_sub(F32x4_one(), a); }
 static inline F32x4 F32x4_inverse(F32x4 a) { return F32x4_div(F32x4_one(), a); }
