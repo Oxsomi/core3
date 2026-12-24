@@ -59,7 +59,6 @@ static SPStageRef refOf(U16 fileId, U16 entryId) {
 	return SPStageRef{ .fileId = fileId, .entryId = entryId };
 }
 
-//One refusal row: supply refuses and the error names the field's paramId and errorSubId pair.
 static void assertSupplyRefused(Test *t, SPFile *sp, U32 pipelineId, const SupplyBoundRow &row) {
 
 	Error err = Error_none();
@@ -71,7 +70,6 @@ static void assertSupplyRefused(Test *t, SPFile *sp, U32 pipelineId, const Suppl
 	);
 }
 
-//One acceptance row: the largest valid value of the class round trips through write and read.
 static void assertMaxSupplied(Test *t, SPFile *sp, U32 pipelineId, const SupplyBoundRow &row) {
 
 	Error err = Error_none();
@@ -130,8 +128,6 @@ extern "C" void Test_oiSP_supplyBounds(Test *t) {
 
 	Test_setModule(t, "SPFile: supply refuses what the reader would and keeps the largest valid value of each class");
 
-	//Refusal rows: one per field class the reader bounds, each naming the refusal's paramId and errorSubId pair
-
 	const SupplyBoundRow refused[] = {
 		{ "msaaPastCount", ESPField_Msaa, 0, (U32) EMSAASamples_Count },
 		{ "topologyPastCount", ESPField_TopologyMode, 0, (U32) EToplogyMode_Count },
@@ -152,8 +148,7 @@ extern "C" void Test_oiSP_supplyBounds(Test *t) {
 		{ "samplerCompareOpPastCount", ESPField_LayoutSamplerCompareOp, 0, (U32) ECompareOp_Count }
 	};
 
-	//Acceptance rows: the largest valid value of each class, supplied, written and read back unchanged.
-	//Blend needs enabling for its attachment to be stored at all, so the blend rows supply it as well.
+	//Blend needs enabling for its attachment to be stored at all
 
 	const SupplyBoundRow kept[] = {
 		{ "msaaMaxKept", ESPField_Msaa, 0, (U32) (EMSAASamples_Count - 1) },
