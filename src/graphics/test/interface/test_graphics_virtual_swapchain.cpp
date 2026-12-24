@@ -273,19 +273,13 @@ namespace {
 				return;
 
 			oxc::gfx::DeviceTexture texture;
-			Buffer texData = Buffer_createNull();
+			const U32 texels[4 * 4] = {};
+			Buffer texData = Buffer_createRefConst(texels, sizeof(texels));
 
-			if(!Test_assert(t, "markTexData", Buffer_createEmptyBytes(4 * 4 * 4, alloc, &texData, e_rr)))
-				return;
-
-			const Bool created = Test_assert(t, "markTexture", dev.createTexture(
+			if(!Test_assert(t, "markTexture", dev.createTexture(
 				ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 4, 4, 1,
 				"Mark order texture", &texData, texture, nullptr, e_rr
-			));
-
-			Buffer_free(&texData, alloc);
-
-			if(!created)
+			)))
 				return;
 
 			//Creation leaves both pending a full copy, and a mark on such a resource returns early, so upload first.
