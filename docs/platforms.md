@@ -74,7 +74,7 @@ A monitor describes what a physical window is shown on: its size in pixels and i
 and its subpixel layout, for rendering that depends on it.
 
 The application can ask for one of a small set of standard cursor shapes over a window (ECursorShape), which the
-platform maps to its own cursors. Platforms without a pointer report the call unsupported.
+platform maps to its own cursors. Android and macOS report the call unsupported.
 
 ## Input
 

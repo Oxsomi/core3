@@ -19,7 +19,7 @@
 */
 
 //platforms/test/functional/test_platforms_functional_cursor.cpp
-//F23. Cursor shapes: every ECursorShape on a physical window, the operator watches the pointer.
+//F24. Cursor shapes: every ECursorShape on a physical window, the operator watches the pointer.
 
 #include "platforms/window.hpp"
 
@@ -32,7 +32,7 @@ using namespace oxc::c;
 
 //Android and macOS have no cursor shapes and refuse every one of them.
 
-static Bool F23_set(oxc::win::Window window, ECursorShape shape) {
+static Bool F24_set(oxc::win::Window window, ECursorShape shape) {
 
 	Error err = Error_none();
 
@@ -48,7 +48,7 @@ static Bool F23_set(oxc::win::Window window, ECursorShape shape) {
 
 extern "C" void Test_functionalCursor(Test *t) {
 
-	Test_setModule(t, "F23/CursorShapes");
+	Test_setModule(t, "F24/CursorShapes");
 
 	static const C8 *const names[ECursorShape_Count] = {
 		"Default", "Text", "Pointer", "Wait", "Crosshair", "Move", "ResizeNS", "ResizeWE",
@@ -56,7 +56,7 @@ extern "C" void Test_functionalCursor(Test *t) {
 	};
 
 	const oxc::RefPtr<Window> ref = oxc::RefPtr<Window>::adopt(createWindow(
-		t, "F23: Cursor shapes, keep the pointer over the window",
+		t, "F24: Cursor shapes, keep the pointer over the window",
 		I32x2_create2(640, 400), I32x2_create2(200, 200),
 		EWindowHint_ProvideCPUBuffer, EWindowFormat_AutoRGBA8
 	));
@@ -75,11 +75,11 @@ extern "C" void Test_functionalCursor(Test *t) {
 
 	for(U64 i = 0; i < ECursorShape_Count; ++i) {
 		Test_print(t, names[i]);
-		Test_assert(t, names[i], F23_set(window, (ECursorShape) i));
+		Test_assert(t, names[i], F24_set(window, (ECursorShape) i));
 		pump(1 * SECOND);
 	}
 
-	Test_assert(t, "set", F23_set(window, ECursorShape_Text));
-	Test_assert(t, "sameShapeAgain", F23_set(window, ECursorShape_Text));
-	Test_assert(t, "restoreDefault", F23_set(window, ECursorShape_Default));
+	Test_assert(t, "set", F24_set(window, ECursorShape_Text));
+	Test_assert(t, "sameShapeAgain", F24_set(window, ECursorShape_Text));
+	Test_assert(t, "restoreDefault", F24_set(window, ECursorShape_Default));
 }
