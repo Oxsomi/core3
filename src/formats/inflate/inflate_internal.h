@@ -19,7 +19,7 @@
 */
 
 //formats/inflate/inflate_internal.h
-//Internal DEFLATE decoder state (bit buffer, Huffman tables), for the decoder and its tests only.
+//Internal DEFLATE decoder state (bit buffer, Huffman tables).
 
 #pragma once
 #include "types/base/types.h"
@@ -48,28 +48,15 @@ typedef struct InflateBit {
 } InflateBit;
 
 //One Huffman code set: the code-length counts, the primary table and the subtable area for codes
-// longer than INFLATE_FAST_BITS (slot layouts at INFLATE_LONG_MARKER).
+// longer than INFLATE_FAST_BITS (slot layouts at Inflate_longMarker).
 typedef struct InflateHuffman {
 	U16 counts[INFLATE_MAX_BITS + 1];   //counts[len] = number of codes of length len
 	U16 primary[1 << INFLATE_FAST_BITS];
 	U16 second[INFLATE_SECOND_MAX];     //Subtable area for codes longer than INFLATE_FAST_BITS
 } InflateHuffman;
 
-//Literal/length symbols run 0..287; the reserved 286/287 never appear in a valid stream but the
-// table must still cover them because the fixed table assigns them lengths.
+//The fixed table includes reserved symbols 286 and 287.
 enum { INFLATE_LITSYM_COUNT = 288 };
 
 //Distance symbols run 0..29 (RFC 1951 3.2.5).
 enum { INFLATE_DISTSYM_COUNT = 30 };
-
-//Inflate_inflate that also reports the consumed bits, so the zlib reader finds the Adler-32
-// trailer right after the final block.
-Bool Inflate_inflateConsumed(
-	const U8 *src,
-	U64 srcLen,
-	U8 *dst,
-	U64 dstCap,
-	U64 *writtenOut,
-	U64 *consumedBitsOut,
-	Error *e_rr
-);

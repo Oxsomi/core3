@@ -23,35 +23,14 @@
 
 #include "test_inflate_shared.h"
 
-#include "types/base/c8.hpp"
+static const U64 INFLATE_TEST_CAP = (1024 * 1024);
 
-namespace oxc { namespace c {
-	#include "formats/inflate/inflate.h"
-}}
-
-//Big enough for every fixture and writer row below; the backing allocation stays inside our own
-// memory so a hypothetical over-write trips the guard assert instead of the heap.
-static const U64 INFLATE_TEST_CAP = 1024 * 1024;
-
-//Deterministic filler for the writer rows: an LCG, so the suite needs no fixture bytes and every
-// run builds the same streams.
-static U8 lcgByte(U32 *seed) {
-	*seed = *seed * 1664525 + 1013904223;
-	return (U8) (*seed >> 16);
-}
-
-static Bool bytesEqual(const U8 *a, const U8 *b, U64 n) {
-	return Buffer_eq(Buffer_createRefConst(a, n), Buffer_createRefConst(b, n));
-}
-
-//Feeds a good fixture through the entry point its raw flag names.
 static Bool fxInflate(const InflateFixture *fx, U8 *out, U64 cap, U64 *written, Error *e_rr) {
 	if(fx->raw)
 		return Inflate_inflate(fx->stream, fx->streamLen, out, cap, written, e_rr);
 	return Inflate_zlib(fx->stream, fx->streamLen, out, cap, written, e_rr);
 }
 
-//Checks the decoded bytes against the row's expected shape.
 static Bool expectMatches(const InflateFixture *fx, const U8 *out, U64 written) {
 
 	if(written != fx->expectLen)
@@ -59,18 +38,19 @@ static Bool expectMatches(const InflateFixture *fx, const U8 *out, U64 written) 
 
 	if(fx->expectKind == InflateExpect_Repeat) {
 
-		for(U64 k = 0; k < written; ++k) {
+		for(U64 k = 0; k < written; ++k)
 			if(out[k] != fx->repeatByte)
 				return false;
-		}
 
 		return true;
 	}
 
-	return bytesEqual(out, fx->expect, written);
+	return Buffer_eq(Buffer_createRefConst(out, written), Buffer_createRefConst(fx->expect, written));
 }
 
 void Test_inflateBitExact(Test *t) {
+
+	Test_setModule(t, "Inflate/BitExact");
 
 	oxc::Buffer outBuf(*t->alloc);
 
@@ -83,7 +63,7 @@ void Test_inflateBitExact(Test *t) {
 
 		const InflateFixture *fx = &inflateFixtures[i];
 		U64 written = 0;
-		Error local = {};
+		Error local = Error_none();
 
 		const U64 cap = fx->dstCap != 0 ? fx->dstCap : fx->expectLen + 64;
 
@@ -91,9 +71,9 @@ void Test_inflateBitExact(Test *t) {
 	}
 }
 
-//Hand-built stored, fixed and multi-block streams round-trip byte for byte, including a
-// length-258 match at every copy distance and an empty fixed block.
 void Test_inflateWriterRows(Test *t) {
+
+	Test_setModule(t, "Inflate/WriterRows");
 
 	oxc::Buffer streamBuf(*t->alloc);
 	oxc::Buffer outBuf(*t->alloc);
@@ -113,9 +93,8 @@ void Test_inflateWriterRows(Test *t) {
 	U32 seed = 12345;
 
 	for(U64 i = 0; i < 33100; ++i)
-		pattern[i] = lcgByte(&seed);
+		pattern[i] = (U8) Random_nextInt(&seed, 256);
 
-	//Stored round trip: 1000 pseudo-random bytes through a stored block.
 	{
 		InflateWriter w = {0};
 
@@ -123,18 +102,18 @@ void Test_inflateWriterRows(Test *t) {
 		InflateWriter_storedBlock(&w, true, pattern, 1000);
 
 		U64 written = 0;
-		Error local = {};
+		Error local = Error_none();
 
 		const Bool built = Test_assert(t, "stored_roundtrip build", !w.overflow);
 
 		if(built)
 			Test_assert(t, "stored_roundtrip",
 				Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) &&
-				written == 1000 && bytesEqual(out, pattern, 1000)
+				written == 1000 &&
+				Buffer_eq(Buffer_createRefConst(out, 1000), Buffer_createRefConst(pattern, 1000))
 			);
 	}
 
-	//Multi-block stream: a non-final stored block followed by a final fixed block with a match.
 	{
 		InflateWriter w = {0};
 
@@ -144,20 +123,19 @@ void Test_inflateWriterRows(Test *t) {
 		InflateWriter_fixedLit(&w, 'a');
 		InflateWriter_fixedLit(&w, 'b');
 		InflateWriter_fixedLit(&w, 'c');
-		InflateWriter_fixedLit(&w, 285);    //length 258
-		InflateWriter_fixedDist(&w, 2, 0, 0);    //distance 3
+		InflateWriter_fixedLit(&w, 285);
+		InflateWriter_fixedDist(&w, 2, 0, 0);
 		InflateWriter_fixedEnd(&w);
 
 		U64 written = 0;
-		Error local = {};
+		Error local = Error_none();
 		Bool ok = Test_assert(t, "multi_block build", !w.overflow);
 
 		if(ok) {
 			ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) && written == 761;
 
-			ok = ok && bytesEqual(out, pattern, 500);
+			ok = ok && Buffer_eq(Buffer_createRefConst(out, 500), Buffer_createRefConst(pattern, 500));
 
-			//out[500..502] are the literals, then the match cycles them for 258 bytes.
 			static const U8 head[3] = {'a', 'b', 'c'};
 
 			for(U64 i = 0; ok && i < 258; ++i)
@@ -169,22 +147,45 @@ void Test_inflateWriterRows(Test *t) {
 		Test_assert(t, "multi_block", ok);
 	}
 
-	//The second fixed block must survive a change of tables.
-	static const C8 *const cases[] = { "dynamic_then_fixed", "fixed_dynamic_fixed", "len258_dist3" };
+	for(U32 prefix = 0; prefix <= 1; ++prefix) {
 
-	for(U32 i = 0; i < 3; ++i) {
+		U8 litLens[257] = {0};
+		litLens[65] = 2;
+		litLens[66] = 2;
+		litLens[256] = 1;
 
-		InflateWriter w{};
+		U8 clLens[19] = {0};
+		clLens[2] = 1;
+		clLens[1] = 2;
+		clLens[18] = 3;
+		clLens[0] = 3;
+
+		InflateWriter w = {0};
+
 		InflateWriter_init(&w, stream, INFLATE_TEST_CAP);
 
-		if(i == 1) {
+		if(prefix) {
 			InflateWriter_fixedBegin(&w, false);
 			InflateWriter_fixedLit(&w, 'q');
 			InflateWriter_fixedLit(&w, 256);
 		}
 
-		if(i != 2)
-			InflateWriter_literalBlock(&w, false, true);
+		InflateWriter_dynamicBegin(&w, false, 257, 1, clLens, 19);
+
+		InflateWriter_dynamicCl(&w, clLens, 18);
+		InflateWriter_putBits(&w, 54, 7);
+		InflateWriter_dynamicCl(&w, clLens, 2);
+		InflateWriter_dynamicCl(&w, clLens, 2);
+		InflateWriter_dynamicCl(&w, clLens, 18);
+		InflateWriter_putBits(&w, 127, 7);
+		InflateWriter_dynamicCl(&w, clLens, 18);
+		InflateWriter_putBits(&w, 40, 7);
+		InflateWriter_dynamicCl(&w, clLens, 1);
+		InflateWriter_dynamicCl(&w, clLens, 0);
+
+		InflateWriter_dynamicSym(&w, litLens, 257, 65);
+		InflateWriter_dynamicSym(&w, litLens, 257, 66);
+		InflateWriter_dynamicSym(&w, litLens, 257, 256);
 
 		InflateWriter_fixedBegin(&w, true);
 		InflateWriter_fixedLit(&w, 'x');
@@ -194,22 +195,45 @@ void Test_inflateWriterRows(Test *t) {
 		InflateWriter_fixedDist(&w, 2, 0, 0);
 		InflateWriter_fixedEnd(&w);
 
-		const U64 prefix = i == 2 ? 0 : i + 2;
 		U64 written = 0;
 		Error local = Error_none();
+
 		Bool ok = !w.overflow && Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) &&
-			written == prefix + 261 && (!prefix || bytesEqual(out, (const U8*) "qAB" + (3 - prefix), prefix));
+			written == 263 + prefix && (!prefix || out[0] == 'q') && out[prefix] == 'A' && out[prefix + 1] == 'B';
 
-		for(U64 j = 0; ok && j < 261; ++j)
-			ok = out[prefix + j] == "xyz"[j % 3];
+		for(U64 i = 0; ok && i < 261; ++i)
+			ok = out[2 + prefix + i] == "xyz"[i % 3];
 
-		Test_assert(t, cases[i], ok);
+		Test_assert(t, prefix ? "fixed_dynamic_fixed" : "dynamic_then_fixed", ok);
 	}
 
-	//Length 258 at distances 16 and 4..7, length 20 at distance 9: the 8-byte chunk copy with
-	// a chunk ending mid-match, and the byte-loop copy just below the threshold.
 	{
-		static const C8 *const names[] = { "dist16", "dist9", "dist4", "dist5", "dist6", "dist7" };
+		InflateWriter w = {0};
+
+		InflateWriter_init(&w, stream, INFLATE_TEST_CAP);
+		InflateWriter_fixedBegin(&w, true);
+		InflateWriter_fixedLit(&w, 'x');
+		InflateWriter_fixedLit(&w, 'y');
+		InflateWriter_fixedLit(&w, 'z');
+		InflateWriter_fixedLit(&w, 285);
+		InflateWriter_fixedDist(&w, 2, 0, 0);
+		InflateWriter_fixedEnd(&w);
+
+		U64 written = 0;
+		Error local = Error_none();
+		Bool ok = Test_assert(t, "len258_dist3 build", !w.overflow);
+
+		if(ok) {
+			ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) && written == 261;
+			for(U64 i = 0; ok && i < 261; ++i)
+				ok = out[i] == "xyz"[i % 3];
+		}
+
+		Test_assert(t, "len258_dist3", ok);
+	}
+
+	{
+		static const C8 *const names[6] = { "dist16", "dist9", "dist4", "dist5", "dist6", "dist7" };
 		static const U64 dists[6] = { 16, 9, 4, 5, 6, 7 };
 		static const U32 distSyms[6] = { 7, 6, 3, 4, 4, 5 };
 		static const U32 distExtras[6] = { 3, 0, 0, 0, 1, 0 };
@@ -229,8 +253,6 @@ void Test_inflateWriterRows(Test *t) {
 			for(U64 i = 0; i < dist; ++i)
 				InflateWriter_fixedLit(&w, pattern[i]);
 
-			//Length 258 is symbol 285 with no extra bits; length 20 is symbol 269 (base 19)
-			// with two extra bits carrying the value 1.
 			if(length == 258)
 				InflateWriter_fixedLit(&w, 285);
 			else {
@@ -242,14 +264,13 @@ void Test_inflateWriterRows(Test *t) {
 			InflateWriter_fixedEnd(&w);
 
 			U64 written = 0;
-			Error local = {};
+			Error local = Error_none();
 			Bool ok = !w.overflow;
 
 			if(ok)
 				ok = Inflate_inflate(stream, w.len, out, INFLATE_TEST_CAP, &written, &local) &&
 					written == dist + length;
 
-			//The match replays the prefix: out[dist + k] == out[k], i.e. pattern[k mod dist].
 			for(U64 i = dist; ok && i < dist + length; ++i)
 				ok = out[i] == pattern[i % dist];
 
@@ -257,7 +278,6 @@ void Test_inflateWriterRows(Test *t) {
 		}
 	}
 
-	//Length 258 at distance 1: a fully self-overlapping run through the byte loop.
 	{
 		InflateWriter w = {0};
 
@@ -269,7 +289,7 @@ void Test_inflateWriterRows(Test *t) {
 		InflateWriter_fixedEnd(&w);
 
 		U64 written = 0;
-		Error local = {};
+		Error local = Error_none();
 		Bool ok = Test_assert(t, "dist1 build", !w.overflow);
 
 		if(ok) {
@@ -281,7 +301,6 @@ void Test_inflateWriterRows(Test *t) {
 		Test_assert(t, "dist1", ok);
 	}
 
-	//Maximum distance: 32768 stored bytes, then a 258-long match at distance 32768.
 	{
 		InflateWriter w = {0};
 
@@ -289,11 +308,11 @@ void Test_inflateWriterRows(Test *t) {
 		InflateWriter_storedBlock(&w, false, pattern, 32768);
 		InflateWriter_fixedBegin(&w, true);
 		InflateWriter_fixedLit(&w, 285);
-		InflateWriter_fixedDist(&w, 29, 8191, 13);    //24577 + 8191 = distance 32768
+		InflateWriter_fixedDist(&w, 29, 8191, 13);
 		InflateWriter_fixedEnd(&w);
 
 		U64 written = 0;
-		Error local = {};
+		Error local = Error_none();
 		Bool ok = Test_assert(t, "dist32768 build", !w.overflow);
 
 		if(ok)
@@ -306,7 +325,6 @@ void Test_inflateWriterRows(Test *t) {
 		Test_assert(t, "dist32768", ok);
 	}
 
-	//Empty fixed block: BFINAL, BTYPE 01, end-of-block, alignment - zero bytes out.
 	{
 		InflateWriter w = {0};
 
@@ -315,7 +333,7 @@ void Test_inflateWriterRows(Test *t) {
 		InflateWriter_fixedEnd(&w);
 
 		U64 written = 12345;
-		Error local = {};
+		Error local = Error_none();
 
 		Test_assert(t, "empty_fixed",
 			!w.overflow &&
@@ -325,8 +343,6 @@ void Test_inflateWriterRows(Test *t) {
 	}
 }
 
-//One capacity row: decode into a cap-sized buffer with a guard region behind it; on failure the
-// error kind and subId are checked, the guard must stay untouched and written must equal wantWritten.
 static void capacityRow(
 	Test *t,
 	const C8 *name,
@@ -352,14 +368,15 @@ static void capacityRow(
 		dst[i] = 0xA5;
 
 	U64 written = 0;
-	Error local = {};
+	Error local = Error_none();
 
 	const Bool ok = Inflate_inflate(stream, streamLen, dst, cap, &written, &local);
 
 	Bool good = ok == wantOk;
 
 	if(good && !wantOk)
-		good = local.genericError == EGenericError_InvalidParameter && local.errorSubId == wantSubId;
+		good = local.genericError == EGenericError_InvalidParameter && local.paramId == 0 &&
+			local.errorSubId == wantSubId;
 
 	if(good)
 		good = written == wantWritten;
@@ -370,9 +387,9 @@ static void capacityRow(
 	Test_assert(t, name, good);
 }
 
-//Capacity edges: an exactly-sized buffer succeeds, one byte short fails with the whole stored
-// block refused, and literal/match overflow stops at the cap reporting bytes-before-failure.
 void Test_inflateCapacityEdges(Test *t) {
+
+	Test_setModule(t, "Inflate/CapacityEdges");
 
 	oxc::Buffer streamBuf(*t->alloc);
 	oxc::Buffer outBuf(*t->alloc);
@@ -387,11 +404,10 @@ void Test_inflateCapacityEdges(Test *t) {
 	U8 *out = outBuf.handle().ptrNonConst;
 
 	U8 data[1000];
-
 	U32 seed = 12345;
 
 	for(U64 i = 0; i < 1000; ++i)
-		data[i] = lcgByte(&seed);
+		data[i] = (U8) Random_nextInt(&seed, 256);
 
 	InflateWriter w = {0};
 
@@ -401,7 +417,6 @@ void Test_inflateCapacityEdges(Test *t) {
 	capacityRow(t, "exact_fit", stream, w.len, 1000, true, 0, 1000);
 	capacityRow(t, "limit_minus_1", stream, w.len, 999, false, 6, 0);
 
-	//Literal overflow: 200 literals into a 100-byte buffer stops at the cap.
 	InflateWriter_init(&w, stream, INFLATE_TEST_CAP);
 	InflateWriter_fixedBegin(&w, true);
 
@@ -412,7 +427,6 @@ void Test_inflateCapacityEdges(Test *t) {
 
 	capacityRow(t, "literal_overflow", stream, w.len, 100, false, 23, 100);
 
-	//Match overflow: the whole copy is bounds-checked once, so none of the match is written.
 	InflateWriter_init(&w, stream, INFLATE_TEST_CAP);
 	InflateWriter_fixedBegin(&w, true);
 	InflateWriter_fixedLit(&w, 'A');
@@ -422,7 +436,6 @@ void Test_inflateCapacityEdges(Test *t) {
 
 	capacityRow(t, "match_overflow", stream, w.len, 1, false, 30, 1);
 
-	//Growing too-small caps over a match-heavy and a literal-heavy fixture.
 	const InflateFixture *fxMatch = NULL, *fxLiteral = NULL;
 
 	for(U32 i = 0; i < inflateFixtureCount; ++i) {
@@ -448,12 +461,12 @@ void Test_inflateCapacityEdges(Test *t) {
 			for(U64 cap = 1; cap < fx->expectLen && cap < 4096; cap = cap * 3 + 1) {
 
 				U64 written = 0;
-				Error local = {};
+				Error local = Error_none();
 
 				const Bool ok = fxInflate(fx, out, cap, &written, &local);
 
-				//Expected: refusal, with written within the cap and below the full length.
-				fails += (ok || written > cap) ? 1 : 0;
+				fails += ok || written > cap || local.genericError != EGenericError_InvalidParameter ||
+					local.paramId != 0 || (local.errorSubId != 23 && local.errorSubId != 30);
 			}
 
 			Test_assert(t, fx->name, fails == 0);

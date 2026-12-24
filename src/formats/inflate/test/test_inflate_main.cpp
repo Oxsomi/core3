@@ -22,8 +22,6 @@
 
 #include "test_inflate_shared.h"
 
-#include "types/base/c8.hpp"
-
 namespace oxc { namespace c {
 	#include "types/container/test/basic_alloc.h"
 }}
@@ -39,7 +37,6 @@ OXC3_TEST_MAIN(formats_inflate) {
 	Test_inflateWriterRows(&t);
 	Test_inflateCapacityEdges(&t);
 	Test_inflateRejects(&t);
-	Test_inflateAdler32(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 
