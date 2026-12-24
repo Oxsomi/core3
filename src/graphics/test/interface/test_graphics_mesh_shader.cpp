@@ -112,56 +112,47 @@ extern "C" void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef) {
 	gfxtest::OwnedLayoutInfo layoutInfo(t->alloc), pushInfo(t->alloc);
 	const U32 taskEntry = gfxtest::entry(t, dev, task.list, "main");
 
-	const Bool detected = taskEntry != U32_MAX && dev.detectLayout(
+	if(!Test_assert(t, "detectLayout", taskEntry != U32_MAX && dev.detectLayout(
 		task.list, taskEntry, layoutInfo.list, nullptr, nullptr, { "params" }, &pushInfo.list,
 		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
-	);
-
-	if(!Test_assert(t, "detectLayout", detected))
+	)))
 		return;
 
 	gfx::DescriptorLayout pushLayout;
-	const Bool pushLayoutCreated = dev.createDescriptorLayout(pushInfo.list, "Mesh push layout", pushLayout, e_rr);
 
-	if(!Test_assert(t, "pushLayoutCreate", pushLayoutCreated))
+	if(!Test_assert(t, "pushLayoutCreate", dev.createDescriptorLayout(pushInfo.list, "Mesh push layout", pushLayout, e_rr)))
 		return;
 
 	PipelineLayoutInfo taskLayoutInfo{};
 	taskLayoutInfo.pushDescriptors = pushLayout.handle();
 
 	gfx::PipelineLayout emptyLayout, taskLayout;
-	const Bool emptyLayoutCreated = dev.createPipelineLayout({}, "Mesh layout", emptyLayout, e_rr);
-	const Bool taskLayoutCreated = dev.createPipelineLayout(taskLayoutInfo, "Task layout", taskLayout, e_rr);
 
-	if(!Test_assert(t, "emptyLayoutCreate", emptyLayoutCreated) || !Test_assert(t, "taskLayoutCreate", taskLayoutCreated))
+	if (
+		!Test_assert(t, "emptyLayoutCreate", dev.createPipelineLayout({}, "Mesh layout", emptyLayout, e_rr)) ||
+		!Test_assert(t, "taskLayoutCreate", dev.createPipelineLayout(taskLayoutInfo, "Task layout", taskLayout, e_rr))
+	)
 		return;
 
 	U32 paramsData[64] = { 1 };
 	c::Buffer paramsRef = Buffer_createRefConst(paramsData, sizeof(paramsData));
 	gfx::DeviceBuffer params;
-
-	const Bool paramsCreated = dev.createBufferData(
-		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Mesh params", &paramsRef, params, nullptr, e_rr
-	);
-
 	gfx::RenderTexture target;
-
-	const Bool targetCreated = dev.createRenderTexture(
-		8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Mesh target", target, EMSAASamples_Off, nullptr, e_rr
-	);
-
 	gfx::CommandList list, emptyList;
-	const Bool listCreated = dev.createCommandList(8 * KIBI, 128, 32, list, true, e_rr);
-	const Bool emptyListCreated = dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr);
 
 	if (
-		!Test_assert(t, "paramsCreate", paramsCreated) || !Test_assert(t, "targetCreate", targetCreated) ||
-		!Test_assert(t, "listCreate", listCreated) || !Test_assert(t, "emptyListCreate", emptyListCreated)
+		!Test_assert(t, "paramsCreate", dev.createBufferData(
+			EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None, "Mesh params", &paramsRef, params, nullptr, e_rr
+		)) ||
+		!Test_assert(t, "targetCreate", dev.createRenderTexture(
+			8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Mesh target", target, EMSAASamples_Off, nullptr, e_rr
+		)) ||
+		!Test_assert(t, "listCreate", dev.createCommandList(8 * KIBI, 128, 32, list, true, e_rr)) ||
+		!Test_assert(t, "emptyListCreate", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr))
 	)
 		return;
 
-	const Bool emptyRecorded = emptyList.begin(true, e_rr) && emptyList.end(e_rr);
-	Test_assert(t, "emptyListRecord", emptyRecorded);
+	Test_assert(t, "emptyListRecord", emptyList.begin(true, e_rr) && emptyList.end(e_rr));
 
 	//Pipelines, the OwnedSHFiles keep what these point to
 
@@ -181,28 +172,26 @@ extern "C" void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef) {
 	};
 
 	gfx::Pipeline meshPipeline, taskPipeline, vertexPipeline, refused;
-	const Bool meshCreated = create(meshStages, 2, emptyLayout, meshPipeline, e_rr);
-	const Bool taskCreated = create(taskStages, 3, taskLayout, taskPipeline, e_rr);
-	const Bool vertexCreated = create(vertexStages, 2, emptyLayout, vertexPipeline, e_rr);
 
 	if (
-		!Test_assert(t, "meshPipeline", meshCreated) || !Test_assert(t, "taskPipeline", taskCreated) ||
-		!Test_assert(t, "vertexPipeline", vertexCreated)
+		!Test_assert(t, "meshPipeline", create(meshStages, 2, emptyLayout, meshPipeline, e_rr)) ||
+		!Test_assert(t, "taskPipeline", create(taskStages, 3, taskLayout, taskPipeline, e_rr)) ||
+		!Test_assert(t, "vertexPipeline", create(vertexStages, 2, emptyLayout, vertexPipeline, e_rr))
 	)
 		return;
 
 	Error err = Error_none();
-	const Bool mixedCreated = create(mixedStages, 3, emptyLayout, refused, &err);
 
 	Test_assert(t, "meshWithVertex",
-		!mixedCreated && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 25
+		!create(mixedStages, 3, emptyLayout, refused, &err) &&
+		err.genericError == EGenericError_InvalidOperation && err.errorSubId == 25
 	);
 
 	err = Error_none();
-	const Bool taskOnlyCreated = create(taskOnlyStages, 2, taskLayout, refused, &err);
 
 	Test_assert(t, "taskOnly",
-		!taskOnlyCreated && err.genericError == EGenericError_InvalidOperation && err.errorSubId == 26
+		!create(taskOnlyStages, 2, taskLayout, refused, &err) &&
+		err.genericError == EGenericError_InvalidOperation && err.errorSubId == 26
 	);
 
 	//Only D3D12 refuses EPipelineFlags_CaptureISA on a mesh pipeline, and only the C call takes pipeline flags
@@ -214,11 +203,10 @@ extern "C" void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef) {
 		PipelineRef *capturePipeline = nullptr;
 		Error captureErr = Error_none();
 
-		const Bool captureListed =
+		if(Test_assert(t, "captureIsaMeshSetup",
 			ListSHFile_createRefConst(files, 5, &captureFiles, e_rr) &&
-			ListPipelineStage_resize(&captureStages.list, 2, t->alloc, e_rr);
-
-		if(Test_assert(t, "captureIsaMeshSetup", captureListed)) {
+			ListPipelineStage_resize(&captureStages.list, 2, t->alloc, e_rr)
+		)) {
 
 			for(U64 i = 0; i < 2; ++i) {
 				captureStages.list.ptrNonConst[i].shFileId = meshStages[i].fileId;
@@ -227,29 +215,28 @@ extern "C" void Test_graphicsMeshShader(Test *t, GraphicsDeviceRef *deviceRef) {
 
 			const CharString captureName = CharString_createRefCStrConst("Mesh capture pipeline");
 
-			const Bool captureCreated = GraphicsDeviceRef_createPipelineGraphics(
-				dev.handle(), &captureFiles, &captureStages.list, &info, &captureName, EPipelineFlags_CaptureISA,
-				emptyLayout.handle(), &capturePipeline, &captureErr
-			);
-
 			Test_assert(t, "captureIsaMeshRefused",
-				!captureCreated && captureErr.genericError == EGenericError_UnsupportedOperation && !captureErr.errorSubId
+				!GraphicsDeviceRef_createPipelineGraphics(
+					dev.handle(), &captureFiles, &captureStages.list, &info, &captureName, EPipelineFlags_CaptureISA,
+					emptyLayout.handle(), &capturePipeline, &captureErr
+				) && captureErr.genericError == EGenericError_UnsupportedOperation && !captureErr.errorSubId
 			);
 		}
 
-		RefPtr_dec(&capturePipeline);
+		const gfx::Pipeline ownedCapture(oxc::RefPtr<c::Pipeline>::adopt(capturePipeline));    //Only set if not refused
 	}
 
 	//Drawing
 
 	Bool recorded = false;
-	const Bool meshRecorded = MeshShader_record(list, target, meshPipeline, nullptr, MeshShader_dispatchOne, recorded, e_rr);
-	Test_assert(t, "meshRecord", meshRecorded);
 
-	if(meshRecorded && gfxtest::submitAndWait(t, dev, list)) {
-		const Bool meshDrawn = gfxtest::checkPixels(t, dev, emptyList, target.handle(), MeshShader_color);
-		Test_assert(t, "meshDraw", meshDrawn);
-	}
+	if (
+		Test_assert(t, "meshRecord",
+			MeshShader_record(list, target, meshPipeline, nullptr, MeshShader_dispatchOne, recorded, e_rr)
+		) &&
+		gfxtest::submitAndWait(t, dev, list)
+	)
+		Test_assert(t, "meshDraw", gfxtest::checkPixels(t, dev, emptyList, target.handle(), MeshShader_color));
 
 	const Bool taskRecorded = MeshShader_record(list, target, taskPipeline, &params, MeshShader_dispatchOne, recorded, e_rr);
 	Test_assert(t, "taskRecord", taskRecorded);

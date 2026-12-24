@@ -212,12 +212,10 @@ extern "C" void Test_graphicsConfigVariants(
 				gfx::Pipeline meshPipeline;
 				Error meshErr = Error_none();
 
-				const Bool meshCreated = meshOff.createGraphicsPipelineSpan(
-					meshInfo, files, 2, meshStages, 2, "No mesh pipeline", meshPipeline, {}, nullptr, &meshErr
-				);
-
 				Test_assert(t, "configNoMeshPipeline",
-					!meshCreated && meshErr.genericError == EGenericError_UnsupportedOperation && meshErr.errorSubId == 12
+					!meshOff.createGraphicsPipelineSpan(
+						meshInfo, files, 2, meshStages, 2, "No mesh pipeline", meshPipeline, {}, nullptr, &meshErr
+					) && meshErr.genericError == EGenericError_UnsupportedOperation && meshErr.errorSubId == 12
 				);
 			}
 		}
