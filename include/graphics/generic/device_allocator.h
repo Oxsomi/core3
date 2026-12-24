@@ -53,6 +53,7 @@ typedef struct DeviceMemoryBlock {
 
 	Bool isDedicated;
 	Bool isActive;
+	Bool isVideoMemory;             //In a dedicated GPU's own memory, which the CPU can reach too with ReBAR
 	U8 priority;                    //EDeviceMemoryPriority requested for the block's memory
 	U16 allocationTypeExt;          //Allocation type flags (e.g. host visible)
 

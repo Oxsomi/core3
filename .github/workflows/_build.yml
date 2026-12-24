@@ -109,8 +109,8 @@ on:
         type: boolean
         required: false
         default: false
-      # A self-hosted runner, whose image already carries what the Linux install steps below add and which runs jobs
-      # without sudo, so those steps are skipped.
+      # A self-hosted runner, whose image already carries what the install steps below add on Linux and Windows and
+      # which runs jobs without sudo or administrator rights, so those steps are skipped.
       # It never saves the Conan cache either: only GitHub's own runners write it, so a self-hosted machine can never
       # put anything into what the hosted jobs restore.
       self_hosted:
@@ -258,7 +258,7 @@ jobs:
           sudo pip3 install conan --break-system-packages
 
       - name: Install Conan
-        if: inputs.os != 'steamos' && runner.os != 'Linux'
+        if: inputs.os != 'steamos' && runner.os != 'Linux' && !inputs.self_hosted
         uses: turtlebrowser/get-conan@e41c1e039be765c0ed9d9d38cc2a287566e1d8b3 # = main on 2026-10-02 (unchanged since its last commit, 2023-02-28)
 
       # ── Host platform deps ─────────────────────────────────────────────────
@@ -624,7 +624,7 @@ jobs:
       # worth knowing about rather than worth stopping for.
 
       - name: Enable Graphics Tools (the D3D12 debug layer lives there)
-        if: runner.os == 'Windows' && inputs.graphics_validation
+        if: runner.os == 'Windows' && inputs.graphics_validation && !inputs.self_hosted
         shell: pwsh
         run: |
           $cap = Get-WindowsCapability -Online |
@@ -646,7 +646,7 @@ jobs:
           Write-Host "Graphics Tools now: $((Get-WindowsCapability -Online -Name $cap.Name).State)"
 
       - name: Enable Developer Mode (the preview Agility SDK requires it)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !inputs.self_hosted
         shell: pwsh
         run: |
           $k = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock"
@@ -662,16 +662,27 @@ jobs:
         if: runner.os == 'macOS'
         run: echo "ALSOFT_DRIVERS=null" >> "$GITHUB_ENV"
 
+      # The folder a suite can leave a report in, such as the graphics suite's devices.jsonl, which the last steps upload.
+      # Read back as an environment variable, since the runner.temp expression names the host's path inside a container.
+
+      - name: Make a folder for test reports
+        if: inputs.os != 'android' && inputs.os != 'web'
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/test-report"
+          mkdir -p "$RUNNER_TEMP/test-report"
+          echo "TEST_REPORT_DIR=$RUNNER_TEMP/test-report" >> "$GITHUB_ENV"
+
       # -deploy exports the conan package and lays it out under prebuilt/<mode>, so what ends up published
       # is defined by conanfile.py's package() rather than by a second list of globs that can drift from it.
       # It also snapshots: the deployed copy is taken out of the conan cache at build time, so the SIMD
       # fallback build below (which reuses the same output directory) cannot overwrite what gets uploaded.
 
       # With handoff set, Debug and Release each hand their tree off as soon as it is built, under the name their step
-      # gives it, and run their own ctest pass afterwards. The SIMD fallback rebuilds into the tree Release just used,
-      # so Release's hand off can't wait until every configuration is built.
-      # The SIMD fallback itself is not handed off: SIMD only changes code on the CPU, which its own ctest pass here
-      # covers, so its device suites on another machine would only repeat Release's.
+      # gives it, and run their own ctest pass afterwards.
+      # A build that hands off skips the SIMD fallback: SIMD only changes code on the CPU, so its device suites on
+      # another machine would repeat Release's, and the hosted workflow with the same build_flags already builds the
+      # fallback and runs every suite on it. A new caller with a handoff needs such a hosted workflow next to it.
 
       - name: Build Debug
         if: inputs.os != 'android' && inputs.os != 'web'
@@ -682,7 +693,7 @@ jobs:
         run: ${{ inputs.python_cmd }} build.py -mode Release -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/release"', inputs.handoff) || '' }}
 
       - name: Build Release (SIMD fallback)
-        if: inputs.os != 'android' && inputs.os != 'web'
+        if: inputs.os != 'android' && inputs.os != 'web' && inputs.handoff == ''
         run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.ctest_flags }}
 
       # ── Backtraces ─────────────────────────────────────────────────────────
@@ -744,6 +755,19 @@ jobs:
             build/**/Testing/Temporary/LastTest.log
             build/**/Testing/Temporary/LastTestsFailed.log
           if-no-files-found: ignore
+          retention-days: 14
+
+      # Kept for device_matrix.yml. A report never decides whether a job is green.
+
+      - name: Upload test reports
+        if: always() && env.TEST_REPORT_DIR != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-${{ inputs.hook_name }}
+          path: ${{ env.TEST_REPORT_DIR }}
+          if-no-files-found: ignore
+          overwrite: true
           retention-days: 14
 
       # ── Cleanup before cache save ──────────────────────────────────────────

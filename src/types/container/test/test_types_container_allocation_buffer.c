@@ -580,6 +580,17 @@ void Test_allocationBufferAllocateAndFill(Test *t) {
 	for (U64 i = 0; i < ab.allocations.length; ++i)
 		Test_assert(t, "No free blocks left", !Block_isFree(ab.allocations.ptr[i]));
 
+	Error err = Error_none();
+
+	Test_assert(t, "allocateAndFillBlock NULL allocate", !AllocationBuffer_allocateAndFillBlock(
+		NULL, Buffer_createRefConst(src, sizeof(src)), &dst, &err
+	) && err.genericError == EGenericError_NullPointer && err.paramId == 0);
+
+	err = Error_none();
+	Test_assert(t, "allocateAndFillBlock NULL result", !AllocationBuffer_allocateAndFillBlock(
+		&spec, Buffer_createRefConst(src, sizeof(src)), NULL, &err
+	) && err.genericError == EGenericError_NullPointer && err.paramId == 2);
+
 	AllocationBuffer_free(&ab, t->alloc);
 }
 
@@ -766,11 +777,21 @@ void Test_allocationBufferSplitThreshold(Test *t) {
 // buffers and textures sees them: no two live allocations may overlap, and a linear and a non linear one may never
 // share a page of nonLinearAlignment (Vulkan's bufferImageGranularity).
 
-typedef struct TestAllocation { U64 off, size; Bool nonLinear; U8 padding[7]; } TestAllocation;
+typedef struct TestAllocation { U64 off, size; Bool nonLinear; U8 pattern, padding[6]; } TestAllocation;
+
+static Bool Test_allocationPattern(const AllocationBuffer *ab, TestAllocation a) {
+	const U8 *p = ab->buffer.ptr + a.off;
+	return p[0] == a.pattern && Buffer_eq(Buffer_createRefConst(p, a.size - 1), Buffer_createRefConst(p + 1, a.size - 1));
+}
 
 //The entries are sorted and disjoint, and every live allocation is inside an allocated entry that a free would find
 
 static const C8 *Test_allocationBufferInvariant(const AllocationBuffer *ab, const TestAllocation *live, U64 liveCount) {
+
+#ifndef NDEBUG
+	if(!AllocationBuffer_validate(ab))
+		return "invalid block list";
+#endif
 
 	const ListAllocationBufferBlock *e = &ab->allocations;
 
@@ -849,6 +870,13 @@ static void Test_allocationBufferFuzzMixedSeed(Test *t, U32 seed, U64 granularit
 		if (liveCount && (liveCount == Live || !Random_nextInt(&seed, 4))) {        //Free a random one
 
 			const U64 i = Random_nextInt(&seed, (U32) liveCount);
+
+			if(!Test_allocationPattern(&ab, live[i])) {
+				Test_allocationBufferReport(t, op, "free", "payload overwritten");
+				ok = false;
+				break;
+			}
+
 			AllocationBuffer_freeBlock(&ab, ab.buffer.ptr + live[i].off);
 			live[i] = live[--liveCount];
 
@@ -873,11 +901,27 @@ static void Test_allocationBufferFuzzMixedSeed(Test *t, U32 seed, U64 granularit
 		const U8 *result = NULL;
 		Error err = Error_none();
 
-		if (!AllocationBuffer_allocateBlock(&spec, bytes, &result, &err) || !result)
-			continue;        //Full or fragmented: fine, only placement is under test
+		if(!AllocationBuffer_allocateBlock(&spec, bytes, &result, &err)) {
+
+			const C8 *broken = Test_allocationBufferInvariant(&ab, live, liveCount);
+
+			if(broken || result || err.genericError != EGenericError_OutOfMemory) {
+				Test_allocationBufferReport(t, op, "allocate", broken ? broken : "unexpected failure");
+				ok = false;
+			}
+
+			continue;
+		}
+
+		if(!result) {
+			Test_allocationBufferReport(t, op, "allocate", "no address");
+			ok = false;
+			break;
+		}
 
 		const TestAllocation a = (TestAllocation) {
-			.off = (U64) (result - ab.buffer.ptr), .size = bytes, .nonLinear = nonLinear
+			.off = (U64) (result - ab.buffer.ptr), .size = bytes,
+			.nonLinear = nonLinear, .pattern = (U8) op
 		};
 
 		ok &= !(a.off % alignment) && a.off + a.size <= size;
@@ -911,6 +955,11 @@ static void Test_allocationBufferFuzzMixedSeed(Test *t, U32 seed, U64 granularit
 			}
 		}
 
+		ok = ok && Buffer_setAllToU8(Buffer_createRef((U8*) result, bytes), a.pattern, &t->err);
+
+		if(!ok)
+			break;
+
 		live[liveCount++] = a;
 
 		const C8 *broken = ok ? Test_allocationBufferInvariant(&ab, live, liveCount) : NULL;
@@ -920,6 +969,9 @@ static void Test_allocationBufferFuzzMixedSeed(Test *t, U32 seed, U64 granularit
 			ok = false;
 		}
 	}
+
+	for(U64 i = 0; i < liveCount && ok; ++i)
+		ok = Test_allocationPattern(&ab, live[i]);
 
 	Test_assert(t, "fuzzMixedNoOverlapOrSharedPage", ok);
 	AllocationBuffer_free(&ab, t->alloc);

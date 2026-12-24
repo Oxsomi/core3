@@ -34,6 +34,7 @@ typedef U32 EPlatform;
 #define PLATFORM_WEB 4
 #define PLATFORM_IOS 5
 #define PLATFORM_OSX 6
+#define PLATFORM_COUNT 7
 
 #include <assert.h>        //static_assert below is a macro of assert.h before C23
 
@@ -54,6 +55,7 @@ typedef U32 EPlatform;
 #define ARCH_X86_64 1
 #define ARCH_ARM64 2
 #define ARCH_WASM64 3
+#define ARCH_COUNT 4
 
 //The compiler, compared against these rather than the compilers' own predefines, which overlap.
 //clang-cl takes MSVC's command line and headers, so it defines _MSC_VER beside __clang__.
@@ -187,6 +189,11 @@ typedef enum ECPUFeatures {
 #ifdef __cplusplus
 	extern "C" {
 #endif
+
+//The names of the PLATFORM_* and ARCH_* defines above, by value: EPlatform_names[_PLATFORM_TYPE] is what this build targets
+
+extern const C8 *EPlatform_names[PLATFORM_COUNT];
+extern const C8 *EArch_names[ARCH_COUNT];
 
 #if _ARCH == ARCH_X86_64
 
