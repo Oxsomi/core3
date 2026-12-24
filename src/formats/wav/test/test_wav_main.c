@@ -51,6 +51,7 @@ OXC3_TEST_MAIN(formats_wav) {
 	Test_WAVWriteInvalidFreq(&t);
 	Test_WAVWriteInvalidStride(&t);
 	Test_WAVWriteUnalignedLength(&t);
+	Test_WAVWriteHugeLength(&t);
 
 	//WAV_read error cases
 	Test_WAVReadInvalidMagic(&t);

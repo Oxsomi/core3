@@ -31,48 +31,88 @@ using namespace oxc::c;
 
 //input can be NULL, then only the headers are written and dataStart says where the data goes
 
-static void writeEmptyChunk(Test *t, const C8 *name, StreamRef *input, U64 inputOffset) {
+static void writeEmptyChunk(Test *t, const C8 *name, const oxc::RefPtr<oxc::c::MemoryStream> *input, U64 inputOffset) {
 
-	const RefPtrType memType = MemoryStream_makeType(t->alloc);
-	StreamRef *output = NULL;
+	oxc::MemoryStreamType memTypes(t->alloc);
+	oxc::RefPtr<oxc::c::MemoryStream> output;
 
-	if(!Test_assert(t, name, MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memType, &output, &t->err)))
+	MemoryStreamRef *raw = NULL;
+
+	if(!Test_assert(t, name, MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memTypes.type, &raw, &t->err)))
 		return;
+
+	output = oxc::RefPtr<oxc::c::MemoryStream>::adopt(raw);
 
 	U64 dataStart = 0;
 	const Bool written = WAV_write(
-		output, input, 0, inputOffset, 0, false, 44100, 16, true, input ? NULL : &dataStart, t->alloc, &t->err
+		output.handle(), input ? input->handle() : NULL, 0, inputOffset, 0, false, 44100, 16, true,
+		input ? NULL : &dataStart, t->alloc, &t->err
 	);
 
 	Test_assert(t, name, written);
 
 	WAVFile wav{};
-	const Bool read = written && WAV_read(output, 0, 0, t->alloc, &wav, &t->err);
+	const Bool read = written && WAV_read(output.handle(), 0, 0, t->alloc, &wav, &t->err);
 	Test_assert(t, name, read);
 	Test_assert(t, name, !wav.dataLength);
 	Test_assert(t, name, wav.fmt.frequency == 44100 && wav.fmt.stride == 16 && wav.fmt.channels == 1);
 
 	if(!input)
-		Test_assert(t, name, dataStart == 44 && RefPtr_data(output, OxStream)->size == 44);
-
-	RefPtr_dec(&output);
+		Test_assert(t, name, dataStart == 44 && RefPtr_data(output.handle(), OxStream)->size == 44);
 }
 
 extern "C" void Test_WAVWriteEmptyChunk(Test *t) {
 
 	Test_setModule(t, "WAV write: empty data chunk");
 
-	const RefPtrType memType = MemoryStream_makeType(t->alloc);
-	StreamRef *empty = NULL, *filled = NULL;
+	oxc::MemoryStreamType memTypes(t->alloc);
+	oxc::RefPtr<oxc::c::MemoryStream> empty, filled;
 
-	if(Test_assert(t, "createEmpty", MemoryStream_create(0, EMemoryStreamFlags_IsWritable, &memType, &empty, &t->err)))
-		writeEmptyChunk(t, "emptyStream", empty, 0);
+	MemoryStreamRef *raw = NULL;
 
-	if(Test_assert(t, "createFilled", MemoryStream_create(16, EMemoryStreamFlags_IsWritable, &memType, &filled, &t->err)))
-		writeEmptyChunk(t, "streamEnd", filled, 16);
+	if(Test_assert(t, "createEmpty", MemoryStream_create(0, EMemoryStreamFlags_IsWritable, &memTypes.type, &raw, &t->err))) {
+		empty = oxc::RefPtr<oxc::c::MemoryStream>::adopt(raw);
+		writeEmptyChunk(t, "emptyStream", &empty, 0);
+	}
+
+	raw = NULL;
+
+	if(Test_assert(t, "createFilled", MemoryStream_create(16, EMemoryStreamFlags_IsWritable, &memTypes.type, &raw, &t->err))) {
+		filled = oxc::RefPtr<oxc::c::MemoryStream>::adopt(raw);
+		writeEmptyChunk(t, "streamEnd", &filled, 16);
+	}
 
 	writeEmptyChunk(t, "noStream", NULL, 0);
+}
 
-	RefPtr_dec(&empty);
-	RefPtr_dec(&filled);
+//A length near U64_MAX is refused by the input bounds check, not by the RIFF size limit
+
+extern "C" void Test_WAVWriteHugeLength(Test *t) {
+
+	Test_setModule(t, "WAV write: huge length refused");
+
+	oxc::MemoryStreamType memTypes(t->alloc);
+	oxc::RefPtr<oxc::c::MemoryStream> input, output;
+
+	MemoryStreamRef *raw = NULL;
+
+	if(!Test_assert(t, "createInput", MemoryStream_create(16, EMemoryStreamFlags_IsWritable, &memTypes.type, &raw, &t->err)))
+		return;
+
+	input = oxc::RefPtr<oxc::c::MemoryStream>::adopt(raw);
+	raw = NULL;
+
+	if(!Test_assert(t, "createOutput", MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memTypes.type, &raw, &t->err)))
+		return;
+
+	output = oxc::RefPtr<oxc::c::MemoryStream>::adopt(raw);
+
+	Error err = Error_none();
+	const Bool written = WAV_write(
+		output.handle(), input.handle(), 0, 4, U64_MAX, false, 44100, 16, true, NULL, t->alloc, &err
+	);
+
+	Test_assert(t, "hugeLengthRefused", !written && err.genericError == EGenericError_OutOfBounds && err.paramValue1 == 16 &&
+		RefPtr_data(output.handle(), OxStream)->size == 0
+	);
 }
