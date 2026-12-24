@@ -15,84 +15,10 @@ For per-module maturity, see [STATUS.md](STATUS.md). For how the modules fit tog
 | iOS       | **TBD** | **Metal**: **TBD** | N/A, no dynamic linking | **TBD** | **Metal**: **TBD** | N/A, no dynamic linking |
 | Xbox UWP  | N/A | **D3D12**: TBD | N/A | N/A | N/A | N/A |
 
-The matrix above builds each platform with its usual toolchain (MSVC on Windows, AppleClang on OS X, GCC on
-Linux, NDK clang on Android). A second toolchain is covered where it's a genuinely different compiler on the
-same platform code, since that's what catches portability problems rather than OS differences:
-
-| Platform | Default | Alternate |
-| -------- | ------- | --------- |
-| Windows  | MSVC | clang-cl |
-| Linux    | GCC | clang |
-| OS X     | AppleClang | N/A, gcc there is a clang symlink and would retest the same compiler |
-| Android  | NDK clang | N/A |
-
-The alternate toolchain is built across the same axes as the default one rather than in a single
-configuration, since a compiler difference tends to show up in one corner (arm64 intrinsics, a dynamic
-link's symbol visibility) rather than everywhere at once:
-
-| Alternate | x64 -> Vulkan | x64 -> Native API | x64 dynamic (Vk + Native) | ARM -> Vulkan | ARM -> Native API | ARM dynamic (Vk + Native) |
-| --------- | ------------- | ----------------- | ------------------------- | ------------- | ----------------- | ------------------------- |
-| Windows (clang-cl) | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/windows_clang.yml/badge.svg) | **D3D12**: ![d3d12](https://github.com/Oxsomi/core3/actions/workflows/windows_d3d12_clang.yml/badge.svg) | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/windows_dynamic_clang.yml/badge.svg) | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/windows_arm_clang.yml/badge.svg) | **D3D12**: ![d3d12](https://github.com/Oxsomi/core3/actions/workflows/windows_d3d12_arm_clang.yml/badge.svg) | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/windows_arm_dynamic_clang.yml/badge.svg) |
-| Linux (clang) | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/linux_clang.yml/badge.svg) | N/A | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/linux_dynamic_clang.yml/badge.svg) | ![vulkan](https://github.com/Oxsomi/core3/actions/workflows/linux_arm_clang.yml/badge.svg) | N/A | ![dynamic](https://github.com/Oxsomi/core3/actions/workflows/linux_arm_dynamic_clang.yml/badge.svg) |
-
-MinGW GCC isn't supported on Windows: it's a different CRT and ABI, so it would be a new target rather than
-a new compiler, and the prebuilt dependencies (DXC among them) are MSVC.
-
-### Nightly sanitizer builds (ASan + UBSan)
-
-These run once a night rather than per push, all started together by `nightly.yml`,
-and instrument OxC3, the spirv_reflect fork and DXC.
-A green badge means that configuration built and ran the suite clean under the sanitizers.
-
-| Nightly (ASan + UBSan) | x64 | ARM64 |
-| ---------------------- | --- | ----- |
-| Windows (clang-cl) | ![windows sanitizers](https://github.com/Oxsomi/core3/actions/workflows/windows_clang_sanitizers.yml/badge.svg) | N/A, the runner's LLVM ships no aarch64 sanitizer runtime |
-| Linux (clang) | ![linux sanitizers](https://github.com/Oxsomi/core3/actions/workflows/linux_clang_sanitizers.yml/badge.svg) | ![linux arm sanitizers](https://github.com/Oxsomi/core3/actions/workflows/linux_arm_clang_sanitizers.yml/badge.svg) |
-| Linux (gcc) | ![linux gcc sanitizers](https://github.com/Oxsomi/core3/actions/workflows/linux_gcc_sanitizers.yml/badge.svg) | N/A yet |
-| Mac OS X (clang) | ![osx sanitizers](https://github.com/Oxsomi/core3/actions/workflows/osx_clang_sanitizers.yml/badge.svg) | ![osx arm sanitizers](https://github.com/Oxsomi/core3/actions/workflows/osx_arm_sanitizers.yml/badge.svg) |
-| Android (NDK clang) | ![android sanitizers](https://github.com/Oxsomi/core3/actions/workflows/android_sanitizers.yml/badge.svg) | N/A, an arm64 emulator image on an x86_64 runner is software emulated and never finishes |
-| Web (wasm64) | *wasm64:* ![web sanitizers](https://github.com/Oxsomi/core3/actions/workflows/web_sanitizers.yml/badge.svg) | N/A |
-
-Both compilers are sanitized on Linux, not just the alternate one: their ASan sees only what that compiler
-kept after inlining, and their UBSan differs in which checks `-fsanitize=undefined` turns on, so each finds
-defects the other doesn't. MSVC stays excluded, since an unreliable sanitizer is worse than none.
-
-Windows is x64 only. DXC's UBSan has `enum` excluded everywhere: its reflection uses an out-of-range
-`_D3D_SHADER_VARIABLE_TYPE` sentinel that `-fsanitize=enum` flags, which is DXC's design rather than our
-bug; the rest of UBSan stays on.
-
-These run against a software driver where one exists (lavapipe on Linux, MoltenVK on macOS, the emulator on
-Android), so the graphics suites actually execute rather than self-skipping: a sanitizer run that finds no
-adapter goes green having tested none of the allocators or descriptor tables. Vulkan on Windows has no
-software driver here, so it is built but never run under a sanitizer.
-
-### Local GPU runners (Radeon)
-
-GitHub's hosted runners have no GPU, so the jobs above run the graphics suites on a software driver or skip them. Real
-GPUs come from our own machine, which has one Radeon card per runner and tests each of them on both systems, with
-validation on:
-
-| Card | Architecture | Linux (RADV) | Windows (AMD's driver) |
-| ---- | ------------ | ------------ | ---------------------- |
-| RX 480 | GCN 4 (Polaris) | Vulkan | Vulkan, the card is below the Direct3D12 minimum spec |
-| RX 5700 XT | RDNA 1 | Vulkan | Vulkan + Direct3D12 |
-| RX 6500 XT | RDNA 2 | Vulkan | Vulkan + Direct3D12 |
-| RX 7600 | RDNA 3 | Vulkan | Vulkan + Direct3D12 |
-| RX 9060 XT | RDNA 4 | Vulkan | Vulkan + Direct3D12 |
-
-| System | Workflow | Status | Runs | Builds the same as |
-| ------ | -------- | ------ | ---- | ------------------ |
-| Linux | `linux_gpu.yml` | ![linux radeon](https://github.com/Oxsomi/core3/actions/workflows/linux_gpu.yml/badge.svg) | on every push to main | `linux.yml` |
-| Windows | `windows_gpu.yml` | ![windows radeon](https://github.com/Oxsomi/core3/actions/workflows/windows_gpu.yml/badge.svg) | on every push to main | `windows_dynamic.yml` |
-
-Each workflow builds once, on a machine without a GPU, and then runs the suites that need a device in one job per card.
-The other suites give the same result on any device, so they run once in the build instead. The cards run Debug and
-Release; the SIMD fallback only changes code on the CPU, so the hosted workflow with the same build covers it. Each
-card's job runs from the build's hand off rather than building anything (`-ctest_stage run` and `-handoff` below),
-which keeps a card busy only while its suites run.
-
-`device_matrix.yml`, started by hand, makes one table of what OxC3 supports on every device, driver and api that a
-commit's jobs tested, from the report each graphics suite leaves behind.
+A second toolchain builds the same configurations (clang-cl on Windows, clang on Linux), the graphics suites run on
+Radeon cards from GCN 4 to RDNA 4, and sanitizer builds run every night. [docs/ci.md](docs/ci.md) has all of those
+badges and how it works, and [docs/device_matrix.md](docs/device_matrix.md) has what OxC3 supports on every GPU, driver
+and api that was tested.
 
 ## Modules
 
@@ -120,7 +46,7 @@ commit's jobs tested, from the report each graphics suite leaves behind.
 
 - **Python 3.8.10+** and **Conan 2.7.1+** (avoids huge build times for DXC/LLVM/SPIRV deps).
 - **CMake 3.13+**.
-- A C11/C++ compiler (MSVC, clang, gcc); see the toolchain table above for what's covered per platform, and `-compiler` under [build.py syntax](#getting-started) to pick one. The library itself is C; C++ is used to interface with C++ deps such as DXC, and for the `.hpp` convenience layer that samples, tools and most of the test suites are written against.
+- A C11/C++ compiler (MSVC, clang, gcc); see [docs/ci.md](docs/ci.md#toolchains) for what's covered per platform, and `-compiler` under [build.py syntax](#getting-started) to pick one. The library itself is C; C++ is used to interface with C++ deps such as DXC, and for the `.hpp` convenience layer that samples, tools and most of the test suites are written against.
 - **Windows on ARM64**: ARMASM64 (install the ARM64 build tools via the VS installer) when using MSVC.
 - **OS X**: If using the Vulkan SDK with bindless, export `MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=1` and set `VULKAN_SDK` (e.g. in `~/.bash_profile`).
 - **Linux**: Wayland is the window backend, `sudo apt install libwayland-dev libxkbcommon-dev -y` (plus wayland-scanner). For audio deps: `sudo apt install libasound2-dev libpipewire-0.3-dev -y`. For the windowed functional tests: `sudo apt install xdotool -y`. *X11-only sessions are currently unsupported for windowing.*

@@ -2,6 +2,8 @@ name: Device matrix
 
 # One table of what OxC3 supports on every device, driver and api that this commit's jobs tested (tools/device_matrix.py).
 # The table is in this run's summary, and in its device-matrix artifact.
+# A run on the default branch also opens a pull request if docs/device_matrix.md differs from it. That needs "Allow GitHub
+# Actions to create and approve pull requests" (Settings, Actions, General), in the organization as well.
 # It reads what the finished jobs uploaded, so start it once the workflows it should cover are done. That includes the
 # ones that only run by hand, such as windows_gpu.yml.
 
@@ -12,10 +14,19 @@ on:
         description: Full hash of the commit (empty for the newest one on this branch)
         type: string
         default: ''
+      pull_request:
+        description: Open a pull request if the table in docs changed
+        type: boolean
+        default: true
 
 permissions:
   actions: read
-  contents: read
+  contents: write
+  pull-requests: write
+
+# Two runs at once would push the same branch.
+
+concurrency: device-matrix
 
 jobs:
   matrix:
@@ -31,12 +42,21 @@ jobs:
           SHA: ${{ inputs.sha != '' && inputs.sha || github.sha }}
         run: |
           mkdir reports
-          runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${SHA}&per_page=100" \
-            --jq ".workflow_runs[] | select(.id != ${GITHUB_RUN_ID} and .status == \"completed\") | .id")
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${SHA}&per_page=100" \
+            --jq ".workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | [.id, .status, .name] | @tsv" > runs.tsv
 
-          for run in $runs; do
-            gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'test-report-*' --dir "reports/$run" 2>/dev/null || true
-          done
+          # What isn't done yet is missing from the table, which would look like a device that went away.
+
+          : > unfinished.txt
+
+          while IFS=$'\t' read -r run status name; do
+            if [ "$status" = "completed" ]; then
+              gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'test-report-*' --dir "reports/$run" 2>/dev/null </dev/null || true
+            else
+              echo "- $name" >> unfinished.txt
+              echo "::warning::$name isn't done yet, so its devices aren't in the table"
+            fi
+          done < runs.tsv
 
           find reports -name devices.jsonl | sort
 
@@ -51,3 +71,43 @@ jobs:
           path: |
             device-matrix.md
             reports/**
+
+      # One branch, so a pull request that's still open is updated rather than joined by a second one.
+
+      - name: Open a pull request if the table changed
+        if: inputs.pull_request && github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha != '' && inputs.sha || github.sha }}
+          BASE: ${{ github.ref_name }}
+        run: |
+          cp device-matrix.md docs/device_matrix.md
+
+          if [ -z "$(git status --porcelain docs/device_matrix.md)" ]; then
+            echo "docs/device_matrix.md is up to date"
+            exit 0
+          fi
+
+          title="Updated the device matrix [skip ci]"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C device-matrix
+          git add docs/device_matrix.md
+          git commit -m "$title"
+          git push --force origin device-matrix
+
+          echo "What the jobs of ${SHA} reported, made by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > body.md
+
+          if [ -s unfinished.txt ]; then
+            printf '\nThese were not done yet, so their devices are missing:\n\n' >> body.md
+            cat unfinished.txt >> body.md
+          fi
+
+          number=$(gh pr list --head device-matrix --state open --json number --jq '.[0].number // empty')
+
+          if [ -n "$number" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/pulls/$number" -F body=@body.md --jq .html_url
+          else
+            gh pr create --base "$BASE" --head device-matrix --title "$title" --body-file body.md
+          fi

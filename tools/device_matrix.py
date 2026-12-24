@@ -133,7 +133,14 @@ def table(header, rows):
 
 def matrix(devices, names):
 
-	out = [ "## Devices\n", table(
+	out = [
+		"# Device matrix\n",
+		"What OxC3 supports on every device, driver and api that CI tested. `device_matrix.yml` makes this page out of what\n"
+		"the graphics suites report, so don't edit it by hand: the next one replaces it.\n",
+		"✅ supported, 🧪 supported as a preview that can still change, ❌ not supported.\n"
+	]
+
+	out += [ "## Devices\n", table(
 		[ "#", "Device", "Api", "Platform", "Driver", "Jobs" ],
 		[
 			[ i, d["name"], d["api"], f"{d['platform']} {d['arch']}", d["driver"], ", ".join(sorted(jobs)) ]
@@ -157,7 +164,7 @@ def matrix(devices, names):
 
 			for _, d in columns:
 				isExperimental = experimental and name in d[experimental]
-				row.append("🧪" if isExperimental else "✅" if name in d[key] else "")
+				row.append("🧪" if isExperimental else "✅" if name in d[key] else "❌")
 
 			rows.append(row)
 
@@ -170,7 +177,6 @@ def matrix(devices, names):
 		[ [ name ] + [ limitText(name, d["limits"].get(name, 0)) for _, d in numbered ] for name in limits ]
 	) ]
 
-	out.append("✅ supported, 🧪 supported as a preview that can still change, empty: not supported.\n")
 	return "\n".join(out)
 
 def main():
