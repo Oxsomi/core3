@@ -22,6 +22,7 @@
 
 #include "types/container/list_impl.h"
 #include "graphics/generic/device_info.h"
+#include "graphics/generic/device_info_internal.h"
 #include "graphics/generic/pipeline_structs.h"
 #include "platforms/logx.h"
 #include "types/container/texture_format.h"
@@ -30,6 +31,18 @@
 #include "formats/oiSH/sh_binaries.h"
 #include "types/base/endianness.h"
 #include "types/base/string_read_helper.h"
+#include "types/base/error.h"
+#include "types/base/string_mut.h"
+#include "platforms/platform.h"
+#include "formats/json/json_writer.h"
+
+const C8 *EGraphicsDeviceType_names[EGraphicsDeviceType_Count] = {
+	"Dedicated",
+	"Integrated",
+	"Simulated",
+	"CPU",
+	"Other"
+};
 
 //Bit indexed: entry i names 1 << i. A bit with nothing behind it is still named, so the index of a name is
 // always the bit it refers to and a table can never drift out of step with its enum.
@@ -201,16 +214,114 @@ Bool GraphicsDeviceInfo_disableCapability(GraphicsDeviceInfo *deviceInfo, EGraph
 	return false;
 }
 
+//The names of the bits that are set, from one of the bit indexed tables above
+
+static Bool GraphicsDeviceInfo_writeFlags(
+	JsonWriter *w, const C8 *key, U32 flags, const C8 *const *names, U64 count, Error *e_rr
+) {
+
+	Bool s_uccess = true;
+
+	gotoIfError3(clean, JsonWriter_keyArray(w, key, e_rr));
+
+	for(U64 i = 0; i < count; ++i)
+		if((flags >> i) & 1)
+			gotoIfError3(clean, JsonWriter_cstr(w, names[i], e_rr));
+
+	gotoIfError3(clean, JsonWriter_endArray(w, e_rr));
+
+clean:
+	return s_uccess;
+}
+
+Bool GraphicsDeviceInfo_writeJson(JsonWriter *w, EGraphicsApi api, const GraphicsDeviceInfo *deviceInfo, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!w || !deviceInfo)
+		retError(clean, Error_nullPointer(!w ? 0 : 2, "GraphicsDeviceInfo_writeJson()::w and deviceInfo are required"));
+
+	if((U32) api >= EGraphicsApi_Count)
+		retError(clean, Error_invalidParameter(1, 0, "GraphicsDeviceInfo_writeJson()::api is invalid"));
+
+	const GraphicsDeviceCapabilities *cap = &deviceInfo->capabilities;
+	const GraphicsDeviceCapFlags *flags = &cap->flags;
+
+	const EGraphicsDeviceType type =
+		(U32) deviceInfo->type < EGraphicsDeviceType_Count ? deviceInfo->type : EGraphicsDeviceType_Other;
+
+	const Bool isDx = api == EGraphicsApi_Direct3D12;
+	const C8 **extNames = isDx ? EDxGraphicsFeatures_names : EVkGraphicsFeatures_names;
+	const U64 extCount = isDx ? (U64) EDxGraphicsFeatures_Count : (U64) EVkGraphicsFeatures_Count;
+
+	gotoIfError3(clean, JsonWriter_beginObject(w, e_rr));
+
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "api", EGraphicsApi_name[api], e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "platform", EPlatform_names[_PLATFORM_TYPE], e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "arch", EArch_names[_ARCH], e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "name", deviceInfo->name, e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "driver", deviceInfo->driverInfo, e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "vendor", ESHVendor_names[deviceInfo->vendor], e_rr));
+	gotoIfError3(clean, JsonWriter_keyCstr(w, "type", EGraphicsDeviceType_names[type], e_rr));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(
+		w, "features", (U32) flags->features, EGraphicsFeatures_names, EGraphicsFeatures_Count, e_rr
+	));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(
+		w, "features2", (U32) flags->features2, EGraphicsFeatures2_names, EGraphicsFeatures2_Count, e_rr
+	));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(
+		w, "dataTypes", (U32) flags->dataTypes, EGraphicsDataTypes_names, EGraphicsDataTypes_Count, e_rr
+	));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(w, "featuresExt", flags->featuresExt, extNames, extCount, e_rr));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(
+		w, "experimentalFeatures", (U32) cap->experimentalFeatures, EGraphicsFeatures_names, EGraphicsFeatures_Count, e_rr
+	));
+
+	gotoIfError3(clean, GraphicsDeviceInfo_writeFlags(
+		w, "experimentalFeatures2", (U32) cap->experimentalFeatures2, EGraphicsFeatures2_names, EGraphicsFeatures2_Count,
+		e_rr
+	));
+
+	gotoIfError3(clean, JsonWriter_keyObject(w, "limits", e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "waveSizeMin", cap->waveSizeMin, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "waveSizeMax", cap->waveSizeMax, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "waveSizeDefault", cap->waveSizeDefault, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "maxBufferSize", cap->maxBufferSize, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "maxAllocationSize", cap->maxAllocationSize, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "maxBufferDescriptorRange", cap->maxBufferDescriptorRange, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "minBufferViewOffsetAlignment", cap->minBufferViewOffsetAlignment, e_rr));
+	gotoIfError3(clean, JsonWriter_endObject(w, e_rr));
+
+	gotoIfError3(clean, JsonWriter_keyObject(w, "memory", e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "dedicated", cap->dedicatedMemory, e_rr));
+	gotoIfError3(clean, JsonWriter_keyU64(w, "shared", cap->sharedMemory, e_rr));
+	gotoIfError3(clean, JsonWriter_endObject(w, e_rr));
+
+	gotoIfError3(clean, JsonWriter_endObject(w, e_rr));
+
+clean:
+	return s_uccess;
+}
+
 void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *deviceInfo, Bool printCapabilities) {
 
 	if(!deviceInfo || !deviceInfo->name[0])
 		return;
 
+	C8 pci[GRAPHICS_PCI_SLOT_CHARS];
+	GraphicsDeviceInfo_formatPciSlot(deviceInfo->pciSlot, pci);
+
 	Log_debugLnx(
 		"%s: %s (%s): %"PRIu64" bytes shared memory, %"PRIu64" bytes %s memory\n\t"
 		"Max buffer size: %"PRIu64" bytes, max allocation size: %"PRIu64" bytes\n\t"
+		"Max buffer descriptor range: %"PRIu64" bytes, offset alignment: %"PRIu64"\n\t"
 		"%s %"PRIu64"\n\tLUID %016"PRIx64"\n\tUUID %016"PRIx64"%016"PRIx64"\n\t"
-		"Vendor: %s",
+		"Vendor: %s\n\tPCI: %s",
 		api == EGraphicsApi_Direct3D12 ? "D3D12" : (api == EGraphicsApi_Vulkan ? "Vulkan" : "Unknown"),
 		deviceInfo->name,
 		deviceInfo->driverInfo,
@@ -219,6 +330,8 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 		deviceInfo->type != EGraphicsDeviceType_Dedicated ? "total" : "dedicated",
 		deviceInfo->capabilities.maxBufferSize,
 		deviceInfo->capabilities.maxAllocationSize,
+		deviceInfo->capabilities.maxBufferDescriptorRange,
+		deviceInfo->capabilities.minBufferViewOffsetAlignment,
 		(deviceInfo->type == EGraphicsDeviceType_CPU ? "CPU" : (
 			deviceInfo->type == EGraphicsDeviceType_Dedicated ? "dGPU" : (
 				deviceInfo->type == EGraphicsDeviceType_Integrated ? "iGPU" : "Simulated GPU"
@@ -228,8 +341,12 @@ void GraphicsDeviceInfo_print(EGraphicsApi api, const GraphicsDeviceInfo *device
 		deviceInfo->capabilities.flags.features & EGraphicsFeatures_LUID ? U64_swapEndianness(deviceInfo->luid) : 0,
 		U64_swapEndianness(deviceInfo->uuid[0]),
 		U64_swapEndianness(deviceInfo->uuid[1]),
-		ESHVendor_names[deviceInfo->vendor]
+		ESHVendor_names[deviceInfo->vendor],
+		pci
 	);
+
+	if(deviceInfo->ignored)
+		Log_debugLnx("\tIgnored: %s", EGraphicsDeviceIgnored_reason(deviceInfo->ignored));
 
 	if (printCapabilities) {
 
@@ -802,4 +919,181 @@ Bool GraphicsDeviceInfo_supportsDepthStencilFormat(const GraphicsDeviceInfo *dev
 		case EDepthStencilFormat_S8X24Ext:      return deviceInfo->capabilities.flags.dataTypes & EGraphicsDataTypes_S8;
 		default:                                return true;
 	}
+}
+
+//PCI addresses
+
+Bool GraphicsDeviceInfo_parsePciSlot(CharString str, U64 *pciSlot) {
+
+	if(!pciSlot)
+		return false;
+
+	//Hex fields with one separator between each: at most four fields (domain, bus, device and function)
+
+	U64 fields[4] = { 0 }, digits[4] = { 0 }, count = 0, start = 0;
+	C8 separators[3] = { 0 };
+	const U64 len = CharString_length(str);
+
+	for(U64 i = 0; i <= len; ++i) {
+
+		if(i < len && C8_isHex(str.ptr[i]))
+			continue;
+
+		if(count == 4 || i == start || i - start > 8)
+			return false;
+
+		for(U64 j = start; j < i; ++j)
+			fields[count] = (fields[count] << 4) | C8_hex(str.ptr[j]);
+
+		digits[count] = i - start;
+
+		if(i < len) {
+			if(count == 3)
+				return false;
+			separators[count] = str.ptr[i];
+		}
+
+		++count;
+		start = i + 1;
+	}
+
+	if(count < 3)
+		return false;
+
+	//domain:bus:device.function, bus:device.function, or the same with '_' for every separator
+
+	const C8 separator = separators[0];
+
+	if(separator != ':' && separator != '_')
+		return false;
+
+	for(U64 i = 0; i + 2 < count; ++i)
+		if(separators[i] != separator)
+			return false;
+
+	if(separators[count - 2] != (separator == '_' ? '_' : '.'))
+		return false;
+
+	const U64 bus = count - 3;
+
+	if (
+		(count == 4 && digits[0] < 4) ||
+		digits[bus] != 2 || digits[bus + 1] != 2 || digits[bus + 2] != 1 ||
+		fields[bus + 1] > 0x1F || fields[bus + 2] > 7
+	)
+		return false;
+
+	*pciSlot = (count == 4 ? fields[0] << 16 : 0) | (fields[bus] << 8) | (fields[bus + 1] << 3) | fields[bus + 2];
+	return true;
+}
+
+void GraphicsDeviceInfo_formatPciSlot(U64 pciSlot, C8 result[GRAPHICS_PCI_SLOT_CHARS]) {
+
+	if(!result)
+		return;
+
+	if(pciSlot == U64_MAX) {
+		CharString_formatFixed(result, GRAPHICS_PCI_SLOT_CHARS, NULL, "unknown");
+		return;
+	}
+
+	//A domain is at most 32 bits (VK_EXT_pci_bus_info's), %04x prints it in full and widens past 4 digits when needed
+
+	CharString_formatFixed(result, GRAPHICS_PCI_SLOT_CHARS, NULL, "%04x:%02x:%02x.%x",
+		(unsigned int) (pciSlot >> 16), (unsigned int) ((pciSlot >> 8) & 0xFF),
+		(unsigned int) ((pciSlot >> 3) & 0x1F), (unsigned int) (pciSlot & 7)
+	);
+}
+
+Bool GraphicsDeviceInfo_pciListContains(CharString list, U64 pciSlot) {
+
+	if(pciSlot == U64_MAX)
+		return false;
+
+	CharString part = CharString_createNull();
+	U64 pos = 0, slot = U64_MAX;
+
+	while(CharString_nextSplit(list, ',', &pos, &part))
+		if(GraphicsDeviceInfo_parsePciSlot(CharString_trim(part), &slot) && slot == pciSlot)
+			return true;
+
+	return false;
+}
+
+Bool GraphicsDeviceInfo_pciListFirstInvalid(CharString list, CharString *invalid) {
+
+	CharString part = CharString_createNull();
+	U64 pos = 0;
+
+	while(CharString_nextSplit(list, ',', &pos, &part)) {
+
+		const CharString entry = CharString_trim(part);
+		U64 slot = U64_MAX;
+
+		if(CharString_length(entry) && !GraphicsDeviceInfo_parsePciSlot(entry, &slot)) {
+			if(invalid)
+				*invalid = entry;
+			return true;
+		}
+	}
+
+	return false;
+}
+
+EGraphicsDeviceIgnored GraphicsDeviceInfo_findIgnored(CharString ignoreList, U64 pciSlot) {
+
+	EGraphicsDeviceIgnored ignored = EGraphicsDeviceIgnored_None;
+
+	if(pciSlot == U64_MAX)
+		return ignored;
+
+	if(GraphicsDeviceInfo_pciListContains(ignoreList, pciSlot))
+		ignored |= EGraphicsDeviceIgnored_Env;
+
+	if(GraphicsDeviceInfo_isOffBus(pciSlot))
+		ignored |= EGraphicsDeviceIgnored_Unreachable;
+
+	return ignored;
+}
+
+const C8 *EGraphicsDeviceIgnored_reason(EGraphicsDeviceIgnored ignored) {
+
+	const Bool env = !!(ignored & EGraphicsDeviceIgnored_Env);
+
+	if(ignored & EGraphicsDeviceIgnored_Unreachable)
+		return env ?
+			OXC3_GPU_IGNORE_ENV " lists it, and its PCI config space reads vendor 0xFFFF (the card is off the bus)" :
+			"its PCI config space reads vendor 0xFFFF (the card is off the bus)";
+
+	return env ? OXC3_GPU_IGNORE_ENV " lists it" : "not ignored";
+}
+
+Bool GraphicsDeviceInfo_checkUsable(const GraphicsDeviceInfo *info, const Allocator *alloc, Error *e_rr) {
+
+	Bool s_uccess = true;
+	CharString ignoreList = CharString_createNull();
+
+	if(!info)
+		retError(clean, Error_nullPointer(0, "GraphicsDeviceInfo_checkUsable()::info is required"));
+
+	//The reasons the enumeration found, and a fresh look: a card can drop off the bus after its info was handed out,
+	// and an info built by the caller never had its reasons filled in
+
+	gotoIfError3(clean, Platform_getEnv(CharString_createRefCStrConst(OXC3_GPU_IGNORE_ENV), alloc, &ignoreList, e_rr));
+
+	const EGraphicsDeviceIgnored ignored = info->ignored | GraphicsDeviceInfo_findIgnored(ignoreList, info->pciSlot);
+
+	if(ignored & EGraphicsDeviceIgnored_Unreachable)
+		retError(clean, Error_unsupportedOperation(
+			1, "GraphicsDeviceInfo_checkUsable()::info is an adapter off the bus (its PCI config space reads 0xFFFF)"
+		));
+
+	if(ignored)
+		retError(clean, Error_unsupportedOperation(
+			0, "GraphicsDeviceInfo_checkUsable()::info is an adapter " OXC3_GPU_IGNORE_ENV " lists"
+		));
+
+clean:
+	CharString_free(&ignoreList, alloc);
+	return s_uccess;
 }

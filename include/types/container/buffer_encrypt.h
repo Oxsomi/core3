@@ -230,6 +230,19 @@ Bool Buffer_aesExpertCreate(
 	Error *restrict e_rr
 );
 
+//Starts a new message in ctx under the key of keyed, a context Buffer_aesExpertCreate made, with keyed's batch size and
+// path: only the new iv's E_K(Y0) is computed, the key schedule and powers of H are copied.
+//keyed is only read, so any number of messages can start from it, as long as no two of them share an iv.
+//keyed's own create iv counts as one of them, and every message counts towards the key's use (see Buffer_aesExpertCreate).
+//Its expansion is paid once, so keyed is best created with oneTimeHint 0, the largest batch the CPU has: that hint gives
+// up batch size to make an expansion per message cheaper.
+//Finalize keyed when no more messages start from it: that is what wipes its key.
+//Refused when keyed or ctx is missing, keyed is ctx, or keyed is zeroed (never created) or already finalized.
+//A refusal poisons ctx as a refused update does, so its Finalize fails and leaves a zero tag.
+Bool Buffer_aesExpertRestart(
+	const AESEncryptionContext *keyed, I32x4 iv, AESEncryptionContext *ctx, Error *restrict e_rr
+);
+
 //Buffer's addr must be 16-byte aligned
 //There's a (theoretical) limit of U64_MAX / 8 bytes for all combined data.
 //blockSizeMax and use256Or512: what Buffer_aesExpertCreate output; larger values are clamped to them.

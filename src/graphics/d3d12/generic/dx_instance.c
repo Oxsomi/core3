@@ -50,6 +50,8 @@
 
 #include <dxgi1_6.h>
 #include <d3d11.h>            //AMD AGS needs it...
+#include <winternl.h>
+#include <d3dkmthk.h>
 
 #ifdef _HAS_NV_API
 	#include <nvapi.h>
@@ -560,6 +562,40 @@ clean:
 
 #endif
 
+//The adapter's PCI address from its LUID, through the kernel's adapter info; U64_MAX when the query fails,
+// as an address is only extra info and never a reason to refuse an adapter.
+static U64 DxGraphicsInstance_pciSlotFromLuid(LUID adapterLuid) {
+
+	D3DKMT_OPENADAPTERFROMLUID openAdapter;
+
+	openAdapter.AdapterLuid = adapterLuid;
+
+	NTSTATUS status = D3DKMTOpenAdapterFromLuid(&openAdapter);
+
+	if(status < 0)
+		return U64_MAX;
+
+	D3DKMT_ADAPTERADDRESS address;
+	D3DKMT_QUERYADAPTERINFO query;
+
+	query.hAdapter = openAdapter.hAdapter;
+	query.Type = KMTQAITYPE_ADAPTERADDRESS;
+	query.pPrivateDriverData = &address;
+	query.PrivateDriverDataSize = sizeof(address);
+
+	status = D3DKMTQueryAdapterInfo(&query);
+
+	D3DKMT_CLOSEADAPTER closeAdapter;
+
+	closeAdapter.hAdapter = openAdapter.hAdapter;
+	(void) D3DKMTCloseAdapter(&closeAdapter);
+
+	if(status < 0)
+		return U64_MAX;
+
+	return ((U64) address.BusNumber << 8) | ((U64) address.DeviceNumber << 3) | (U64) address.FunctionNumber;
+}
+
 //Reporting every unmet requirement instead of bailing on the first one is what tells an emulator or a weak GPU apart;
 // one says "this will never run OxC3", the other says "this could run OxC3 if the graphics spec were lowered".
 //deviceUnsupported logs the requirement and counts it, the adapter loop rejects on that count once every check has run.
@@ -714,6 +750,8 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		U64 luid = 0;
 		Buffer_memcpy(Buffer_createRef(&luid, sizeof(luid)), Buffer_createRefConst(&desc.AdapterLuid, sizeof(luid)));
 
+		U64 pciSlot = DxGraphicsInstance_pciSlotFromLuid(desc.AdapterLuid);
+
 		//Create temporary device.
 		//Unfortunately, there's no other way to query features it seems.
 
@@ -753,7 +791,8 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 
 		caps.flags.dataTypes |=
 			EGraphicsDataTypes_I64 | EGraphicsDataTypes_BCn | EGraphicsDataTypes_MSAA2x | EGraphicsDataTypes_MSAA8x |
-			EGraphicsDataTypes_D32S8;
+			EGraphicsDataTypes_D32S8 |
+			EGraphicsDataTypes_LinearFilter16Norm | EGraphicsDataTypes_LinearFilter32f;        //Required by feature level 11_0
 
 		if(vendorId != EGraphicsVendorId_AMD)            //AMD creates D24X8 and S8X24 internally, don't want to report D24S8.
 			caps.flags.dataTypes |= EGraphicsDataTypes_D24S8;
@@ -1342,6 +1381,17 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		)
 			caps.flags.dataTypes |= EGraphicsDataTypes_RGB32u;
 
+		//Reading RGB9E5 is required, so only the write half is probed: as render target and as UAV, like Vulkan.
+
+		format.Format = DXGI_FORMAT_R9G9B9E5_SHAREDEXP;
+		mask1 = D3D12_FORMAT_SUPPORT1_RENDER_TARGET | D3D12_FORMAT_SUPPORT1_TYPED_UNORDERED_ACCESS_VIEW;
+
+		if (
+			SUCCEEDED(device->lpVtbl->CheckFeatureSupport(device, D3D12_FEATURE_FORMAT_SUPPORT, &format, sizeof(format))) &&
+			(format.Support1 & mask1) == mask1 && (format.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE)
+		)
+			caps.flags.dataTypes |= EGraphicsDataTypes_WriteRGB9E5;
+
 		//8x MSAA is optional for RGBA32f and RGB32f
 
 		Bool supportRGBX32MSAA = true;
@@ -1385,6 +1435,9 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		if(vendorId == EGraphicsVendorId_QCOM)
 			caps.maxAllocationSize = caps.maxBufferSize = 1 * GIBI;
 
+		caps.maxBufferDescriptorRange = caps.maxBufferSize;
+		caps.minBufferViewOffsetAlignment = 4;
+
 		//Fully converted type
 
 		gotoIfError3(clean, ListGraphicsDeviceInfo_resize(&tempInfos, tempInfos.length + 1, alloc, e_rr));
@@ -1397,7 +1450,8 @@ Bool DX_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 			.id = i,
 			.capabilities = caps,
 			.luid = luid,
-			.uuid = { luid, 0 }
+			.uuid = { luid, 0 },
+			.pciSlot = pciSlot
 		};
 
 		gotoIfError3(clean, CharString_createFromUTF16(desc.Description, 128, alloc, &tmp, e_rr));

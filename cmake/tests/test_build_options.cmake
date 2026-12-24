@@ -67,10 +67,21 @@ if(directoryCompileOptions OR directoryLinkOptions)
 	message(FATAL_ERROR "Build policy leaked into directory options")
 endif()
 
+if (
+	NOT "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=." IN_LIST OXC3_BUILD_COMPILE_OPTIONS OR
+	NOT "-ffile-prefix-map=${CMAKE_BINARY_DIR}=build" IN_LIST OXC3_BUILD_COMPILE_OPTIONS OR
+	NOT "-ffile-prefix-map=${OXC3_SOURCE_DIR}=oxc3" IN_LIST OXC3_BUILD_COMPILE_OPTIONS
+)
+	message(FATAL_ERROR "The build machine's folders are not mapped")
+endif()
+
 if(TEST_CASE STREQUAL "x64")
 
-	if(NOT "-mavx" IN_LIST OXC3_SIMD_FLAGS OR NOT OXC3_BUILD_COMPILE_OPTIONS MATCHES "mprefer-vector-width=128")
-		message(FATAL_ERROR "x64 SIMD or GCC workaround missing")
+	if (
+		NOT "-mavx" IN_LIST OXC3_SIMD_FLAGS OR "-mavx2" IN_LIST OXC3_SIMD_FLAGS OR
+		NOT OXC3_BUILD_COMPILE_OPTIONS MATCHES "mprefer-vector-width=128"
+	)
+		message(FATAL_ERROR "x64 SIMD or GCC workaround missing, or AVX2 in the baseline")
 	endif()
 
 elseif(TEST_CASE STREQUAL "arm")

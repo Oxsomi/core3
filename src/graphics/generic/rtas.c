@@ -21,6 +21,7 @@
 //graphics/generic/rtas.c
 
 #include "graphics/generic/acceleration_structure.h"
+#include "graphics/generic/device.h"
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/graphics_types.h"
 #include "types/container/ref_ptr.h"
@@ -56,4 +57,41 @@ Bool RTAS_validateDeviceBuffer(DeviceData *bufPtr, Error *e_rr) {
 
 clean:
 	return s_uccess;
+}
+
+Bool RTAS_validateBuildFlags(ERTASBuildFlags flags, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if((flags >> ERTASBuildFlags_Count) || (flags & ERTASBuildFlags_Reserved5))
+		retError(clean, Error_invalidParameter(1, 2, "RTAS_validateBuildFlags()::flags contains invalid bits"));
+
+	if((flags & ERTASBuildFlags_FastTrace) && (flags & ERTASBuildFlags_FastBuild))
+		retError(clean, Error_invalidParameter(
+			1, 3, "RTAS_validateBuildFlags()::flags can't have both FastTrace and FastBuild"
+		));
+
+clean:
+	return s_uccess;
+}
+
+//Read under the device lock, which a compaction holds when it swaps asBuffer.
+
+U64 RTAS_getBufferSize(RTAS *rtas) {
+
+	if(!rtas || !rtas->device)
+		return 0;
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(rtas->device);
+	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		return 0;
+
+	const U64 size = rtas->asBuffer ? DeviceBufferRef_ptr(rtas->asBuffer)->resource.size : 0;
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
+
+	return size;
 }
