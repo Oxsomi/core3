@@ -18,7 +18,7 @@
 *  This is called dual licensing.
 */
 
-//formats/wav/test/test_wav_empty.cpp
+//formats/wav/test/test_wav_write.cpp
 
 #include "types/container/memory_stream.hpp"
 
