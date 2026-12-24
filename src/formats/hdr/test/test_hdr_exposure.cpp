@@ -20,6 +20,7 @@
 
 //formats/hdr/test/test_hdr_exposure.cpp
 
+#include "types/container/buffer.hpp"
 #include "types/container/memory_stream.hpp"
 #include "types/container/string.hpp"
 
@@ -51,25 +52,26 @@ extern "C" void Test_HDRExposureValues(Test *t) {
 
 	static const U8 pixel[4] = { 0x80, 0x40, 0x20, 129 };
 
-	const RefPtrType memType = MemoryStream_makeType(t->alloc);
+	const oxc::MemoryStreamType memType(t->alloc);
 
 	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
 
 		oxc::String file(*t->alloc);
-		MemoryStreamRef *srcRaw = NULL, *sinkRaw = NULL;
+		oxc::Buffer bytes(*t->alloc);
+		oxc::MemoryStream src;
+		MemoryStreamRef *sinkRaw = NULL;
 
 		const Bool setup =
 			file.format(&t->err, "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n%s\n-Y 1 +X 1\n", rows[i].lines) &&
 			file.append(oxc::StringView((const C8*) pixel, sizeof(pixel)), &t->err) &&
-			MemoryStream_createFromBufferRegion(
-				CharString_bufferConst(file.handle()), 0, 0, EMemoryStreamFlags_None, &memType, &srcRaw, &t->err
-			) &&
-			MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memType, &sinkRaw, &t->err);
+			bytes.createUninitializedBytes(Buffer_length(CharString_bufferConst(file.handle())), &t->err) &&
+			Buffer_memcpy(bytes.handle(), CharString_bufferConst(file.handle())) &&
+			oxc::MemoryStream::fromBufferRegion(bytes, memType, src, 0, 0, &t->err) &&
+			MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memType.type, &sinkRaw, &t->err);
 
-		const oxc::RefPtr<MemoryStream> src = oxc::RefPtr<MemoryStream>::adopt(srcRaw);
 		const oxc::RefPtr<MemoryStream> sink = oxc::RefPtr<MemoryStream>::adopt(sinkRaw);
 
-		if(Test_assert(t, "setup", setup)) {
+		if(Test_assert(t, rows[i].name, setup)) {
 
 			HDRInfo info{};
 			U64 off = 0;
