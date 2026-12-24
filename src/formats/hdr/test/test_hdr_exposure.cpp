@@ -56,22 +56,25 @@ extern "C" void Test_HDRExposureValues(Test *t) {
 	for(U64 i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
 
 		oxc::String file(*t->alloc);
-		StreamRef *src = NULL, *sink = NULL;
+		MemoryStreamRef *srcRaw = NULL, *sinkRaw = NULL;
 
 		const Bool setup =
 			file.format(&t->err, "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n%s\n-Y 1 +X 1\n", rows[i].lines) &&
 			file.append(oxc::StringView((const C8*) pixel, sizeof(pixel)), &t->err) &&
 			MemoryStream_createFromBufferRegion(
-				CharString_bufferConst(file.handle()), 0, 0, EMemoryStreamFlags_None, &memType, &src, &t->err
+				CharString_bufferConst(file.handle()), 0, 0, EMemoryStreamFlags_None, &memType, &srcRaw, &t->err
 			) &&
-			MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memType, &sink, &t->err);
+			MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memType, &sinkRaw, &t->err);
+
+		const oxc::RefPtr<MemoryStream> src = oxc::RefPtr<MemoryStream>::adopt(srcRaw);
+		const oxc::RefPtr<MemoryStream> sink = oxc::RefPtr<MemoryStream>::adopt(sinkRaw);
 
 		if(Test_assert(t, "setup", setup)) {
 
 			HDRInfo info{};
 			U64 off = 0;
 			Error err = Error_none();
-			const Bool read = HDR_read(src, &off, EHDRReadFlags_None, &info, sink, 0, t->alloc, &err);
+			const Bool read = HDR_read(src.handle(), &off, EHDRReadFlags_None, &info, sink.handle(), 0, t->alloc, &err);
 
 			if(rows[i].exposure)
 				Test_assert(t, rows[i].name, read && info.exposure == rows[i].exposure);
@@ -81,8 +84,5 @@ extern "C" void Test_HDRExposureValues(Test *t) {
 				err.errorSubId == rows[i].errorSubId && !off
 			);
 		}
-
-		RefPtr_dec(&sink);
-		RefPtr_dec(&src);
 	}
 }
