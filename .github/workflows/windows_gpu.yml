@@ -54,7 +54,7 @@ jobs:
       fail-fast: false
       matrix:
         # Every card that has a Windows VM, by its runner label; the only list of them in this workflow.
-        gpu: [rdna2, rdna3, rdna4]
+        gpu: [rdna1, rdna2, rdna3, rdna4]
     uses: ./.github/workflows/_handoff_test.yml
     with:
       name: Windows x64 D3D12+Vulkan dynamic (Radeon), ${{ matrix.gpu }}
