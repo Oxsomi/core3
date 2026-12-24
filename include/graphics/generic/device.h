@@ -250,7 +250,7 @@ typedef struct GraphicsDevice {
 	U64 budgetOverride;                                     //Tests only, set directly: the OS budget in bytes, 0 = the OS's
 	//Tests only, set directly: the submit fails right after the queue accepted it, like a failed present
 	Bool failAfterQueueSubmit;
-	U8 padding[7];
+	U8 failAfterQueueSubmitPad[7];
 
 	ListWeakRefPtr pendingResources;                        //Resources pending copy from CPU to device next submit
 
