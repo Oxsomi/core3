@@ -742,9 +742,7 @@ void Test_shaderCompilerCorpus(Test *t) {
 				Test_assert(t, ref.ptr, false);         //Can't regenerate from a read only bundle; fix on desktop
 			}
 
-			else {
-				Test_generateReference(t, "oiSR", ref, &produced, &fileHandleType);
-			}
+			else Test_generateReference(t, "oiSR", ref, &produced, &fileHandleType);
 
 		cleanRefl:
 			CharString_free(&relPath, alloc);
@@ -920,9 +918,7 @@ void Test_shaderCompilerCorpus(Test *t) {
 						Test_assert(t, ref.ptr, false);     //Can't regenerate from a read only bundle; fix on desktop
 					}
 
-					else {
-						Test_generateReference(t, "ISA", ref, &isa, &fileHandleType);
-					}
+					else Test_generateReference(t, "ISA", ref, &isa, &fileHandleType);
 
 					Buffer_free(&isa, alloc);
 					CharString_free(&ref, alloc);
