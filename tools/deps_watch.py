@@ -19,7 +19,7 @@
 
 # Posts to Discord what upstream changed in the dependencies a repository pins.
 # For OxC3 those are the forks in packages/*/conandata.yml, the Agility SDK's NuGet packages, wayland-protocols, and the
-# AMD driver that the Radeon cards were last tested with on Windows (docs/device_matrix.md).
+# AMD drivers that the Radeon cards were last tested with on Windows, one per package (docs/device_matrix.md).
 # Another repository is read with -root and -conandata; a pin that is no fork is compared against its own default branch.
 # Only what moved since the last report is posted.
 #
@@ -39,6 +39,7 @@
 
 import argparse
 import datetime
+import functools
 import glob
 import http.client
 import json
@@ -179,7 +180,23 @@ def waylandPins(root):
 	}]
 
 # The device matrix names the driver every card ran, so nobody has to keep a pin up to date by hand.
-# The oldest one counts, since a single card that was left behind still needs the new driver.
+# AMD has a driver package per branch, and they aren't always released together, so each branch has a pin.
+# Of the cards on one branch the oldest driver counts, since one that was left behind still needs the new package.
+
+AMD_BRANCHES = {
+	"RDNA3 and RDNA4": "RX 7000 and newer",
+	"RDNA1 and RDNA2": "RX 5000 and RX 6000",
+	"Polaris and Vega": "RX 400, RX 500 and Vega"
+}
+
+def amdBranch(card):
+
+	number = re.search(r"\b(?:RX |W)(\d{3,4})\b", card)
+
+	if "Vega" in card or (number and int(number.group(1)) < 1000):
+		return "Polaris and Vega"
+
+	return "RDNA1 and RDNA2" if number and 5000 <= int(number.group(1)) < 7000 else "RDNA3 and RDNA4"
 
 def amdPins(root):
 
@@ -189,13 +206,22 @@ def amdPins(root):
 		return []
 
 	with open(path, encoding = "utf-8") as f:
-		versions = re.findall(r"^\| \d+ \| AMD Radeon [^|]*\| \w+ \| Windows \w+ \| (\d+\.\d+\.\d+)\b", f.read(), re.M)
+		cards = re.findall(r"^\| \d+ \| (AMD Radeon [^|]*) \| \w+ \| Windows \w+ \| (\d+\.\d+\.\d+)\b", f.read(), re.M)
 
-	if not versions:
-		return []
+	pins = []
 
-	pin = min(versions, key = versionKey)
-	return [{ "kind": "amd", "id": "AMD Radeon driver (Windows)", "pin": pin, "home": amdNotes(pin) }]
+	for branch, series in AMD_BRANCHES.items():
+
+		versions = [ version for card, version in cards if amdBranch(card) == branch ]
+
+		if versions:
+			pin = min(versions, key = versionKey)
+			pins.append({
+				"kind": "amd", "id": f"AMD Windows driver for {branch} ({series})", "branch_name": branch, "pin": pin,
+				"home": amdNotes(pin)[0]
+			})
+
+	return pins
 
 # Where each dependency's upstream is now.
 
@@ -275,13 +301,59 @@ def watchGitlab(dep):
 
 # AMD has no list to ask that keeps up, but every driver has release notes at an address made from its version, which is
 # year.month.number. So this asks for each version that could have come after the pin.
+# RDNA1 and RDNA2 share a page with RDNA3 and RDNA4, which then names a driver for each. Polaris and Vega mostly have a page
+# of their own, and are on that same page otherwise.
 
-AMD_PER_MONTH = 3
+AMD_PER_MONTH = 4
 AMD_MONTHS = 3
+AMD_OLDEST_DRIVER = "23.19."		# what the driver itself is numbered for Polaris and Vega
 
 def amdNotes(version):
-	name = version.replace(".", "-")
-	return f"https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-{name}.html"
+
+	page = "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-" + version.replace(".", "-")
+	return page + ".html", page + "-POLARIS-VEGA.html", page + "-polaris-vega.html"
+
+@functools.lru_cache(None)
+def amdPage(url):
+
+	try:
+		return re.sub(r"<[^>]*>|&\w+;|\s+", " ", fetch(url, None, True))
+
+	except urllib.error.HTTPError as e:
+
+		if e.code != 404:
+			raise
+
+		return ""
+
+def amdReleased(version, branch):
+	"""The address of the release notes if this version came out for this branch, else None."""
+
+	shared, *own = amdNotes(version)
+
+	if branch == "Polaris and Vega":
+		for url in own:
+			if f"Adrenalin Edition {version}" in amdPage(url):
+				return url
+
+	text = amdPage(shared)
+
+	if f"Adrenalin Edition {version}" not in text:
+		return None
+
+	drivers = set(re.findall(r"Driver Version\s+(\d\d\.\d+\.[\d.]*\d)", text))
+	oldest = { d for d in drivers if d.startswith(AMD_OLDEST_DRIVER) }
+
+	if branch == "Polaris and Vega":
+		return shared if oldest else None
+
+	# A page that names a single driver is for the newest cards only. One that names none is written in a way this doesn't
+	# know, and then a message too many is better than one too few.
+
+	if branch == "RDNA1 and RDNA2" and len(drivers - oldest) == 1:
+		return None
+
+	return shared
 
 def amdCandidates(pin, today):
 
@@ -291,27 +363,20 @@ def amdCandidates(pin, today):
 
 	return [ ".".join(map(str, v)) for v in versions if v > pinned ]
 
-def amdReleased(version):
-
-	try:
-		return f"Adrenalin Edition {version}" in fetch(amdNotes(version), None, True)
-
-	except urllib.error.HTTPError as e:
-
-		if e.code != 404:
-			raise
-
-		return False
-
 def watchAmd(dep):
 
 	# The pin's own notes exist, so not finding them means the address or the page changed, not that nothing is newer.
 
-	if not amdReleased(dep["pin"]):
+	if not amdReleased(dep["pin"], dep["branch_name"]):
 		raise ValueError("the release notes of the pinned driver weren't found, so a newer one wouldn't be either")
 
-	newer = [ v for v in amdCandidates(dep["pin"], datetime.date.today()) if amdReleased(v) ]
-	return { "pin": dep["pin"], "latest": newer[-1] if newer else dep["pin"], "newer": newer }
+	found = { v: amdReleased(v, dep["branch_name"]) for v in amdCandidates(dep["pin"], datetime.date.today()) }
+	newer = [ v for v, url in found.items() if url ]
+
+	return {
+		"pin": dep["pin"], "latest": newer[-1] if newer else dep["pin"], "newer": newer,
+		"url": found[newer[-1]] if newer else dep["home"]
+	}
 
 # What a Vulkan registry names: its Vulkan extensions, SPIR-V capabilities and SPIR-V extensions.
 
@@ -554,7 +619,7 @@ def main():
 
 			elif dep["kind"] == "amd":
 				now = watchAmd(dep)
-				embed = describeVersions(dep, now, before, args.all, amdNotes(now["latest"]))
+				embed = describeVersions(dep, now, before, args.all, now["url"])
 
 			else:
 				now = watchGitlab(dep)

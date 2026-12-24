@@ -117,12 +117,34 @@ on:
         type: boolean
         required: false
         default: false
+      # Empties a self-hosted runner's Conan cache first and leaves the package server alone, so every dependency is built
+      # from source, dxc included.
+      fresh:
+        type: boolean
+        required: false
+        default: false
+      # Shows the memory in use during the builds, and puts the peaks in the run's summary (tools/build_memory.py).
+      measure_memory:
+        type: boolean
+        required: false
+        default: false
       # Address of a Conan server on the self-hosted machine, asked before anything is built from source.
       # A server that doesn't answer is left out, since Conan fails a build over a remote it can't reach.
       package_server:
         type: string
         required: false
         default: ''
+      # Continues from the build this runner made last time instead of starting from an empty checkout. For a runner that
+      # keeps its work folder only.
+      incremental:
+        type: boolean
+        required: false
+        default: false
+      # Makes an incremental job build everything anyway.
+      from_scratch:
+        type: boolean
+        required: false
+        default: false
       # A folder Debug and Release each hand their built tree off to, as a subfolder named after the configuration,
       # for jobs on other machines to run suites from without building (see _handoff_test.yml).
       handoff:
@@ -166,7 +188,7 @@ jobs:
 
     # A hung job held its runner (one of the few macOS slots) for GitHub's 6 hour default. A cold run takes 25-35
     # minutes before its three build and test passes, so the limit stays well above that; android also boots an emulator.
-    timeout-minutes: ${{ inputs.os == 'android' && 150 || 90 }}
+    timeout-minutes: ${{ (inputs.os == 'android' || inputs.fresh) && 150 || 90 }}
 
     # github.workflow resolves to the caller's name inside a reusable workflow, which the webhook step at the
     # bottom already relies on, so this one block gives each of the 30 configurations its own group.
@@ -201,9 +223,43 @@ jobs:
       OXC3_TEST_TRACE: ${{ inputs.graphics_validation && '1' || '0' }}
 
     steps:
+      # Without clean, git only touches the files that changed, so the rest keeps the time stamps a build goes by.
+
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          clean: ${{ !inputs.incremental }}
+
+      # The last build says what it was made with once it's done. That note is gone while a build runs, so one that was
+      # cancelled halfway, and may have left half an object file, is never continued from.
+      # The compiler is in it because the build tools don't look at its version.
+
+      - name: Continue from the last build, or clean up
+        id: incremental
+        if: inputs.incremental
+        shell: bash
+        env:
+          FLAGS: ${{ inputs.build_flags }}
+          FROM_SCRATCH: ${{ inputs.from_scratch || inputs.fresh }}
+          SETUP: ${{ hashFiles('packages/conan/profiles/**', '.github/workflows/_build.yml') }}
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            compiler="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationVersion)"
+          else
+            compiler="$(cc --version | head -1)"
+          fi
+
+          made_with="$(echo "$FLAGS, $SETUP, $compiler, $(cmake --version | head -1)" | tr -d '\r')"
+          echo "made_with=$made_with" >> "$GITHUB_OUTPUT"
+
+          if [ "$FROM_SCRATCH" != "true" ] && [ "$(cat build/made_with.txt 2>/dev/null)" = "$made_with" ]; then
+            echo "Continuing from the last build"
+            rm build/made_with.txt
+          else
+            echo "Starting from scratch"
+            git clean -ffdxq
+            git submodule foreach --quiet --recursive git clean -ffdxq
+          fi
 
       # ── Python setup (only where the runner doesn't ship the right version) ──
       - uses: actions/setup-python@v5
@@ -402,11 +458,21 @@ jobs:
           echo "ANDROID_SDK=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK=$NDK_DIR" >> "$GITHUB_ENV"
 
+      # What the build makes again stays, so the next job is a normal one. If the build fails, that job gets what's missing
+      # from the package server.
+
+      - name: Empty the Conan cache
+        if: inputs.fresh && inputs.self_hosted
+        shell: bash
+        run: |
+          conan remote remove ci >/dev/null 2>&1 || true
+          conan remove "*" --confirm
+
       # The remote is set again by every job, because a runner that keeps its Conan home keeps its remotes too.
 
       - name: Use this machine's package server
         id: package-server
-        if: inputs.package_server != ''
+        if: inputs.package_server != '' && !inputs.fresh
         shell: bash
         env:
           SERVER: ${{ inputs.package_server }}
@@ -706,15 +772,27 @@ jobs:
 
       - name: Build Debug
         if: inputs.os != 'android' && inputs.os != 'web'
-        run: ${{ inputs.python_cmd }} build.py -mode Debug -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/debug"', inputs.handoff) || '' }}
+        run: ${{ inputs.python_cmd }} ${{ inputs.measure_memory && format('tools/build_memory.py {0}', inputs.python_cmd) || '' }} build.py -mode Debug -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/debug"', inputs.handoff) || '' }}
 
       - name: Build Release
         if: inputs.os != 'android' && inputs.os != 'web'
-        run: ${{ inputs.python_cmd }} build.py -mode Release -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/release"', inputs.handoff) || '' }}
+        run: ${{ inputs.python_cmd }} ${{ inputs.measure_memory && format('tools/build_memory.py {0}', inputs.python_cmd) || '' }} build.py -mode Release -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/release"', inputs.handoff) || '' }}
 
       - name: Build Release (SIMD fallback)
         if: inputs.os != 'android' && inputs.os != 'web' && inputs.handoff == ''
         run: ${{ inputs.python_cmd }} build.py -mode Release -simd False -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.ctest_flags }}
+
+      # Not after a build from scratch that also ran the suites: they write files next to the executables, which would
+      # then travel along with the next hand off.
+
+      - name: Let the next build continue from this one
+        if: ${{ !cancelled() && steps.incremental.outputs.made_with != '' && !inputs.from_scratch }}
+        shell: bash
+        env:
+          MADE_WITH: ${{ steps.incremental.outputs.made_with }}
+        run: |
+          mkdir -p build
+          echo "$MADE_WITH" > build/made_with.txt
 
       # ── Backtraces ─────────────────────────────────────────────────────────
       # A segfault only reaches the log through the engine's own signal handler, which can't symbolize a frame

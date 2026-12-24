@@ -5,8 +5,8 @@ What builds and tests OxC3, and where. The badges for the usual toolchain of eve
 
 ## Toolchains
 
-The table in the [README](../README.md) builds each platform with its usual toolchain (MSVC on Windows, AppleClang on OS X, GCC on
-Linux, NDK clang on Android). A second toolchain is covered where it's a genuinely different compiler on the
+The table in the [README](../README.md) builds each platform with its usual toolchain (MSVC on Windows, AppleClang on
+OS X, GCC on Linux, NDK clang on Android). A second toolchain is covered where it's a genuinely different compiler on the
 same platform code, since that's what catches portability problems rather than OS differences:
 
 | Platform | Default | Alternate |
@@ -72,14 +72,27 @@ validation on:
 
 | System | Workflow | Status | Runs | Builds the same as |
 | ------ | -------- | ------ | ---- | ------------------ |
-| Linux | `linux_gpu.yml` | ![linux radeon](https://github.com/Oxsomi/core3/actions/workflows/linux_gpu.yml/badge.svg) | on every push to main | `linux.yml` |
-| Windows | `windows_gpu.yml` | ![windows radeon](https://github.com/Oxsomi/core3/actions/workflows/windows_gpu.yml/badge.svg) | on every push to main | `windows_dynamic.yml` |
+| Linux | `linux_gpu.yml` | ![linux radeon](https://github.com/Oxsomi/core3/actions/workflows/linux_gpu.yml/badge.svg) | on every push to main, in full every night | `linux.yml` |
+| Windows | `windows_gpu.yml` | ![windows radeon](https://github.com/Oxsomi/core3/actions/workflows/windows_gpu.yml/badge.svg) | on every push to main, in full every night | `windows_dynamic.yml` |
 
 Each workflow builds once, on a machine without a GPU, and then runs the suites that need a device in one job per card.
-The other suites give the same result on any device, so they run once in the build instead. The cards run Debug and
-Release; the SIMD fallback only changes code on the CPU, so the hosted workflow with the same build covers it. Each
-card's job runs from the build's hand off rather than building anything (`-ctest_stage run` and `-handoff`, see [build.py's flags](../README.md#getting-started)),
-which keeps a card busy only while its suites run.
+The cards run Debug and Release; the SIMD fallback only changes code on the CPU, so the hosted workflow with the same
+build covers it. Each card's job runs from the build's hand off rather than building anything (`-ctest_stage run` and
+`-handoff`, see [build.py's flags](../README.md#getting-started)), which keeps a card busy only while its suites run.
+
+A push does as little as it can here, because the hosted workflow in the last column builds the same commit from scratch
+and runs all of its suites:
+
+- The suites that don't need a device only run at night.
+- Windows continues from its last build and compiles what changed. It starts over by itself if the flags, the compiler,
+  the profiles or `_build.yml` changed, or if the last build was cancelled.
+
+`nightly.yml` starts both workflows as a full run: from scratch, with every suite. Start one by hand with `full` ticked if
+an incremental build is ever suspected of something.
+
+Two more boxes are for checking the build runner itself, such as after it got other cores or memory. `fresh` empties its
+Conan cache first, so DXC and the other dependencies build from source, and `measure_memory` puts the peak memory of both
+builds in the run's summary (`tools/build_memory.py`).
 
 ## Device matrix
 

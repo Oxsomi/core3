@@ -9,6 +9,19 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      full:
+        description: Build from scratch and run every suite, as the nightly does
+        type: boolean
+        default: false
+      fresh:
+        description: Also empty the Conan cache first, so dxc and the rest build from source
+        type: boolean
+        default: false
+      measure_memory:
+        description: Show the memory used while building
+        type: boolean
+        default: false
 
 # Every job here can only read: a self-hosted machine holds the token for as long as the job runs.
 
@@ -24,8 +37,10 @@ permissions:
 
 jobs:
 
-  # The suites that need no device give the same result on every card, so they run once, here, and the GPU suites
-  # are handed off (see linux_gpu.yml).
+  # The GPU suites are handed off to the cards. The others only run here in a full run, since windows_dynamic.yml runs
+  # them on every push (see linux_gpu.yml).
+  # The runner keeps its work folder, so a push only builds what changed. That workflow builds the same from scratch, and
+  # so does the nightly's full run here.
   # The runner is a VM that keeps its Conan cache between runs, so there is no hosted cache to restore, and a new
   # VM fills it from the machine's package server.
 
@@ -39,7 +54,11 @@ jobs:
       # The machine's own address on the build network; nothing outside that network reaches it.
       package_server: http://10.33.0.1:9300
       build_flags: '-dynamic_linking True -o forceVulkan=True -o cliGraphics=False'
-      ctest_flags: '-ctest_exclude_labels gpu'
+      ctest_flags: ${{ inputs.full && '-ctest_exclude_labels gpu' || '-ctest_stage build' }}
+      fresh: ${{ inputs.fresh == true }}
+      measure_memory: ${{ inputs.measure_memory == true }}
+      incremental: true
+      from_scratch: ${{ inputs.full == true }}
       graphics_validation: true
       python_cmd: python
       # Per repository, since other repositories share the machine, and per run attempt, so a rerun neither reads
