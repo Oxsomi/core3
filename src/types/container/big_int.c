@@ -581,10 +581,6 @@ clean:
 	return s_uccess;
 }
 
-//TODO: div and mod
-//Bool BigInt_mod(BigInt *a, BigInt b);
-//Bool BigInt_div(BigInt *a, BigInt b);
-
 Bool BigInt_base2(const BigIntStringify *stringify, EIntEncoding type, BigInt b, Error *e_rr) {
 
 	Bool s_uccess = true;
