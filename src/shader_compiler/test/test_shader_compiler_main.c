@@ -62,6 +62,7 @@ OXC3_TEST_ENTRY(shader_compiler) {
 	Test_shaderCompilerAnnotations(&t);
 	Test_shaderCompilerFeatures(&t);
 	Test_shaderCompilerFeaturesCoopMat(&t);
+	Test_shaderCompilerI8(&t);
 	Test_shaderCompilerStages(&t);
 	Test_shaderCompilerReflection(&t);
 	Test_shaderCompilerReflectionAlias(&t);

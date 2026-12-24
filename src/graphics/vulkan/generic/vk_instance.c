@@ -995,6 +995,9 @@ static EGraphicsFeatures2 VkGraphicsInstance_coopMatShapeFeatures(const VkCooper
 TList(VkPhysicalDevice);
 TListImpl(VkPhysicalDevice);
 
+TList(VkCooperativeMatrixPropertiesKHR);
+TListImpl(VkCooperativeMatrixPropertiesKHR);
+
 //The Mesa version a Mesa driver reports at the start of driverInfo ("Mesa 24.2.8-1ubuntu1 (LLVM 19.1.1)"), as
 // major * 10000 + minor * 100 + patch, or 0 when driverInfo doesn't start that way. A missing patch reads as 0.
 //driverInfo rather than driverVersion, because lavapipe reports a driverVersion of 0.0.1.
@@ -1080,6 +1083,7 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 	ListGraphicsDeviceInfo temp2 = (ListGraphicsDeviceInfo) { 0 };
 	ListVkLayerProperties temp3 = (ListVkLayerProperties) { 0 };
 	ListVkExtensionProperties temp4 = (ListVkExtensionProperties) { 0 };
+	ListVkCooperativeMatrixPropertiesKHR shapes = (ListVkCooperativeMatrixPropertiesKHR) { 0 };
 
 	if(!inst || !result)
 		retError(clean, Error_nullPointer(!inst ? 0 : 2, "VkGraphicsInstance_getDeviceInfos()::inst and result are required"));
@@ -2118,9 +2122,8 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 		if(coopVectorFeat.cooperativeVectorTraining)
 			capabilities.flags.features |= EGraphicsFeatures_CoopVecTraining;
 
-		//A cooperative matrix pipeline also needs the Vulkan memory model the ops declare, with its Device scope (once
-		// the model is on, the Device scope barriers of every other shader need vulkanMemoryModelDeviceScope), and the
-		// full subgroups flag (VK_EXT_subgroup_size_control's computeFullSubgroups).
+		//A cooperative matrix pipeline also needs the Vulkan memory model the ops declare, with its Device scope, and the full
+		// subgroups flag (VK_EXT_subgroup_size_control's computeFullSubgroups).
 		//The device enables them for CoopMat; without either the device reports no CoopMat, and says which it lacks.
 
 		const Bool memoryModel = memoryModelFeat.vulkanMemoryModel && memoryModelFeat.vulkanMemoryModelDeviceScope;
@@ -2147,32 +2150,32 @@ Bool VK_WRAP_FUNC(GraphicsInstance_getDeviceInfos)(const GraphicsInstance *inst,
 			instanceExt->getPhysicalDeviceCooperativeMatrixProperties
 		) {
 
-			VkCooperativeMatrixPropertiesKHR coopMatProps[64];
-			U32 coopMatCount = (U32) (sizeof(coopMatProps) / sizeof(coopMatProps[0]));
+			U32 coopMatCount = 0;
+			VkResult query;
 
-			for(U32 k = 0; k < coopMatCount; ++k)
-				coopMatProps[k] = (VkCooperativeMatrixPropertiesKHR) {
-					.sType = VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR
-				};
+			do {
+				query = instanceExt->getPhysicalDeviceCooperativeMatrixProperties(dev, &coopMatCount, NULL);
 
-			const VkResult coopMatResult = instanceExt->getPhysicalDeviceCooperativeMatrixProperties(
-				dev, &coopMatCount, coopMatProps
-			);
+				if(query != VK_SUCCESS || !coopMatCount)
+					break;
 
-			//VK_INCOMPLETE means the device lists more shapes than the array holds; the ones read are kept
+				gotoIfError3(clean, ListVkCooperativeMatrixPropertiesKHR_resize(&shapes, coopMatCount, alloc, e_rr));
 
-			if(coopMatResult == VK_INCOMPLETE)
-				Log_debugLnx(
-					"Vulkan: Device %"PRIu32" lists more cooperative matrix shapes than %"PRIu32", the rest are ignored",
-					i, coopMatCount
-				);
+				for(U32 k = 0; k < coopMatCount; ++k)
+					shapes.ptrNonConst[k] = (VkCooperativeMatrixPropertiesKHR) {
+						.sType = VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR
+					};
 
-			else if(coopMatResult != VK_SUCCESS)
+				query = instanceExt->getPhysicalDeviceCooperativeMatrixProperties(dev, &coopMatCount, shapes.ptrNonConst);
+
+			} while(query == VK_INCOMPLETE);
+
+			if(query != VK_SUCCESS)
 				coopMatCount = 0;
 
 			for(U32 k = 0; k < coopMatCount; ++k) {
 
-				const VkCooperativeMatrixPropertiesKHR *shape = &coopMatProps[k];
+				const VkCooperativeMatrixPropertiesKHR *shape = &shapes.ptr[k];
 
 				if(inst->flags & EGraphicsInstanceFlags_IsVerbose)
 					Log_debugLnx(
@@ -2818,6 +2821,7 @@ clean:
 	ListVkPhysicalDevice_free(&temp, alloc);
 	ListVkLayerProperties_free(&temp3, alloc);
 	ListVkExtensionProperties_free(&temp4, alloc);
+	ListVkCooperativeMatrixPropertiesKHR_free(&shapes, alloc);
 	return s_uccess;
 }
 
