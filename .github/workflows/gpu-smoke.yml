@@ -1,10 +1,131 @@
 name: gpu-smoke
-on: workflow_dispatch
+
+# Checks the self-hosted card runners, not OxC3: is every job on the card that its label promises? On Windows also the
+# network block and the read only hand off folder. Started by hand only.
+# A Windows job waits a few minutes: ci-card-switch on the server first moves the card from Linux to a throwaway VM.
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: Which systems
+        type: choice
+        options: [ both, linux, windows ]
+        default: both
+      full:
+        description: Print everything vulkaninfo knows
+        type: boolean
+        default: false
+
+permissions: {}
+
 jobs:
+
   smoke:
+
+    name: ${{ matrix.gpu }} ${{ matrix.os }}
+    runs-on: [ self-hosted, "${{ matrix.os }}", "${{ matrix.gpu }}" ]
+    timeout-minutes: 15
+
     strategy:
+      fail-fast: false
       matrix:
-        gpu: [polaris, rdna1, rdna2, rdna3, rdna4]
-    runs-on: [self-hosted, linux, "${{ matrix.gpu }}"]
+        os: ${{ fromJSON(inputs.os == 'both' && '["linux", "windows"]' || format('["{0}"]', inputs.os)) }}
+        gpu: [ polaris, rdna1, rdna2, rdna3, rdna4 ]
+        exclude:      # no Windows image yet: remove a line once its card is ready
+          - { os: windows, gpu: polaris }
+
+    env:
+      DEVICE: ${{ fromJSON('{"polaris":"67df","rdna1":"731f","rdna2":"743f","rdna3":"7480","rdna4":"7590"}')[matrix.gpu] }}
+      FULL: ${{ inputs.full }}
+
     steps:
-      - run: vulkaninfo --summary
+
+      - name: Card (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          out=$(vulkaninfo --summary 2>/dev/null)
+          grep -E 'deviceName|deviceID|driverInfo|apiVersion' <<< "$out"
+          [ "$(grep -c 'deviceID ' <<< "$out")" = 1 ] || { echo "::error::expected exactly one GPU"; exit 1; }
+          grep -Eq "deviceID *= *0x$DEVICE" <<< "$out" || { echo "::error::this is not the ${{ matrix.gpu }} card (0x$DEVICE)"; exit 1; }
+          if [ "$FULL" = true ]; then vulkaninfo; fi
+
+      - name: Card (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Get-PnpDevice -Class Display -PresentOnly | Format-List FriendlyName, Status, InstanceId
+          $vi = @(Get-ChildItem C:\Windows\System32\vulkaninfo*.exe, C:\VulkanSDK\*\Bin\vulkaninfo*.exe -ErrorAction SilentlyContinue)[0].FullName
+          $out = cmd /c "`"$vi`" --summary 2>nul"
+          $out | Select-String 'deviceName|deviceID|driverInfo|apiVersion' | ForEach-Object { $_.Line.Trim() }
+          if (-not ($out | Select-String "deviceID\s*=\s*0x$env:DEVICE")) { "::error::this is not the ${{ matrix.gpu }} card (0x$env:DEVICE)"; exit 1 }
+          if ($env:FULL -eq 'true') { cmd /c "`"$vi`" 2>nul" }
+          exit 0
+
+      # Asks D3D12 itself, without OxC3. Lists what OxC3 requires (dx_instance.c); a missing feature is a warning, not a failure.
+      - name: D3D12 (Windows)
+        if: runner.os == 'Windows'
+        shell: python
+        run: |
+          import ctypes as c, os, sys, uuid
+          want = int(os.environ["DEVICE"], 16)
+          def call(obj, index, *args):          # method number 'index' of a COM object
+              vtable = c.cast(obj, c.POINTER(c.POINTER(c.c_void_p)))[0]
+              kinds = [c.c_void_p] + [c.c_uint if isinstance(a, int) else c.c_void_p for a in args]
+              return c.WINFUNCTYPE(c.c_long, *kinds)(vtable[index])(obj, *args)
+          def iid(s): return c.byref((c.c_ubyte * 16)(*uuid.UUID(s).bytes_le))
+          class Desc(c.Structure):              # DXGI_ADAPTER_DESC1
+              _fields_ = [("name", c.c_wchar * 128), ("vendor", c.c_uint), ("device", c.c_uint), ("subsys", c.c_uint), ("rev", c.c_uint),
+                          ("vram", c.c_size_t), ("sysmem", c.c_size_t), ("shared", c.c_size_t), ("luid", c.c_uint * 2), ("flags", c.c_uint)]
+          factory, adapter, dev, i, desc = c.c_void_p(), c.c_void_p(), c.c_void_p(), 0, Desc()
+          if c.WinDLL("dxgi").CreateDXGIFactory1(iid("770aae78-f26f-4dba-a829-253c83d1b387"), c.byref(factory)) < 0:
+              sys.exit("::error::no DXGI")
+          while True:
+              adapter = c.c_void_p()
+              if call(factory, 12, i, c.byref(adapter)) < 0: sys.exit("::error::DXGI does not list the card")
+              call(adapter, 10, c.byref(desc))
+              if (desc.vendor, desc.device) == (0x1002, want): break
+              i += 1
+          print(f"{desc.name}, {desc.vram >> 20} MiB")
+          hr = c.WinDLL("d3d12").D3D12CreateDevice(adapter, 0xb000, iid("189819f1-1db6-4b57-be54-1821339b85f7"), c.byref(dev))
+          if hr < 0: sys.exit(f"::error::D3D12CreateDevice failed: 0x{hr & 0xffffffff:08x}")
+          def query(feature, count, first=0):   # CheckFeatureSupport on a struct of 'count' 32 bit values
+              data = (c.c_uint * count)(first)
+              return list(data) if call(dev, 13, feature, c.byref(data), c.sizeof(data)) >= 0 else [0] * count
+          levels = (c.c_uint * 5)(0xb000, 0xb100, 0xc000, 0xc100, 0xc200)
+          class Levels(c.Structure): _fields_ = [("n", c.c_uint), ("p", c.c_void_p), ("max", c.c_uint)]
+          fl = Levels(5, c.cast(levels, c.c_void_p), 0)
+          call(dev, 13, 2, c.byref(fl), c.sizeof(fl))
+          sm = next((m for m in (query(7, 1, x)[0] for x in range(0x69, 0x5f, -1)) if m), 0)
+          o, o1, o5, o6, o7, o8, o12 = query(0, 15), query(8, 6), query(27, 3), query(30, 5), query(32, 2), query(36, 1), query(41, 3)
+          print(f"feature level {fl.max >> 12 & 15}_{fl.max >> 8 & 15}, shader model {sm >> 4}.{sm & 15}, wave size {o1[1]} to {o1[2]}")
+          print(f"tiers: tiled resources {o[3]}, binding {o[4]}, heap {o[14]}, ray tracing {o5[2] / 10}, mesh shader {o7[0] / 10}, VRS {o6[2]}")
+          o16 = (c.c_uint * 2)()                # D3D12_OPTIONS16, asked directly: a runtime that doesn't know it isn't a "no"
+          known = call(dev, 13, 45, c.byref(o16), c.sizeof(o16)) >= 0
+          print(f"GPU upload heaps (D3D12's ReBAR): {('yes' if o16[1] else 'no') if known else 'this D3D12 runtime does not say'}")
+          need = {"shader model 6.5": sm >= 0x65, "TypedUAVLoadAdditionalFormats": o[6], "OutputMergerLogicOp": o[1], "WaveOps": o1[0],
+                  "Int64ShaderOps": o1[5], "UnalignedBlockTexturesSupported": o8[0], "EnhancedBarriersSupported": o12[1]}
+          for k, v in need.items(): print(f"ok    {k}" if v else f"::warning::OxC3 needs {k}, which this card and driver do not have")
+
+      - name: Network and hand off folder (Windows)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}      # also when a check above failed
+        shell: powershell
+        run: |
+          $script:bad = 0
+          function T($name, $good) { if ($good) { "ok    $name" } else { "::error::$name"; $script:bad = 1 } }
+          # Best effort: the certificate revocation servers are blocked too, and curl on Windows insists on them otherwise
+          function Get-Code($what, $url, [string[]]$more = @()) { curl.exe -s -m 15 --ssl-revoke-best-effort -o NUL -w "%{$what}" @more $url }
+          function Tcp($ip, $port) { $c = New-Object Net.Sockets.TcpClient; try { $c.ConnectAsync($ip, $port).Wait(5000) -and $c.Connected } catch { $false } finally { $c.Dispose() } }
+          T 'GitHub works through the proxy' ((Get-Code http_code 'https://github.com') -eq '200')
+          T 'PyPI is refused by the proxy' ((Get-Code http_connect 'https://pypi.org') -eq '403')
+          T 'no way out without the proxy' ((Get-Code http_code 'https://github.com' @('--noproxy', '*')) -ne '200')
+          T 'no access to the LAN' (-not (Tcp '192.168.2.254' 80))
+          T 'no SSH to the server' (-not (Tcp '10.32.0.1' 22))
+          T 'hand off folder is there' (Test-Path C:\ci\builds\Oxsomi\)
+          $wrote = $false
+          try { Set-Content C:\ci\builds\Oxsomi\smoke.txt 'x' -ErrorAction Stop; $wrote = $true } catch { }
+          T 'hand off folder is read only' (-not $wrote)
+          "time  $(Get-Date -Format o)"
+          if ($script:bad) { curl.exe -sv -m 15 -o NUL https://github.com 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 15 }
+          exit $script:bad

@@ -66,7 +66,8 @@ namespace {
 		oxc::c::EGraphicsBufferingMode mode,
 		const oxc::c::C8 *assertName,
 		oxc::c::GraphicsDeviceCapFlags disabledCaps = {},
-		const oxc::c::DescriptorHeapInfo *reserve = nullptr
+		const oxc::c::DescriptorHeapInfo *reserve = nullptr,
+		const oxc::c::DescriptorLayoutInfo *layout = nullptr
 	) noexcept {
 
 		using namespace oxc;
@@ -96,7 +97,7 @@ namespace {
 		}
 
 		if(!Test_assert(t, assertName, c::GraphicsDeviceRef_create(
-			instRef, &selected, flags, mode, nullptr, reserve, &deviceRef, &t->err
+			instRef, &selected, flags, mode, layout, reserve, nullptr, &deviceRef, &t->err
 		)))
 			return gfx::Device();
 
@@ -180,8 +181,70 @@ extern "C" void Test_graphicsConfigVariants(
 			"configDynamicSamplersCreate"
 		);
 
-		if (dynamicSamplers)
+		if(dynamicSamplers) {
+
+			using namespace oxc::c;
+
+			//OxC3's own layout has no array for comparison samplers
+
+			SamplerInfo comparison{};
+			comparison.enableComparison = true;
+			comparison.comparisonFunction = (U8) ECompareOp_Lt;
+
+			gfx::Sampler sampler;
+			const Bool created = dynamicSamplers.createSampler(
+				comparison, "Comparison sampler", sampler, nullptr, false, &t->err
+			);
+
+			Test_assert(t, "configComparisonSampler", created && !sampler.data()->bindlessDescriptorTable);
+
 			Test_graphicsBindlessSampler(t, dynamicSamplers.handle());
+			Test_setModule(t, "GraphicsDevice/configVariants");
+
+			//A layout with only an array for comparison samplers
+
+			gfxtest::OwnedLayoutInfo layout(alloc);
+			const Bool isVulkan = instanceOf(instRef)->api == EGraphicsApi_Vulkan;
+
+			const Bool layoutCreated = GraphicsDevice_defaultBindlessLayout(
+				info, isVulkan ? EGfxBinaryType_SPIRV : EGfxBinaryType_DXIL,
+				EGraphicsDeviceFlags_EnableDynamicSamplers, &layout.list, alloc, &t->err
+			);
+
+			if(Test_assert(t, "configComparisonLayout", layoutCreated)) {
+
+				for(U64 i = 0; i < layout.list.bindings.length; ++i)
+					if(layout.list.bindings.ptr[i].registerType == EGfxRegisterType_Sampler)
+						layout.list.bindings.ptrNonConst[i].registerType = EGfxRegisterType_SamplerComparisonState;
+
+				Device comparisonDevice = Test_createConfigDevice(
+					t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default,
+					"configComparisonDevice", {}, nullptr, &layout.list
+				);
+
+				if(comparisonDevice) {
+
+					gfx::Sampler bindless, plain;
+					const Bool bindlessCreated = comparisonDevice.createSampler(
+						comparison, "Bindless comparison sampler", bindless, nullptr, false, &t->err
+					);
+
+					const Bool plainCreated = comparisonDevice.createSampler(
+						SamplerInfo{}, "Plain sampler", plain, nullptr, false, &t->err
+					);
+
+					//A device without bindless (such as the Android emulator) has no table to put the sampler in
+
+					const Bool hasBindless =
+						(comparisonDevice.info().capabilities.flags.features & EGraphicsFeatures_Bindless) != 0;
+
+					const Bool inTable = bindlessCreated && bindless.data()->bindlessDescriptorTable;
+
+					Test_assert(t, "configComparisonBindless", bindlessCreated && inTable == hasBindless);
+					Test_assert(t, "configPlainSampler", plainCreated && !plain.data()->bindlessDescriptorTable);
+				}
+			}
+		}
 	}
 
 	//39c. Static samplers in the bindless layout, given by value: the layout exists before any sampler does, so
@@ -256,7 +319,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 					Test_assert(t, "staticSamplerRefRefused", !c::GraphicsDeviceRef_create(
 						instRef, info, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default,
-						&refLayout.list, nullptr, &refused, nullptr
+						&refLayout.list, nullptr, nullptr, &refused, nullptr
 					));
 
 					Test_assert(t, "staticSamplerRefNoDevice", !refused);
@@ -312,7 +375,7 @@ extern "C" void Test_graphicsConfigVariants(
 
 			if (Test_assert(t, "configStaticSamplerCreate", c::GraphicsDeviceRef_create(
 				instRef, info, c::EGraphicsDeviceFlags_None, c::EGraphicsBufferingMode_Default,
-				&staticLayout.list, nullptr, &staticRef, &t->err
+				&staticLayout.list, nullptr, nullptr, &staticRef, &t->err
 			))) {
 				Device staticDev = Device::share(staticRef);
 				c::RefPtr_dec(&staticRef);

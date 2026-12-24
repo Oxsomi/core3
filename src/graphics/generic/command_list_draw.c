@@ -23,7 +23,7 @@
 #include "graphics/generic/interface.h"
 #include "graphics/generic/command_list.h"
 #include "graphics/generic/commands.h"
-#include "graphics/generic/device.h"
+#include "graphics/generic/device_internal.h"
 #include "graphics/generic/instance.h"
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/pipeline.h"
@@ -216,6 +216,25 @@ static Bool CommandList_validateBindState(CommandList *commandList, PipelineRef 
 					gotoIfError3(clean, CommandListRef_transitionRTAS(commandList, d.resource, transition, stage, e_rr));
 					continue;
 				}
+
+				if(!d.resource || d.resource->refPtrType->typeId != (TypeId) EGraphicsTypeId_DeviceBuffer)
+					retError(clean, Error_invalidParameter(
+						1, 0, "CommandList_validateBindState() a buffer push descriptor requires a buffer"
+					));
+
+				const U64 size = DeviceBufferRef_ptr(d.resource)->resource.size;
+				const U64 end = Descriptor_endBuffer(&d) ? Descriptor_endBuffer(&d) : size;
+
+				if(end > size || end <= Descriptor_startBuffer(&d))
+					retError(clean, Error_invalidParameter(
+						1, 1, "CommandList_validateBindState() the push descriptor range must fit the buffer and be nonempty"
+					));
+
+				if(type != EGfxRegisterType_ConstantBuffer)
+					gotoIfError3(clean, GraphicsDevice_validateBufferView(
+						GraphicsDeviceRef_ptr(commandList->device), Descriptor_startBuffer(&d),
+						Descriptor_bufferViewLength(&d, type), 1, e_rr
+					));
 
 				const BufferRange range = (BufferRange) {
 					.startRange = Descriptor_startBuffer(&d),

@@ -192,6 +192,28 @@ namespace oxc { namespace gfxtest {
 		return c::Test_assert(t, "wait", dev.wait(&t->err)) && ok;
 	}
 
+	c::Bool bigBufferFits(Device &dev, c::U64 size, c::EGraphicsResourceFlag &flags) noexcept {
+
+		const c::GraphicsDeviceCapabilities &caps = dev.info().capabilities;
+
+		if(size > 2 * c::GIBI || size > caps.maxBufferSize || size > caps.maxAllocationSize)
+			return false;
+
+		for(c::U8 i = 0; i < 2; ++i) {
+
+			const c::Bool local = !i;
+			const c::U64 used = dev.getMemoryBudget(local);
+			const c::U64 total = c::U64_min(local ? caps.dedicatedMemory : caps.sharedMemory, dev.getMemoryLimit(local));
+
+			if(used < total && size <= (total - used) / 2) {
+				flags = local ? c::EGraphicsResourceFlag_None : c::EGraphicsResourceFlag_CPUAllocatedBit;
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	namespace {
 
 		void countPull(void *resource, void *context) {
@@ -496,7 +518,7 @@ namespace oxc { namespace c {
 				)) {
 					created = Test_assert(t, "createOwnDevice", GraphicsDeviceRef_create(
 						*ownInstanceRef, &deviceInfos.ptr[i], EGraphicsDeviceFlags_None,
-						EGraphicsBufferingMode_Default, NULL, NULL, ownDeviceRef, &t->err
+						EGraphicsBufferingMode_Default, NULL, NULL, NULL, ownDeviceRef, &t->err
 					));
 
 					break;

@@ -308,7 +308,7 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 				if(!Descriptor_endBuffer(&d)) {
 					const U64 len = DeviceBufferRef_ptr(d.resource)->resource.size;
-					d.buffer.endRegionAndCounterOffset.region48 |= len - Descriptor_startBuffer(&d);
+					d.buffer.endRegionAndCounterOffset.region48 |= len;
 				}
 
 				buffers[writeCount] = (VkDescriptorBufferInfo) {
@@ -1675,7 +1675,8 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 				Bool isImage = TextureRef_isTexture(transition.resource);
 				Bool isDepthStencil = TextureRef_isDepthStencil(transition.resource);
-				Bool isShaderRead = transition.type == ETransitionType_ShaderRead;
+				const Bool isWrite = (transition.type & ETransitionType_IsWrite) != 0;
+				Bool isShaderRead = !isWrite && (transition.type & ETransitionType_ShaderRead);
 
 				VkImageLayout layout = VK_IMAGE_LAYOUT_GENERAL;
 				VkAccessFlags2 access = 0;
@@ -1697,24 +1698,25 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 				if (!isImage) {
 
-					access =
-						transition.type == ETransitionType_ShaderRead ? VK_ACCESS_2_SHADER_STORAGE_READ_BIT :
-						VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+					if(isShaderRead) {
 
-					//A readable uniform buffer is read through UNIFORM_READ rather than storage reads;
-					// both can apply when a buffer carries ShaderRead and the uniform usage at once
+						access |= VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
 
-					if (
-						isShaderRead &&
-						transition.resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer &&
-						(DeviceBufferRef_ptr(transition.resource)->usage & EDeviceBufferUsage_Uniform)
-					) {
+						//A readable uniform buffer is read through UNIFORM_READ rather than storage reads;
+						// both can apply when a buffer carries ShaderRead and the uniform usage at once
 
-						access |= VK_ACCESS_2_UNIFORM_READ_BIT;
-
-						if(!(DeviceBufferRef_ptr(transition.resource)->resource.flags & EGraphicsResourceFlag_ShaderRead))
-							access &=~ VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+						if (
+							transition.resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DeviceBuffer &&
+							(DeviceBufferRef_ptr(transition.resource)->usage & EDeviceBufferUsage_Uniform)
+						) {
+							access |= VK_ACCESS_2_UNIFORM_READ_BIT;
+							if(!(DeviceBufferRef_ptr(transition.resource)->resource.flags & EGraphicsResourceFlag_ShaderRead))
+								access &=~ VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+						}
 					}
+
+					if(transition.type == ETransitionType_ShaderWrite)
+						access |= VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
 				}
 
 				//AS builds read their inputs (vertex/index/aabb/instance data) as SHADER_READ per spec;
@@ -1728,6 +1730,42 @@ void VK_WRAP_FUNC(CommandList_process)(
 						isShaderRead ? VK_ACCESS_2_SHADER_READ_BIT :
 						VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR |
 						VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR;
+
+				//Each buffer read bit adds its own stage and access; this runs outside the !pipelineStage gate
+				// because a combined read already has a stage mask.
+
+				if(!isImage) {
+
+					if(transition.type & ETransitionType_Vertex) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT;
+						access |= VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
+					}
+
+					if(transition.type & ETransitionType_Index) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT;
+						access |= VK_ACCESS_2_INDEX_READ_BIT;
+					}
+
+					if(transition.type & ETransitionType_Indirect) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
+						access |= VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
+					}
+
+					if(!isWrite && (transition.type & ETransitionType_CopyRead)) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_COPY_BIT;
+						access |= VK_ACCESS_2_TRANSFER_READ_BIT;
+					}
+
+					if(transition.type & ETransitionType_Predicate) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_CONDITIONAL_RENDERING_BIT_EXT;
+						access |= VK_ACCESS_2_CONDITIONAL_RENDERING_READ_BIT_EXT;
+					}
+
+					if(transition.type == ETransitionType_CopyWrite) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_COPY_BIT;
+						access |= VK_ACCESS_2_TRANSFER_WRITE_BIT;
+					}
+				}
 
 				if(!pipelineStage)
 					switch ((ETransitionType) transition.type) {
@@ -1820,26 +1858,6 @@ void VK_WRAP_FUNC(CommandList_process)(
 							pipelineStage =  VK_PIPELINE_STAGE_2_COPY_BIT;
 							access = VK_ACCESS_2_TRANSFER_WRITE_BIT;
 							layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-							break;
-
-						case ETransitionType_Indirect:
-							pipelineStage = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
-							access = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
-							break;
-
-						case ETransitionType_Predicate:
-							pipelineStage = VK_PIPELINE_STAGE_2_CONDITIONAL_RENDERING_BIT_EXT;
-							access = VK_ACCESS_2_CONDITIONAL_RENDERING_READ_BIT_EXT;
-							break;
-
-						case ETransitionType_Index:
-							pipelineStage = VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT;
-							access = VK_ACCESS_2_INDEX_READ_BIT;
-							break;
-
-						case ETransitionType_Vertex:
-							pipelineStage = VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT;
-							access = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
 							break;
 
 						default:

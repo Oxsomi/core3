@@ -69,6 +69,7 @@
 //  test_graphics_capabilities.c - 37 (capability bit invariants and feature gated API agreement)
 //  test_graphics_caps_exec.c    - 38 (a shader dispatched per capability, results verified)
 //  test_graphics_pci.cpp        - 69 (pure, headless)
+//  test_graphics_report.cpp     - no test: prints the device report CI makes its matrix from
 //
 //Numbering follows the order the modules were added, not the order they run in.
 //
@@ -453,8 +454,8 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 		(instance->flags & c::EGraphicsInstanceFlags_IsDebug) ? c::EGraphicsDeviceFlags_IsDebug :
 		c::EGraphicsDeviceFlags_None;
 
-	if(!Test_assert(t, "deviceCreate", c::GraphicsDeviceRef_create(
-		instRef, info, deviceFlags, c::EGraphicsBufferingMode_Default, NULL, NULL, &created, &t->err
+	if(!Test_assert(t, "deviceCreate", GraphicsDeviceRef_create(
+		instRef, info, deviceFlags, EGraphicsBufferingMode_Default, NULL, NULL, NULL, &created, &t->err
 	)))
 		return;
 
@@ -935,7 +936,7 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 		Error err = Error_none();
 
 		const Bool created = GraphicsDeviceRef_create(
-			instRef, &marked, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, NULL, NULL, &refused, &err
+			instRef, &marked, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, NULL, NULL, NULL, &refused, &err
 		);
 
 		Test_assert(t, "ignoredRefused", !created && !refused && err.genericError == EGenericError_UnsupportedOperation);
@@ -1098,6 +1099,7 @@ static void Test_graphicsDeviceForApi(c::Test *t, c::EGraphicsApi api, Test_adap
 		//A device that matches but fails to create is already a failed deviceCreate assert, so it counts as tested.
 
 		++report->tested;
+		Test_graphicsReportDevice(t, api, &infos.ptr[i]);
 		Test_graphicsDeviceSingle(t, instRef, &infos.ptr[i]);
 	}
 
