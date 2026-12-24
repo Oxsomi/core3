@@ -83,7 +83,7 @@ validation on:
 | System | Workflow | Status | Runs | Builds the same as |
 | ------ | -------- | ------ | ---- | ------------------ |
 | Linux | `linux_gpu.yml` | ![linux radeon](https://github.com/Oxsomi/core3/actions/workflows/linux_gpu.yml/badge.svg) | on every push to main | `linux.yml` |
-| Windows | `windows_gpu.yml` | ![windows radeon](https://github.com/Oxsomi/core3/actions/workflows/windows_gpu.yml/badge.svg) | when started by hand | `windows_dynamic.yml` |
+| Windows | `windows_gpu.yml` | ![windows radeon](https://github.com/Oxsomi/core3/actions/workflows/windows_gpu.yml/badge.svg) | on every push to main | `windows_dynamic.yml` |
 
 Each workflow builds once, on a machine without a GPU, and then runs the suites that need a device in one job per card.
 The other suites give the same result on any device, so they run once in the build instead. The cards run Debug and

@@ -1,11 +1,13 @@
 name: Windows x64 D3D12+Vulkan dynamic (Radeon)
 
-# Only a run started by hand, which needs write access to the repository. That is what keeps forks and outside pull
-# requests off the self-hosted machines these jobs run on.
+# Only a push to main or a run started by hand. Both need write access to the repository, which is what keeps forks
+# and outside pull requests off the self-hosted machines these jobs run on.
 # Never add a trigger anyone else can cause (pull_request, pull_request_target, issue_comment, workflow_run).
-# _ci_green.yml waits for every workflow of a commit, so a push trigger here also makes releases wait for these cards.
+# _ci_green.yml waits for every workflow of a commit, so a release also waits for these cards.
 
 on:
+  push:
+    branches: [ main ]
   workflow_dispatch:
 
 # Every job here can only read: a self-hosted machine holds the token for as long as the job runs.
