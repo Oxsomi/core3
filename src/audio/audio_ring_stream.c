@@ -325,8 +325,15 @@ Bool AudioRingStream_create(
 	if(!chunkBytes)
 		chunkBytes = (U32) (64 * KIBI);
 
-	if(!ringBytes)
-		ringBytes = (U64) chunkBytes * 4;
+	if(!ringBytes) {
+
+		if(chunkBytes > U32_MAX / 4)
+			retError(clean, Error_invalidParameter(
+				3, 0, "AudioRingStream_create()::chunkBytes is too large for the default ring size"
+			));
+
+		ringBytes = chunkBytes * 4;
+	}
 
 	if(ringBytes < (U64) chunkBytes * 2)
 		retError(clean, Error_invalidParameter(

@@ -61,8 +61,8 @@ typedef Bool (*AudioRingStreamDecode)(
 //type comes from AudioRingStream_makeType. *stream must be NULL on entry and is left NULL on failure.
 //dataLength is the total decoded size; the stream's size is dataLength and reads beyond it fail.
 //chunkBytes bounds one decode call (0 = 64 KiB); ringBytes is the ring capacity (0 = 4 chunks).
-//ringBytes must be at least 2 * chunkBytes. A read may ask for more than the ring holds: it is
-// served in ring-sized pieces as production advances.
+//ringBytes must be at least 2 * chunkBytes, and a chunk above U32_MAX / 4 needs an explicit ringBytes.
+//A read may ask for more than the ring holds: it is served in ring-sized pieces as production advances.
 //On success the worker thread is running; it is joined by the stream's release, which is also the
 // only way it ends. The caller keeps owning context; it must outlive the stream.
 Bool AudioRingStream_create(

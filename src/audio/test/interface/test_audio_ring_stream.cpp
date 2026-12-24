@@ -235,18 +235,28 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		const C8 *name;
 		AudioRingStreamDecode decode;
 		U64 length;
-		U32 capacity;
+		U32 chunk, capacity;
 		const RefPtrType *type;
 		Bool output;
 		EGenericError error;
 		U8 param, sub;
 	} rows[] = {
-		{ "nullDecoder", nullptr, dataLen, 8192, &ringType, true, EGenericError_NullPointer, 0, 0 },
-		{ "nullOutput", RingTest_decodeSource, dataLen, 8192, &ringType, false, EGenericError_NullPointer, 7, 0 },
-		{ "nullType", RingTest_decodeSource, dataLen, 8192, nullptr, true, EGenericError_InvalidParameter, 6, 0 },
-		{ "memoryType", RingTest_decodeSource, dataLen, 8192, &memTypes.type, true, EGenericError_InvalidParameter, 6, 1 },
-		{ "zeroLength", RingTest_decodeSource, 0, 8192, &ringType, true, EGenericError_InvalidParameter, 2, 0 },
-		{ "shortRing", RingTest_decodeSource, dataLen, 8191, &ringType, true, EGenericError_InvalidParameter, 4, 0 }
+		{ "nullDecoder", nullptr, dataLen, 4096, 8192, &ringType, true, EGenericError_NullPointer, 0, 0 },
+		{ "nullOutput", RingTest_decodeSource, dataLen, 4096, 8192, &ringType, false, EGenericError_NullPointer, 7, 0 },
+		{ "nullType", RingTest_decodeSource, dataLen, 4096, 8192, nullptr, true, EGenericError_InvalidParameter, 6, 0 },
+		{
+			"memoryType", RingTest_decodeSource, dataLen, 4096, 8192, &memTypes.type, true,
+			EGenericError_InvalidParameter, 6, 1
+		},
+		{ "zeroLength", RingTest_decodeSource, 0, 4096, 8192, &ringType, true, EGenericError_InvalidParameter, 2, 0 },
+		{ "shortRing", RingTest_decodeSource, dataLen, 4096, 8191, &ringType, true, EGenericError_InvalidParameter, 4, 0 },
+
+		//A chunk too large for the default ring is refused on chunkBytes, not on ringBytes.
+
+		{
+			"hugeChunk", RingTest_decodeSource, dataLen, U32_MAX / 4 + 1, 0, &ringType, true,
+			EGenericError_InvalidParameter, 3, 0
+		}
 	};
 
 	for(const CreateCase &row : rows) {
@@ -254,7 +264,7 @@ extern "C" void Test_audioRingStreamRead(Test *t) {
 		RefPtr *raw = nullptr;
 		Error reason = Error_none();
 		const Bool made = AudioRingStream_create(
-			row.decode, &src, row.length, 4096, row.capacity, alloc, row.type, row.output ? &raw : nullptr, &reason
+			row.decode, &src, row.length, row.chunk, row.capacity, alloc, row.type, row.output ? &raw : nullptr, &reason
 		);
 
 		auto result = oxc::RefPtr<OxStream>::adopt(raw);

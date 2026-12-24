@@ -8,7 +8,8 @@ The consumer can read more than the ring holds in one call. Each piece it consum
 Use `AudioRingStream_makeType` with the same allocator passed to `AudioRingStream_create`.
 Supply a decoder, its context, the total decoded byte count and an empty stream output.
 A zero chunk size selects 64 KiB. A zero capacity selects four chunks. An explicit capacity must hold
-at least two chunks. Reads beyond the decoded length fail before touching the ring.
+at least two chunks, and a chunk above `U32_MAX / 4` bytes needs one. Reads beyond the decoded length
+fail before touching the ring.
 
 The caller owns the decoder context and must keep it alive until the last reference is released.
 Releasing that reference stops and joins the worker, including when a decode has failed.
