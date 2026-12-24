@@ -276,6 +276,37 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 			dupList.size() == 3 && dupList[0] == 10 && dupList[1] == 20 && dupList[2] == 30 &&
 			duplicates.size() == 3 && duplicates[0] == 2 && duplicates[1] == 0 && duplicates[2] == 2
 		);
+
+		//Out of range indices are refused during validation, before anything changes; the list stays as it was.
+
+		List<ListU32> oobList(alloc);
+
+		ok = true;
+		for (U32 i = 0; i < 3; ++i)
+			ok &= oobList.pushBack(values[i], e_rr);
+		Test_assert(t, "List: eraseAllIndices out of bounds setup", ok && oobList.size() == 3);
+
+		List<ListU64> outOfRange(alloc);
+		const U64 oobValues[2] = { 0, 3 };
+
+		ok = true;
+		for (U32 i = 0; i < 2; ++i)
+			ok &= outOfRange.pushBack(oobValues[i], e_rr);
+		Test_assert(t, "List: eraseAllIndices out of bounds indices setup", ok && outOfRange.size() == 2);
+
+		Error oobErr = Error_none();
+		const Bool oobRefused = ListU32_eraseAllIndices(&oobList.handle(), &outOfRange.handle(), &oobErr);
+		Test_assert(
+			t, "List: eraseAllIndices out of bounds refused",
+			!oobRefused && oobErr.genericError == EGenericError_OutOfBounds &&
+			oobErr.paramId == 0 && oobErr.paramValue0 == 1 && oobErr.paramValue1 == 3 &&
+			oobErr.errorSubId == 0
+		);
+
+		Test_assert(
+			t, "List: eraseAllIndices out of bounds leaves list",
+			oobList.size() == 3 && oobList[0] == 10 && oobList[1] == 20 && oobList[2] == 30
+		);
 	}
 
 	//========================= oxc::JobQueue =========================
