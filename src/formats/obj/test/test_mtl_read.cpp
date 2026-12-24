@@ -146,12 +146,10 @@ static Bool repeated(Test *t, const C8 *prefix, U64 prefixTimes, C8 fill, U64 fi
 static Bool readMtlBuf(Test *t, const void *bytes, U64 len, const Allocator *readAlloc, ListMaterial *out) {
 
 	using namespace oxc;
-	using oxc::Buffer;
-	using oxc::MemoryStream;
 
-	Buffer input(*t->alloc);
+	oxc::Buffer input(*t->alloc);
 	MemoryStreamType types(t->alloc);
-	MemoryStream stream;
+	oxc::MemoryStream stream;
 	U64 off = 0;
 
 	if(!Test_assert(t, "mtlBufCreate", input.createUninitializedBytes(len, &t->err)))
@@ -160,7 +158,7 @@ static Bool readMtlBuf(Test *t, const void *bytes, U64 len, const Allocator *rea
 	if(!Test_assert(t, "mtlBufCopy", Buffer_memcpy(input.handle(), Buffer_createRefConst(bytes, len))))
 		return false;
 
-	if(!Test_assert(t, "mtlBufStream", MemoryStream::fromBufferRegion(input, types, stream, 0, len, &t->err)))
+	if(!Test_assert(t, "mtlBufStream", oxc::MemoryStream::fromBufferRegion(input, types, stream, 0, len, &t->err)))
 		return false;
 
 	return Mtl_read((StreamRef*) stream.handle(), &off, out, readAlloc, &t->err) != 0;
@@ -176,17 +174,12 @@ static Bool readObjExBuf(
 	ListCharString *mtllibs
 ) {
 
-	using namespace oxc;
-	using oxc::Buffer;
-	using oxc::MemoryStream;
-	using oxc::RefPtr;
-
-	Buffer input(*t->alloc);
-	MemoryStreamType types(t->alloc);
-	MemoryStream src;
-	RefPtr<c::MemoryStream> positions;
-	RefPtr<c::MemoryStream> indices;
-	RefPtr<c::MemoryStream> triangles;
+	oxc::Buffer input(*t->alloc);
+	oxc::MemoryStreamType types(t->alloc);
+	oxc::MemoryStream src;
+	oxc::RefPtr<MemoryStream> positions;
+	oxc::RefPtr<MemoryStream> indices;
+	oxc::RefPtr<MemoryStream> triangles;
 	MeshOutput output = {};
 	MemoryStreamRef *positionsRef = NULL;
 	MemoryStreamRef *indicesRef = NULL;
@@ -199,7 +192,7 @@ static Bool readObjExBuf(
 	if(!Test_assert(t, "objBufCopy", Buffer_memcpy(input.handle(), Buffer_createRefConst(bytes, len))))
 		return false;
 
-	if(!Test_assert(t, "objBufStream", MemoryStream::fromBufferRegion(input, types, src, 0, len, &t->err)))
+	if(!Test_assert(t, "objBufStream", oxc::MemoryStream::fromBufferRegion(input, types, src, 0, len, &t->err)))
 		return false;
 
 	if(!Test_assert(t, "objPositionsStream",
@@ -207,21 +200,21 @@ static Bool readObjExBuf(
 	))
 		return false;
 
-	positions = RefPtr<c::MemoryStream>::adopt(positionsRef);
+	positions = oxc::RefPtr<MemoryStream>::adopt(positionsRef);
 
 	if(!Test_assert(t, "objIndicesStream",
 		MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &types.type, &indicesRef, &t->err)
 	))
 		return false;
 
-	indices = RefPtr<c::MemoryStream>::adopt(indicesRef);
+	indices = oxc::RefPtr<MemoryStream>::adopt(indicesRef);
 
 	if(!Test_assert(t, "objTrianglesStream",
 		MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &types.type, &trianglesRef, &t->err)
 	))
 		return false;
 
-	triangles = RefPtr<c::MemoryStream>::adopt(trianglesRef);
+	triangles = oxc::RefPtr<MemoryStream>::adopt(trianglesRef);
 
 	output.positions = positionsRef;
 	output.indices = indicesRef;
@@ -249,9 +242,8 @@ static Bool readObjExBuf(
 static void expectRefusal(Test *t, const RefusalRow *row) {
 
 	using namespace oxc;
-	using oxc::Buffer;
 
-	Buffer built(*t->alloc);
+	oxc::Buffer built(*t->alloc);
 	const Bool hasBuilt = row->prefix != NULL;
 
 	if(hasBuilt && !repeated(t, row->prefix, row->prefixTimes, row->fill, row->fillTimes, &built))
@@ -287,8 +279,6 @@ static void expectRefusal(Test *t, const RefusalRow *row) {
 extern "C" void Test_mtlRead(Test *t) {
 
 	using namespace oxc;
-	using oxc::Buffer;
-	using oxc::MemoryStream;
 
 	Test_setModule(t, "MTL/read");
 
@@ -382,9 +372,9 @@ extern "C" void Test_mtlRead(Test *t) {
 
 	//The argument guards, and that a refusal leaves out and off untouched.
 
-	Buffer guardInput(*t->alloc);
+	oxc::Buffer guardInput(*t->alloc);
 	MemoryStreamType guardTypes(t->alloc);
-	MemoryStream guardStream;
+	oxc::MemoryStream guardStream;
 	StreamRef *guardRef = NULL;
 	static const C8 guardMtl[] = "#c\nKd 1 2 3\n";
 
@@ -393,7 +383,7 @@ extern "C" void Test_mtlRead(Test *t) {
 		Test_assert(t, "guardCopy", Buffer_memcpy(
 			guardInput.handle(), Buffer_createRefConst(guardMtl, sizeof(guardMtl) - 1)
 		)) &&
-		Test_assert(t, "guardStream", MemoryStream::fromBufferRegion(
+		Test_assert(t, "guardStream", oxc::MemoryStream::fromBufferRegion(
 			guardInput, guardTypes, guardStream, 0, sizeof(guardMtl) - 1, &t->err
 		))
 	)
@@ -439,15 +429,15 @@ extern "C" void Test_mtlRead(Test *t) {
 		//A non-empty out is refused before anything is read, and the list keeps what it holds.
 
 		static const C8 oneMtl[] = "newmtl a\n";
-		Buffer oneInput(*t->alloc);
-		MemoryStream oneStream;
+		oxc::Buffer oneInput(*t->alloc);
+		oxc::MemoryStream oneStream;
 
 		if (
 			Test_assert(t, "oneBuf", oneInput.createUninitializedBytes(sizeof(oneMtl) - 1, &t->err)) &&
 			Test_assert(t, "oneCopy", Buffer_memcpy(
 				oneInput.handle(), Buffer_createRefConst(oneMtl, sizeof(oneMtl) - 1)
 			)) &&
-			Test_assert(t, "oneStreamCreate", MemoryStream::fromBufferRegion(
+			Test_assert(t, "oneStreamCreate", oxc::MemoryStream::fromBufferRegion(
 				oneInput, guardTypes, oneStream, 0, sizeof(oneMtl) - 1, &t->err
 			))
 		) {
