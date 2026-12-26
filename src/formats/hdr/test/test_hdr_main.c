@@ -58,6 +58,12 @@ OXC3_TEST_MAIN(formats_hdr) {
 	Test_HDRWriteFailedWrites(&t);
 	Test_HDRReadUnalignedOutput(&t);
 
+	Test_HDRReadHeaderValid(&t);
+	Test_HDRReadHeaderExposure(&t);
+	Test_HDRReadHeaderRefused(&t);
+	Test_HDRReadHeaderNullArguments(&t);
+	Test_HDRReadHeaderFailedAlloc(&t);
+
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);
 }

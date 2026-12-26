@@ -98,4 +98,7 @@ void Test_SBFileCreateRefusesFilled(Test *t);
 void Test_SBFileSettingsFlags(Test *t);
 void Test_SBFileStructNameLength(Test *t);
 void Test_SBFilePrintMalformed(Test *t);
+
+void Test_SBFileEqualsEdges(Test *t);
+void Test_ListSBFileFreeUnderlying(Test *t);
 void Test_SBFileVariableReasons(Test *t);

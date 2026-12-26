@@ -88,4 +88,8 @@ void Test_CASerializeEncrypted(Test *t);
 void Test_CASerializeEncryptedTamper(Test *t);
 void Test_CASerializeMultipleFiles(Test *t);
 void Test_CASerializeStreamBacked(Test *t);
+
+void Test_CAFileParent(Test *t);
+
+void Test_CAAddErrors(Test *t);
 void Test_CAAddNames(Test *t);

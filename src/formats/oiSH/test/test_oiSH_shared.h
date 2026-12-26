@@ -173,6 +173,18 @@ void Test_SHFileAddEntryRejectsOtherEntrypointsBinary(Test *t);
 void Test_SHFileReadBadBinaryIdFreesEntry(Test *t);
 void Test_SHFileReadDefineValueBound(Test *t);
 
+void Test_SHRegister_arrayCount(Test *t);
+void Test_SHRegister_isPresentIn(Test *t);
+void Test_SHRegisterRuntime_equals(Test *t);
+void Test_SHRegisterRuntime_hash(Test *t);
+void Test_SHRegisterRuntime_createCopy(Test *t);
+void Test_SHRegisterRuntime_free(Test *t);
+void Test_EGfxTexturePrimitive_fromTextureFormat(Test *t);
+
+void Test_SHEntryIsValidWaveSize(Test *t);
+void Test_ESHExtensionMinShaderModel(Test *t);
+void Test_SHValueStringifyHLSL(Test *t);
+void Test_SHExtensionSetLogNames(Test *t);
 void Test_SHFileReadReasons(Test *t);
 
 static inline Bool Test_SHFileCreate(Test *t, SHFile *sh) {

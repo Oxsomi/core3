@@ -104,6 +104,8 @@ OXC3_TEST_MAIN(formats_oiSB) {
 	Test_SBFileSettingsFlags(&t);
 	Test_SBFileStructNameLength(&t);
 	Test_SBFilePrintMalformed(&t);
+	Test_SBFileEqualsEdges(&t);
+	Test_ListSBFileFreeUnderlying(&t);
 	Test_SBFileVariableReasons(&t);
 
 	BasicAllocator_checkLeakedMem(&t);

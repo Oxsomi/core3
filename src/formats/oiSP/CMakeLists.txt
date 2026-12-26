@@ -36,14 +36,23 @@ target_link_libraries(OxC3_formats_oiSP PUBLIC
 if(EnableTests AND OxC3TestExecutables)
 
 	file(GLOB testsC CONFIGURE_DEPENDS "test/*.c")
+	file(GLOB testsCpp CONFIGURE_DEPENDS "test/*.cpp")
 	file(GLOB testsH CONFIGURE_DEPENDS "test/*.h")
 
 	add_executable(
 		OxC3_formats_oiSP_test
 		${testsC}
+		${testsCpp}
 		${testsH}
 		CMakeLists.txt
 	)
+
+	# GCC 15 link-time optimization merges these structs with their C++ twins; C++ makes a struct with a U8 array
+	# typeless storage, which leaves the merged type without aliasing info and lets GCC move a member store past a copy
+	# of the struct. Reproduced without OxC3 (one C and one C++ file at -O2 -flto).
+	if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+		set_source_files_properties(${testsCpp} PROPERTIES COMPILE_OPTIONS -fno-lto)
+	endif()
 
 	target_link_libraries(OxC3_formats_oiSP_test PUBLIC OxC3_types_container_test_util OxC3_formats_oiSP)
 	set_target_properties(OxC3_formats_oiSP_test PROPERTIES FOLDER Oxsomi/test/formats)

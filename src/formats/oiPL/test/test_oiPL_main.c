@@ -28,6 +28,11 @@
 #include "formats/oiPL/pl_file.h"
 #include "types/container/test/failing_stream.h"
 
+void Test_PLSamplerEnumValues(Test *t);
+void Test_PLSamplerValidateValid(Test *t);
+void Test_PLSamplerValidateRefusals(Test *t);
+void Test_PLListFreeUnderlying(Test *t);
+
 static Bool buildLayout(Test *t, PLFile *pl) {
 
 	if(!Test_assert(t, "create", PLFile_create(EPLSettingsFlags_None, t->alloc, pl, &t->err)))
@@ -608,6 +613,10 @@ OXC3_TEST_MAIN(formats_oiPL) {
 	Test_PLPadding(&t);
 	Test_PLStructure(&t);
 	Test_PLWriteFailures(&t);
+	Test_PLSamplerEnumValues(&t);
+	Test_PLSamplerValidateValid(&t);
+	Test_PLSamplerValidateRefusals(&t);
+	Test_PLListFreeUnderlying(&t);
 	Test_PLWriteLongName(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
