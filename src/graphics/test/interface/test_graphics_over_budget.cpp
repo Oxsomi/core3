@@ -382,8 +382,12 @@ extern "C" void Test_graphicsOverBudget(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 		if (
 			created && shader && gfxtest::computePipelinePush(t, dev, file.list, pipeline, layout) &&
-			c::Test_assert(t, "forbiddenList", dev.createCommandList(4 * c::KIBI, 32, 8, commandList, true, e_rr)) &&
-			c::Test_assert(t, "forbiddenEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
+			c::Test_assert(t, "forbiddenList", dev.createCommandList(
+				4 * c::KIBI, 32, 8, commandList, c::ECommandListFlags_AllowResize, e_rr
+			)) &&
+			c::Test_assert(t, "forbiddenEmptyList", dev.createCommandList(
+				c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+			)) &&
 			c::Test_assert(t, "forbiddenEmptyBegin", emptyList.begin(true, e_rr)) &&
 			c::Test_assert(t, "forbiddenEmptyEnd", emptyList.end(e_rr)) &&
 			c::Test_assert(t, "forbiddenBegin", commandList.begin(true, e_rr))

@@ -107,7 +107,9 @@ extern "C" void Test_graphicsReadOnlyDraw(Test *t, GraphicsDeviceRef *deviceRef)
 			dev.createGraphicsPipeline(
 				info, files, 2, { { "main", 0 }, { "main", 1 } }, "Read-only depth pipeline", pipeline, {}, &layout, e_rr
 			) &&
-			dev.createCommandList(KIBI, 32, 8, commandList, true, e_rr) && commandList.begin(true, e_rr);
+			dev.createCommandList(
+				KIBI, 32, 8, commandList, ECommandListFlags_AllowResize, e_rr
+			) && commandList.begin(true, e_rr);
 
 		if(!Test_assert(t, "setup", created))
 			continue;

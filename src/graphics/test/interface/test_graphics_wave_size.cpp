@@ -76,7 +76,9 @@ static oxc::c::U32 Test_runWaveSize(
 		c::Test_assert(t, "waveSizePipeline", dev.createComputePipeline(
 			file, entry, "Wave size pipeline", pipeline, {}, &layout, e_rr
 		)) &&
-		c::Test_assert(t, "waveSizeList", dev.createCommandList(2 * c::KIBI, 64, 16, commandList, true, e_rr)) &&
+		c::Test_assert(t, "waveSizeList", dev.createCommandList(
+			2 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		c::Test_assert(t, "waveSizeBegin", commandList.begin(true, e_rr))
 	))
 		return 0;
@@ -149,7 +151,9 @@ extern "C" void Test_graphicsWaveSize(oxc::c::Test *t, oxc::c::GraphicsDeviceRef
 
 	if (
 		!(
-		c::Test_assert(t, "waveSizeEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
+		c::Test_assert(t, "waveSizeEmptyList", dev.createCommandList(
+			c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		c::Test_assert(t, "waveSizeEmptyBegin", emptyList.begin(true, e_rr)) &&
 		c::Test_assert(t, "waveSizeEmptyEnd", emptyList.end(e_rr))
 	))

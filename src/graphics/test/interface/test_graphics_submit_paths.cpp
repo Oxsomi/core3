@@ -56,7 +56,9 @@ namespace {
 
 	c::Bool makeEmptyList(c::Test *t, gfx::Device &dev, gfx::CommandList &emptyList) {
 		return
-			c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, emptyList, true, &t->err)) &&
+			c::Test_assert(t, "createList", dev.createCommandList(
+				4 * c::KIBI, 64, 16, emptyList, c::ECommandListFlags_AllowResize, &t->err
+			)) &&
 			c::Test_assert(t, "beginList", emptyList.begin(true, &t->err)) &&
 			c::Test_assert(t, "endList", emptyList.end(&t->err));
 	}
@@ -182,7 +184,9 @@ namespace oxc { namespace gfxtest {
 		oxc::Thread thread;
 		RecordingWait recording = { {}, {}, {}, &list };
 
-		if(!Test_assert(t, "createRecordingList", dev.createCommandList(4 * KIBI, 4, 1, list, true, &t->err)))
+		if(!Test_assert(t, "createRecordingList", dev.createCommandList(
+			4 * KIBI, 4, 1, list, c::ECommandListFlags_AllowResize, &t->err
+		)))
 			return;
 
 		if(Test_assert(t, "recordingWorker", oxc::Thread::init(
@@ -292,7 +296,9 @@ extern "C" void Test_graphicsSubmitSwapchainOnly(oxc::c::Test *t, oxc::c::Graphi
 
 		CommandList commandList;
 
-		if(c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr))) {
+		if(c::Test_assert(t, "createList", dev.createCommandList(
+			4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		))) {
 
 			const c::ImageRange all = {};
 

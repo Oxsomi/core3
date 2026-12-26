@@ -210,10 +210,14 @@ extern "C" void Test_graphicsBindfulSampler(oxc::c::Test *t, oxc::c::GraphicsDev
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(
+		2 * c::KIBI, 32, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -348,10 +352,14 @@ extern "C" void Test_graphicsBindfulCbuffer(oxc::c::Test *t, oxc::c::GraphicsDev
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(
+		2 * c::KIBI, 32, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -471,10 +479,14 @@ extern "C" void Test_graphicsBindfulRwTexture(oxc::c::Test *t, oxc::c::GraphicsD
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(
+		2 * c::KIBI, 32, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -619,10 +631,14 @@ extern "C" void Test_graphicsBindfulArray(oxc::c::Test *t, oxc::c::GraphicsDevic
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(
+		4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -757,10 +773,14 @@ extern "C" void Test_graphicsBindfulSpaces(oxc::c::Test *t, oxc::c::GraphicsDevi
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(
+		2 * c::KIBI, 32, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -932,10 +952,14 @@ extern "C" void Test_graphicsBindfulSharedRegister(oxc::c::Test *t, oxc::c::Grap
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(
+		2 * c::KIBI, 32, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -1100,10 +1124,14 @@ extern "C" void Test_graphicsBindfulSamplerCmp(oxc::c::Test *t, oxc::c::Graphics
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(
+		4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -1287,10 +1315,14 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(
+		2 * c::KIBI, 32, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -1435,10 +1467,14 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(
+		2 * c::KIBI, 32, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -1567,10 +1603,14 @@ static void TestBindful_atomicFloatWithWidth(c::Test *t, gfx::Device &dev, c::Bo
 	)))
 		return;
 
-	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "listCreate", dev.createCommandList(
+		2 * c::KIBI, 32, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
@@ -1868,8 +1908,12 @@ static void Test_bindfulStaticSamplerImpl(oxc::c::Test *t, oxc::c::GraphicsDevic
 		return;
 
 	if (
-		!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)) ||
-		!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr))
+		!Test_assert(t, "listCreate", dev.createCommandList(
+			2 * c::KIBI, 32, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		)) ||
+		!Test_assert(t, "emptyListCreate", dev.createCommandList(
+			c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+		))
 	)
 		return;
 

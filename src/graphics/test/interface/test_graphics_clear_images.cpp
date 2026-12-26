@@ -72,7 +72,9 @@ extern "C" void Test_graphicsClearManyImages(Test *t, GraphicsDeviceRef *deviceR
 
 	gfx::CommandList commandList;
 
-	if(!Test_assert(t, "clearManyList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "clearManyList", dev.createCommandList(
+		4 * KIBI, 64, 16, commandList, ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	Test_assert(t, "clearManyBegin", commandList.begin(true, e_rr));

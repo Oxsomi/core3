@@ -60,7 +60,7 @@ extern "C" void Test_graphicsRenderCallOps(oxc::c::Test *t, oxc::c::GraphicsDevi
 		EDeviceBufferUsage_None, EGraphicsResourceFlag_None, "Render call copy dst", 64, dst, nullptr, e_rr
 	));
 
-	Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr));
+	Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr));
 
 	if(!target || !indirect || !src || !dst || !commandList)
 		return;

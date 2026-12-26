@@ -39,6 +39,7 @@
 #include "types/base/string_read.h"
 #include "types/base/mathi.h"
 #include "types/base/constants.h"
+#include "types/base/atomic.h"
 
 TListImpl(TextureDescriptorRange);
 TListImpl(BufferDescriptorRange);
@@ -554,6 +555,9 @@ Bool DescriptorTableRef_unsetDescriptors(
 		));
 
 	gotoIfError3(clean, DescriptorTable_unsetDescriptorsExt(tablePtr, bindId, arrayId, count, e_rr));
+
+	GraphicsDevice *device = GraphicsDeviceRef_ptr(DescriptorHeapRef_ptr(tablePtr->parent)->device);
+	tablePtr->writeId = (U64) AtomicI64_inc(&device->tableWriteIds);
 
 	if(b.count > 1)
 		for (U64 i = arrayId; i < arrayId + count; ++i) {
@@ -1181,6 +1185,7 @@ Bool DescriptorTableRef_setDescriptors(
 
 	gotoIfError3(clean, DescriptorTableRef_unsetDescriptors(table, bindId, arrayId, darr->length, e_rr));
 	gotoIfError3(clean, DescriptorTable_setDescriptorsExt(tablePtr, bindId, arrayId, darr, e_rr));
+	tablePtr->writeId = (U64) AtomicI64_inc(&device->tableWriteIds);
 
 	if(maintainRef)
 		for(U64 j = 0; j < darr->length; ++j) {

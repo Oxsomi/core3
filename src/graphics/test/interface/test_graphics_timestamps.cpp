@@ -79,12 +79,16 @@ extern "C" void Test_graphicsTimestamps(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 	CommandList commandList, emptyList;
 
-	if(!c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!c::Test_assert(t, "createList", dev.createCommandList(
+		4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	//The empty frames that follow the timed one carry no work, so nothing re-runs while the result is waited out.
 
-	if(!c::Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!c::Test_assert(t, "createEmptyList", dev.createCommandList(
+		c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+	)))
 		return;
 
 	c::Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
@@ -189,7 +193,9 @@ extern "C" void Test_graphicsTimestamps(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	{
 		CommandList growList;
 
-		if(!c::Test_assert(t, "createGrowList", dev.createCommandList(128 * c::KIBI, 4 * c::KIBI, 16, growList, true, e_rr)))
+		if(!c::Test_assert(t, "createGrowList", dev.createCommandList(
+			128 * c::KIBI, 4 * c::KIBI, 16, growList, c::ECommandListFlags_AllowResize, e_rr
+		)))
 			return;
 
 		const c::U32 growInserts = GRAPHICS_TIMESTAMP_QUERIES + 4;          //Just past the initial capacity

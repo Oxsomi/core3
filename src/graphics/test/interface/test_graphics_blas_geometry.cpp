@@ -270,13 +270,17 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 
 	if (
 		!(
-		Test_assert(t, "geometryEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
+		Test_assert(t, "geometryEmptyList", dev.createCommandList(
+			c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 
 		//The readback submits this one, so it has to be a CLOSED list rather than only an allocated one
 
 		Test_assert(t, "geometryEmptyBegin", emptyList.begin(true, e_rr)) &&
 		Test_assert(t, "geometryEmptyEnd", emptyList.end(e_rr)) &&
-		Test_assert(t, "geometryBuildList", dev.createCommandList(4 * c::KIBI, 64, 16, buildList, true, e_rr)) &&
+		Test_assert(t, "geometryBuildList", dev.createCommandList(
+			4 * c::KIBI, 64, 16, buildList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "geometryBuildBegin", buildList.begin(true, e_rr))
 	))
 		return;
@@ -311,7 +315,9 @@ extern "C" void Test_graphicsBlasGeometry(oxc::c::Test *t, oxc::c::GraphicsDevic
 		Test_assert(t, "geometryPipeline", dev.createComputePipeline(
 			file.list, "main", "Multi geometry pipeline", pipeline, {}, &pipelineLayout, e_rr
 		)) &&
-		Test_assert(t, "geometryTraceList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) &&
+		Test_assert(t, "geometryTraceList", dev.createCommandList(
+			4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "geometryBegin", commandList.begin(true, e_rr))
 	))
 		return;
@@ -392,7 +398,9 @@ namespace {
 
 		if (
 			!(
-			Test_assert(t, "scratchTraceList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)) &&
+			Test_assert(t, "scratchTraceList", dev.createCommandList(
+				4 * c::KIBI, 64, 16, commandList, c::ECommandListFlags_AllowResize, e_rr
+			)) &&
 			Test_assert(t, "scratchTraceBegin", commandList.begin(true, e_rr))
 		))
 			return false;
@@ -607,10 +615,14 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 
 	if (
 		!(
-		Test_assert(t, "scratchEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)) &&
+		Test_assert(t, "scratchEmptyList", dev.createCommandList(
+			c::KIBI, 16, 8, emptyList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "scratchEmptyBegin", emptyList.begin(true, e_rr)) &&
 		Test_assert(t, "scratchEmptyEnd", emptyList.end(e_rr)) &&
-		Test_assert(t, "scratchBuildList", dev.createCommandList(4 * c::KIBI, 64, 16, buildList, true, e_rr)) &&
+		Test_assert(t, "scratchBuildList", dev.createCommandList(
+			4 * c::KIBI, 64, 16, buildList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "scratchBuildBegin", buildList.begin(true, e_rr))
 	))
 		return;
@@ -651,7 +663,9 @@ extern "C" void Test_graphicsBlasScratch(oxc::c::Test *t, oxc::c::GraphicsDevice
 
 	if (
 		!(
-		Test_assert(t, "scratchRefitList", dev.createCommandList(4 * c::KIBI, 64, 16, refitList, true, e_rr)) &&
+		Test_assert(t, "scratchRefitList", dev.createCommandList(
+			4 * c::KIBI, 64, 16, refitList, c::ECommandListFlags_AllowResize, e_rr
+		)) &&
 		Test_assert(t, "scratchRefitBegin", refitList.begin(true, e_rr))
 	))
 		return;
