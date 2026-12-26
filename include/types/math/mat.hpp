@@ -113,6 +113,11 @@ namespace oxc {
 			return c::F32x4x4_inverse(m, &result.m);
 		}
 
+		//False if the matrix is projective or has a scale of 0, leaving the outputs untouched
+		[[nodiscard]] bool decompose(F32x4 &scale, c::QuatF32 &rotation, F32x4 &translate) const noexcept {
+			return c::F32x4x4_decompose(m, &scale.handle(), &rotation, &translate.handle());
+		}
+
 		//Builders
 
 		[[nodiscard]] static F32x4x4 scale(const F32x4 &s) noexcept { return c::F32x4x4_scale(s.handle()); }
@@ -143,6 +148,12 @@ namespace oxc {
 			const F32x4 &scale, const F32x4 &eulerRad, const F32x4 &translate
 		) noexcept {
 			return c::F32x4x4_transformSRT(scale.handle(), eulerRad.handle(), translate.handle());
+		}
+
+		[[nodiscard]] static F32x4x4 transformSRTQuat(
+			const F32x4 &scale, const c::QuatF32 &rotation, const F32x4 &translate
+		) noexcept {
+			return c::F32x4x4_transformSRTQuat(scale.handle(), rotation, translate.handle());
 		}
 
 		[[nodiscard]] static F32x4x4 view(const F32x4 &position, const F32x4 &eulerRad) noexcept {
