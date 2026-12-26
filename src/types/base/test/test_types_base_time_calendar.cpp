@@ -91,6 +91,8 @@ extern "C" void Test_timeCalendar(oxc::c::Test *t) {
 	Test_assert(t, "month 0", timeCalendarDate(2024, 0, 15, 0, 0, 0, 0) == U64_MAX);
 	Test_assert(t, "month 13", timeCalendarDate(2024, 13, 15, 0, 0, 0, 0) == U64_MAX);
 	Test_assert(t, "day 0", timeCalendarDate(2024, 6, 0, 0, 0, 0, 0) == U64_MAX);
+	Test_assert(t, "NULL date", Time::date(nullptr, false) == U64_MAX);
+	Test_assert(t, "getDate without a date", !Time::getDate(0, nullptr, false));
 
 	//The last representable timestamp is U64_MAX - 1; U64_MAX itself is the error value.
 
@@ -189,6 +191,27 @@ extern "C" void Test_timeCalendar(oxc::c::Test *t) {
 	rolloverOk &= Time::getDate(86400000000000ULL, &back, false) && timeCalendarDateEq(&back, &nextDay);
 
 	Test_assert(t, "day rollover timestamps", rolloverOk);
+
+	const Date lastNs = { 709551615, 2554, 7, 21, 23, 34, 33, 0 };
+
+	Test_assert(t, "getDate U64_MAX", Time::getDate(U64_MAX, &back, false) && timeCalendarDateEq(&back, &lastNs));
+
+	//Time_clocksElapsed read between two clock readings is bracketed by them.
+
+	const U64 first = Time::clocks();
+	const U64 second = Time::clocks();
+	const I64 elapsed = Time::clocksElapsed(first);
+	const U64 third = Time::clocks();
+
+	Test_assert(t, "clocksElapsed is bracketed by the surrounding readings",
+		elapsed >= (I64) (second - first) && elapsed <= (I64) (third - first)
+	);
+
+	//Time_dns is the signed difference between two stamps.
+
+	Test_assert(t, "dns of equal stamps", Time::dns(123456789, 123456789) == 0);
+	Test_assert(t, "dns forward", Time::dns(5, 10) == 5);
+	Test_assert(t, "dns backward", Time::dns(10, 5) == -5);
 
 	//Time_format writes the fixed width ISO 8601 UTC text; the expected texts come from
 	// Python's datetime module.

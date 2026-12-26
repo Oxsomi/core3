@@ -23,27 +23,47 @@
 #pragma once
 #include "types/test/test.h"
 
+//web without pthreads can't spawn threads, so the threaded job queue rows are skipped there.
+#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+	#define OXC3_TEST_JOBQUEUE_THREADS 1
+#else
+	#define OXC3_TEST_JOBQUEUE_THREADS 4
+#endif
+
 void Test_string(Test *test);
 void Test_stringOps(Test *test);   //CharString beyond number conversion
 void Test_containerBuffer(Test *test);
 void Test_filePaths(Test *test);    //File_resolve / File_makeRelative
 void Test_list(Test *test);
+void Test_genericListCreate(Test *test);
+void Test_genericListRefs(Test *test);
+void Test_genericListSort(Test *test);
+void Test_genericListSortString(Test *test);
+void Test_genericListSortCustom(Test *test);
+void Test_listBasicSort(Test *test);
+void Test_listBasicUnderlying(Test *test);
 void Test_hashIndex(Test *test);
 void Test_hashSet(Test *test);
 void Test_jobQueue(Test *test);
 void Test_jobQueueLanes(Test *test);
-void Test_hpp(Test *test);          //Defined in the C++ TU test_types_container_hpp.cpp
-void Test_hppWrappers(Test *test);  //Defined in the C++ TU test_types_container_hpp_wrappers.cpp
+void Test_jobQueueDestructor(Test *test);
+void Test_jobQueueWrapperCallback(Test *test);
+void Test_hpp(Test *test);
+void Test_hppWrappers(Test *test);
 void Test_bigInt(Test *test);
 void Test_u128(Test *test);
 void Test_aes128gcm(Test *test);
 void Test_aes256gcm(Test *test);
+void Test_bufferEncryptAuto(Test *test);
 void Test_sha256(Test *test);
 void Test_sha512(Test *test);       //Defined in the C++ TU test_types_container_sha512.cpp
 void Test_sha384(Test *test);       //Defined in the C++ TU test_types_container_sha512.cpp
 void Test_crc32c(Test *test);
+void Test_bufferCrcUtf(Test *test);
 void Test_md5(Test *test);
 void Test_memoryStream(Test *test);
+void Test_streamCursorResizeCache(Test *test);
+void Test_streamWriteDispatch(Test *test);
 void Test_rangeStream(Test *test);
 void Test_encryptionStream(Test *test);
 void Test_textureFormat(Test *test);
