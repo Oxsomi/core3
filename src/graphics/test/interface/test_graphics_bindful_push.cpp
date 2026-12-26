@@ -576,3 +576,40 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 			Test_assert(t, "pushTextureResults", match);
 		}
 }
+
+extern "C" void Test_graphicsBindfulPushNameCount(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::gfx;
+	using namespace oxc::c;
+
+	Error *e_rr = &t->err;
+	Test_setModule(t, "Bindful/pushNameCount");
+
+	Device dev = Device::share(deviceRef);
+	OwnedSHFile shader(dev.alloc());
+
+	if(!TestShaders_loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_pushdesc.oiSH", &shader.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping push name count tests");
+		return;
+	}
+
+	const U32 entryId = TestShaders_entry(t, deviceRef, &shader.list, "main");
+
+	if(entryId == U32_MAX)
+		return;
+
+	//More names than a layout can have push descriptors; only the last one exists in the shader
+
+	OwnedLayoutInfo layoutInfo(dev.alloc()), pushInfo(dev.alloc());
+
+	const Bool detected = dev.detectLayout(
+		shader.list, entryId, layoutInfo.list, nullptr, nullptr,
+		{ "name0", "name1", "name2", "name3", "name4", "name5", "name6", "name7", "params" },
+		&pushInfo.list, EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
+	);
+
+	Test_assert(t, "detect", detected);
+	Test_assert(t, "pushBindings", pushInfo.list.bindings.length == 1);
+	Test_assert(t, "otherBindings", layoutInfo.list.bindings.length == 1);
+}

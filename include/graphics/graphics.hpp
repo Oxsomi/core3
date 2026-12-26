@@ -1502,6 +1502,12 @@ namespace oxc {
 			}
 		};
 
+		template<> struct OwnedListFree<c::ListCharString> {
+			static void run(c::ListCharString *l, const c::Allocator *alloc) noexcept {
+				c::ListCharString_free(l, alloc);
+			}
+		};
+
 		template<typename T>
 		struct OwnedList {
 
@@ -2338,18 +2344,15 @@ namespace oxc {
 				c::Error *e_rr = nullptr
 			) noexcept {
 
-				c::CharString names[OXC3_MAX_PUSH_DESCRIPTORS];
-				c::ListCharString nameList{};
+				const c::U64 count = pushDescriptorNames.size();
+				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
+				OwnedList<c::ListCharString> nameList(alloc);
 
-				const c::U64 count =
-					pushDescriptorNames.size() < OXC3_MAX_PUSH_DESCRIPTORS ?
-					pushDescriptorNames.size() : OXC3_MAX_PUSH_DESCRIPTORS;
+				if(count && !c::ListCharString_resize(&nameList.list, count, alloc, e_rr))
+					return false;
 
 				for(c::U64 i = 0; i < count; ++i)
-					names[i] = name(pushDescriptorNames.begin()[i]);
-
-				if(count)
-					(void) c::ListCharString_createRefConst(names, count, &nameList, nullptr);
+					nameList.list.ptrNonConst[i] = name(pushDescriptorNames.begin()[i]);
 
 				const c::CharString pushName = pushConstantName ? name(pushConstantName) : c::CharString{};
 
@@ -2358,7 +2361,7 @@ namespace oxc {
 
 				return c::GraphicsDeviceRef_detectLayoutFromEntry(
 					handle(), &binary, entrypoint, flags, detectFlags,
-					count ? &nameList : nullptr,
+					count ? &nameList.list : nullptr,
 					pushConstantName ? &pushName : nullptr,
 					pushConstantOut,
 					&info,
