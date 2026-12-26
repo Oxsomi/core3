@@ -160,4 +160,22 @@ if(EnableTests AND OxC3TestExecutables)
 		DATA   ${plinttstData}
 	)
 
+	# Leaks on purpose: ctest passes it only when the platform cleanup reports the leak.
+
+	add_executable(
+		OxC3_platforms_leak_report_check
+		test/leak_report/test_platforms_leak_report.cpp
+		CMakeLists.txt
+	)
+
+	target_link_libraries(OxC3_platforms_leak_report_check PUBLIC OxC3_platforms OxC3_types_test)
+	set_target_properties(OxC3_platforms_leak_report_check PROPERTIES FOLDER Oxsomi/test/platforms)
+
+	oxc3_add_test_run(
+		NAME        OxC3_platforms_leak_report_check
+		FOLDER      Oxsomi/test/platforms
+		NO_EXPECT
+		EXPECT_LEAK
+	)
+
 endif()

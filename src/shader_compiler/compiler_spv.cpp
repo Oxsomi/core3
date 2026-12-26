@@ -890,6 +890,7 @@ extern "C" Bool Compiler_getUniqueEntrypointsSPIRV(
 	}
 
 clean:
+	spvReflectDestroyShaderModule(&spvMod);
 	return s_uccess;
 }
 

@@ -193,16 +193,24 @@ jobs:
       cancel-in-progress: ${{ !inputs.self_hosted }}
 
     # Only meaningful for a job that built with -asan/-ubsan, harmless (empty) everywhere else.
-    # LeakSanitizer is off on purpose: the suites already assert their own allocation counts return to zero
-    # (the "NoLeaks" checks), while lavapipe, DXC and the ICD loader leak by design at exit and would paint
-    # every run red. abort_on_error/halt_on_error are what make a finding fail the step instead of scrolling by.
+    #
+    # Leak detection runs on the Linux sanitizer legs, with third-party leaks suppressed; detect_leaks is 0 on the
+    # other legs. Apple clang's AddressSanitizer has no LeakSanitizer, so the macOS jobs built without sanitizers
+    # run every suite under Apple's leaks tool instead. On every OS, Windows included, a ctest suite also fails when the
+    # engine reports leaked allocations at the platform cleanup.
+    #
     # detect_odr_violation=0: OxC3 deliberately links its core static libs into both the executable and a
     # shared module (the shader compiler .so/.dylib, dynamic graphics), so a file-scope global like
     # SHA256_STATE exists once per module. Those copies are identical, but ASan's ODR checker sees two
     # registrations of the same symbol and aborts; the "violation" is an artifact of that linking, not a bug.
 
     env:
-      ASAN_OPTIONS: ${{ inputs.sanitizers && 'detect_leaks=0:abort_on_error=1:detect_odr_violation=0' || '' }}
+      ASAN_OPTIONS: ${{ inputs.sanitizers && format('detect_leaks={0}:abort_on_error=1:detect_odr_violation=0', inputs.os == 'linux' && '1' || '0') || '' }}
+
+      # Third-party leaks to ignore on the Linux sanitizer legs, for what this job runs outside the test harness.
+
+      LSAN_OPTIONS: ${{ inputs.sanitizers && inputs.os == 'linux' && format('suppressions={0}/cmake/lsan_suppressions.txt', github.workspace) || '' }}
+
       UBSAN_OPTIONS: ${{ inputs.sanitizers && 'print_stacktrace=1:halt_on_error=1' || '' }}
 
       # Spelled to a literal either way: an empty value is a switch nobody set, and the suite reads it as off.
@@ -740,6 +748,29 @@ jobs:
       # It also snapshots: the deployed copy is taken out of the conan cache at build time, so the SIMD
       # fallback build below (which reuses the same output directory) cannot overwrite what gets uploaded.
 
+      # A leak checker that never reports looks exactly like a clean run, so a leg with leak detection on first
+      # shows that its compiler's runtime has one: a program that leaks on purpose, built with the compiler the
+      # build uses and run under this job's options, has to fail with a LeakSanitizer report.
+
+      - name: Check that LeakSanitizer reports a leak
+        if: inputs.sanitizers && inputs.os == 'linux'
+        shell: bash
+        env:
+          BUILD_FLAGS: ${{ inputs.build_flags }}
+        run: |
+          cc=gcc
+          case " $BUILD_FLAGS " in *" -compiler clang "*) cc=clang ;; *" -compiler gcc "*) cc=gcc ;; esac
+          printf '%s\n' '#include <stdlib.h>' 'void *volatile kept;' \
+            'int main() { for(int i = 0; i < 16; ++i) kept = malloc(64); kept = 0; return 0; }' > "$RUNNER_TEMP/leak.c"
+          "$cc" -fsanitize=address -g -o "$RUNNER_TEMP/leak" "$RUNNER_TEMP/leak.c"
+          if "$RUNNER_TEMP/leak" 2> "$RUNNER_TEMP/leak.log" ||
+            ! grep -q "LeakSanitizer: detected memory leaks" "$RUNNER_TEMP/leak.log"; then
+            cat "$RUNNER_TEMP/leak.log"
+            echo "::error::$cc's AddressSanitizer reported no leak with detect_leaks=1, so this leg cannot check for leaks"
+            exit 1
+          fi
+          grep "SUMMARY" "$RUNNER_TEMP/leak.log"
+
       # With handoff set, Debug and Release each hand their tree off as soon as it is built, under the name their step
       # gives it, and run their own ctest pass afterwards.
       # A build that hands off skips the SIMD fallback: SIMD only changes code on the CPU, so its device suites on
@@ -749,6 +780,33 @@ jobs:
       - name: Build Debug
         if: inputs.os != 'android' && inputs.os != 'web'
         run: ${{ inputs.python_cmd }} ${{ inputs.measure_memory && format('tools/build_memory.py {0}', inputs.python_cmd) || '' }} build.py -mode Debug -tests True -ctest True ${{ inputs.build_flags }} ${{ inputs.upload_prebuilts && '-deploy prebuilt' || '' }} ${{ inputs.ctest_flags }} ${{ inputs.handoff != '' && format('-handoff "{0}/debug"', inputs.handoff) || '' }}
+
+      # Apple's leaks tool reads the allocation stacks MallocStackLogging records, so the suites run as built.
+      # It first has to report a program that leaks on purpose, so a tool that finds nothing can't pass for a clean run.
+      # The one leak left in is a DXC output blob created under hlsl::DxcCreateBlob, which every shader compile leaks.
+
+      - name: Check for leaks with Apple's leaks tool
+        if: inputs.os == 'macos' && !inputs.sanitizers
+        shell: bash
+        run: |
+          printf '%s\n' '#include <stdlib.h>' 'void *volatile kept;' \
+            'int main() { for(int i = 0; i < 16; ++i) kept = malloc(64); kept = 0; return 0; }' > "$RUNNER_TEMP/leak.c"
+          clang -g -o "$RUNNER_TEMP/leak" "$RUNNER_TEMP/leak.c"
+          rc=0
+          MallocStackLogging=1 leaks --atExit -- "$RUNNER_TEMP/leak" > "$RUNNER_TEMP/leak.log" 2>&1 || rc=$?
+          # leaks can leave the program it examined stopped, which would keep the job from finishing.
+          pid=$(grep -oE '^Process [0-9]+:' "$RUNNER_TEMP/leak.log" | head -n 1 | grep -oE '[0-9]+' || true)
+          if [ -n "$pid" ]; then kill -CONT "$pid" 2>/dev/null || true; kill -KILL "$pid" 2>/dev/null || true; fi
+          if [ "$rc" = 0 ] || ! grep -Eq "leaks? for" "$RUNNER_TEMP/leak.log" ||
+            grep -Eq ": 0 leaks for" "$RUNNER_TEMP/leak.log"; then
+            cat "$RUNNER_TEMP/leak.log"
+            echo "::error::leaks reported nothing for a program that leaks on purpose (rc $rc), so this job cannot check for leaks"
+            exit 1
+          fi
+          grep -E "leaks? for" "$RUNNER_TEMP/leak.log"
+          ctest --test-dir build/Debug/*/*/build/Debug --show-only=json-v1 > "$RUNNER_TEMP/tests.json" 2>/dev/null ||
+            ctest --test-dir "$(dirname "$(find build -name CTestTestfile.cmake -path '*Debug*' | head -n 1)")" --show-only=json-v1 > "$RUNNER_TEMP/tests.json"
+          ${{ inputs.python_cmd }} .github/leaks_check.py "$RUNNER_TEMP/tests.json"
 
       - name: Build Release
         if: inputs.os != 'android' && inputs.os != 'web'
