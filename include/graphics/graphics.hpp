@@ -1712,11 +1712,12 @@ namespace oxc {
 				c::Error *e_rr
 			) noexcept {
 
+				const c::GraphicsDeviceInfo ownInfo = info;        //info can be from result
 				result = Device();
 				c::GraphicsDeviceRef *raw = nullptr;
 
 				if(!c::GraphicsDeviceRef_create(
-					instance.handle(), &info, flags, bufferingMode, bindlessLayout, reservedDescriptors, pipelineCache,
+					instance.handle(), &ownInfo, flags, bufferingMode, bindlessLayout, reservedDescriptors, pipelineCache,
 					&raw, e_rr
 				))
 					return false;
