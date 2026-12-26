@@ -27,6 +27,8 @@ void Test_flpF16(Test *test);
 void Test_flpF32(Test *test);
 void Test_flpF64(Test *test);
 void Test_flpRoundTrip(Test *test);
+void Test_flpNarrow(Test *test);
+void Test_flpRoundTripExhaustive(Test *test);
 void Test_floatType(Test *test);
 void Test_pack(Test *test);
 void Test_packNaN(Test *test);
