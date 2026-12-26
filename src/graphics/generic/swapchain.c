@@ -140,6 +140,41 @@ clean:
 	return s_uccess;
 }
 
+Bool SwapchainRef_getState(SwapchainRef *swapchainRef, SwapchainState *state, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!swapchainRef || swapchainRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_Swapchain)
+		retError(clean, Error_nullPointer(0, "SwapchainRef_getState()::swapchain is required"));
+
+	if(!state)
+		retError(clean, Error_nullPointer(1, "SwapchainRef_getState()::state is required"));
+
+	Swapchain *swapchain = SwapchainRef_ptr(swapchainRef);
+	UnifiedTexture *base = &swapchain->base;
+
+	const ELockAcquire acq = SpinLock_lock(&swapchain->lock, U64_MAX);
+
+	if(acq < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "SwapchainRef_getState() couldn't lock swapchain"));
+
+	*state = (SwapchainState) {
+		.versionId = swapchain->versionId,
+		.size = I32x2_create2(base->width, base->height),
+		.format = (ETextureFormatId) base->textureFormatId,
+		.presentMode = swapchain->presentMode,
+		.orientation = swapchain->orientation,
+		.requiresManualComposite = swapchain->requiresManualComposite
+	};
+
+	if(acq == ELockAcquire_Acquired)
+		SpinLock_unlock(&swapchain->lock);
+
+clean:
+
+	return s_uccess;
+}
+
 void Swapchain_free(void *swapchainGeneric, const Allocator *alloc) {
 
 	Swapchain *swapchain = (Swapchain*) swapchainGeneric;

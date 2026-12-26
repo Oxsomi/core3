@@ -32,6 +32,7 @@
 #include <stdlib.h>
 
 #include "test_graphics_shared.hpp"
+#include "types/math/vec2i.hpp"
 
 namespace oxc { namespace c {
 	#include "types/base/string_base.h"
@@ -97,6 +98,63 @@ namespace {
 
 		for(oxc::c::U64 i = 0; i * 4 + 4 <= result->length; ++i)
 			result->mismatches += texels[i] != texels[0];
+	}
+}
+
+namespace stateProbe {
+
+	using namespace oxc;
+	using namespace oxc::c;
+
+	void check(Test *t, gfx::Swapchain &swapchain, Window *window) {
+
+		const oxc::I32x2 size(1024, 768);
+		const Bool windowResized = Window_resizeCPUBuffer(window, false, size.handle(), &t->err);
+
+		if(!Test_assert(t, "resizeWindow", windowResized))
+			return;
+
+		const Bool swapchainResized = swapchain.resize(&t->err);
+
+		if(!Test_assert(t, "resizeSwapchain", swapchainResized))
+			return;
+
+		//Values the call has to replace
+
+		SwapchainState state{};
+		state.presentMode = ESwapchainPresentMode_Fifo;
+		state.orientation = 1;
+		state.requiresManualComposite = true;
+
+		const Bool read = swapchain.state(state, &t->err);
+
+		Test_assert(t, "getState", read);
+		Test_assert(t, "stateVersionId", state.versionId == 1);
+		Test_assert(t, "stateSize", oxc::I32x2(state.size) == size);
+		Test_assert(t, "stateFormat", state.format == ETextureFormatId_RGBA8);
+		Test_assert(t, "statePresentMode", state.presentMode == ESwapchainPresentMode_None);
+		Test_assert(t, "stateOrientation", !state.orientation);
+		Test_assert(t, "stateManualComposite", !state.requiresManualComposite);
+
+		Error err = Error_none();
+		const Bool readNullState = SwapchainRef_getState(swapchain.handle(), NULL, &err);
+
+		Test_assert(t, "nullStateRefused", !readNullState);
+		Test_assert(t, "nullStateError",
+			err.genericError == EGenericError_NullPointer && err.paramId == 1 && !err.errorSubId
+		);
+
+		err = Error_none();
+		state.versionId = 7;
+
+		const Bool readNullSwapchain = SwapchainRef_getState(NULL, &state, &err);
+
+		Test_assert(t, "nullSwapchainRefused", !readNullSwapchain);
+		Test_assert(t, "nullSwapchainError",
+			err.genericError == EGenericError_NullPointer && !err.paramId && !err.errorSubId
+		);
+
+		Test_assert(t, "nullSwapchainKeepsState", state.versionId == 7);
 	}
 }
 
@@ -314,6 +372,8 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 				}
 			}
 		}
+
+		stateProbe::check(t, swapchain, window);
 
 		//Before the window, since the swapchain holds a WEAK reference to it.
 

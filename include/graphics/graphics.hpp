@@ -503,6 +503,13 @@ namespace oxc {
 			[[nodiscard]] c::Bool resize(c::Error *e_rr = nullptr) noexcept {
 				return c::SwapchainRef_resize(handle(), e_rr);
 			}
+
+			//One locked read of what the swapchain is right now, so size, format and versionId agree with each
+			// other; out is untouched when this fails.
+
+			[[nodiscard]] c::Bool state(c::SwapchainState &out, c::Error *e_rr = nullptr) noexcept {
+				return c::SwapchainRef_getState(handle(), &out, e_rr);
+			}
 		};
 
 		class Sampler : public Handle<c::Sampler> {
@@ -1606,6 +1613,13 @@ namespace oxc {
 
 			[[nodiscard]] c::U64 completedSubmitId() const noexcept {
 				return c::GraphicsDeviceRef_getCompletedSubmitId(handle());
+			}
+
+			//The id the next submit takes, so a pull or a dirty upload can be tied to it before that submit runs;
+			// another thread's submit moves it.
+
+			[[nodiscard]] c::U64 nextSubmitId() const noexcept {
+				return c::GraphicsDeviceRef_getNextSubmitId(handle());
 			}
 
 			//The api is the instance's, not the device info's; the device holds a ref on the instance for its

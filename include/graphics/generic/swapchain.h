@@ -103,6 +103,17 @@ static_assert(
 	"UnifiedTexture has to end Swapchain exactly, the texture images are addressed relative to it"
 );
 
+//One locked read of what a swapchain is right now, so that version, size and format agree with each other.
+
+typedef struct SwapchainState {
+	U64 versionId;            //The same value unifiedTexture(&version) gives; grows on a resize or format change
+	I32x2 size;
+	ETextureFormatId format;
+	ESwapchainPresentMode presentMode;
+	U16 orientation;
+	Bool requiresManualComposite;
+} SwapchainState;
+
 #define SWAPCHAIN_VERSIONING 3        //How many swapchain images should be requested, should always be 3
 #define SWAPCHAIN_MAX_DELTA 2         //How many swapchain images extra can be available (important for android devices)
 #define SWAPCHAIN_MAX_IMAGES (SWAPCHAIN_VERSIONING + SWAPCHAIN_MAX_DELTA)
@@ -121,6 +132,10 @@ Bool GraphicsDeviceRef_createSwapchain(
 );
 
 Bool SwapchainRef_resize(SwapchainRef *swapchain, Error *e_rr);
+
+//Fills state under the swapchain's own lock (never the device lock); state is untouched when this fails.
+
+Bool SwapchainRef_getState(SwapchainRef *swapchain, SwapchainState *state, Error *e_rr);
 
 #ifdef __cplusplus
 	}

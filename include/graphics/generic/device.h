@@ -437,6 +437,11 @@ const GraphicsObjectTypes *GraphicsDeviceRef_getTypes(GraphicsDeviceRef *device)
 U64 GraphicsDeviceRef_getSubmitId(GraphicsDeviceRef *deviceRef);
 U64 GraphicsDeviceRef_getCompletedSubmitId(GraphicsDeviceRef *deviceRef);
 
+//The id the next submit takes, so a pull or a dirty upload can be tied to it before that submit runs;
+// another thread's submit moves it, and a bad ref reads 0.
+
+U64 GraphicsDeviceRef_getNextSubmitId(GraphicsDeviceRef *deviceRef);
+
 //Fills info with the layout OxC3 uses by default, so a caller can start from it rather than from nothing.
 //The bindings own no memory the caller has to free beyond what DescriptorLayoutInfo_free releases.
 //isSpirv selects the SPIRV spaces and bindings (Vulkan) instead of the DXIL ones (D3D12),

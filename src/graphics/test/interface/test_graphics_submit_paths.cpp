@@ -137,6 +137,53 @@ namespace {
 	}
 }
 
+namespace ticketProbe {
+
+	using namespace oxc;
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+
+	void check(Test *t, Device &dev) {
+
+		const U64 ticket = dev.nextSubmitId();
+
+		Test_assert(t, "nullDeviceHasNoTicket", !GraphicsDeviceRef_getNextSubmitId(NULL));
+		Test_assert(t, "nextIsSubmitPlusOne", ticket == dev.submitId() + 1);
+
+		const U32 words[4] = { 1, 2, 3, 4 };
+		auto data = Buffer_createRefConst(words, sizeof(words));
+		gfx::DeviceBuffer upload;
+
+		const Bool uploaded = dev.createBufferData(
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "Ticket upload", &data, upload, nullptr, &t->err
+		);
+
+		if(!Test_assert(t, "createUpload", uploaded))
+			return;
+
+		const Bool submitted = dev.submit({}, {}, 0, 0, &t->err);
+
+		Test_assert(t, "submitUpload", submitted);
+		Test_assert(t, "submitTakesTicket", dev.submitId() == ticket);
+
+		gfx::CommandList unclosed;
+		const Bool created = dev.createCommandList(4 * KIBI, 64, 16, unclosed, true, &t->err);
+
+		if(!Test_assert(t, "createCommandList", created))
+			return;
+
+		Error err = Error_none();
+		const Bool submittedUnclosed = dev.submit({ &unclosed }, {}, 0, 0, &err);
+
+		Test_assert(t, "unclosedListRefused", !submittedUnclosed);
+		Test_assert(t, "unclosedListError",
+			err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && !err.errorSubId
+		);
+
+		Test_assert(t, "refusedSubmitKeepsTicket", dev.nextSubmitId() == ticket + 1);
+	}
+}
+
 namespace oxc { namespace gfxtest {
 
 	using namespace c;
@@ -589,6 +636,10 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 				c::Test_assert(t, "retriedUploadIntact", match);
 			}
 		}
+
+		//After the breadcrumb rows: its submits move fifId, which they read as the failed frame's slot.
+
+		ticketProbe::check(t, dev);
 	}
 
 clean:

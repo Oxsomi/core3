@@ -281,6 +281,7 @@ For a binary that uses an extension OxC3 doesn't recognize yet, such as a vendor
 - instance; owning instance.
 - info; physical device.
 - submitId; counter of how many times submit was called (can be used as frame id).
+- `GraphicsDeviceRef_getNextSubmitId` / `Device::nextSubmitId()`; submitId + 1, the id the next submit takes, to tie a pull or a dirty upload to that submit before it runs. Exact while one thread submits; a submit refused before it starts (an unclosed command list) takes no id.
 - lastSubmit, firstSubmit; used to track when a submit was called.
 - pendingResources, resourcesInFlight; used to track if resources are dirty, in flight (in use on the GPU) and if they need updates in the next submit. resourcesInFlight is a `HashSetRefPtr` per frame.
 - allocator; used to allocate memory.
@@ -911,6 +912,15 @@ if(w->type != EWindowType_Virtual)
 
 RefPtr_dec(&swapchain);
 ```
+
+### State snapshot
+
+Use `SwapchainRef_getState(swapchain, &state, e_rr)` or C++ `swapchain.state(out)` during concurrent resize.
+It copies versionId, size, format, presentMode, orientation and requiresManualComposite while holding the swapchain lock.
+The output stays unchanged on failure. Separate calls to `size()` and `format()` are unlocked.
+`unifiedTexture(&version)` captures the size, format and version together.
+
+On a virtual swapchain `presentMode`, `orientation` and `requiresManualComposite` stay zero: a mode and a transform are picked by the backend's swapchain creation, which a virtual swapchain has no use for.
 
 ### Window lifetime (weak reference)
 

@@ -3334,9 +3334,15 @@ const GraphicsObjectTypes *GraphicsDeviceRef_getTypes(GraphicsDeviceRef *device)
 	return GraphicsDevice_getTypes(GraphicsDeviceRef_ptr(device));
 }
 
+typedef enum ESubmitCounter {
+	ESubmitCounter_Submit,
+	ESubmitCounter_Completed,
+	ESubmitCounter_Next
+} ESubmitCounter;
+
 //Both counters are written under the device lock by a submit or a wait, so the reads take that lock too.
 
-static U64 GraphicsDeviceRef_getCounter(GraphicsDeviceRef *deviceRef, Bool completed) {
+static U64 GraphicsDeviceRef_getCounter(GraphicsDeviceRef *deviceRef, ESubmitCounter counterId) {
 
 	if(!deviceRef || deviceRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		return 0;
@@ -3347,7 +3353,13 @@ static U64 GraphicsDeviceRef_getCounter(GraphicsDeviceRef *deviceRef, Bool compl
 	if(acq < ELockAcquire_Success)
 		return 0;
 
-	const U64 counter = completed ? device->completedSubmitId : device->submitId;
+	U64 counter = device->submitId;
+
+	if(counterId == ESubmitCounter_Completed)
+		counter = device->completedSubmitId;
+
+	else if(counterId == ESubmitCounter_Next)
+		++counter;
 
 	if(acq == ELockAcquire_Acquired)
 		SpinLock_unlock(&device->lock);
@@ -3356,11 +3368,15 @@ static U64 GraphicsDeviceRef_getCounter(GraphicsDeviceRef *deviceRef, Bool compl
 }
 
 U64 GraphicsDeviceRef_getSubmitId(GraphicsDeviceRef *deviceRef) {
-	return GraphicsDeviceRef_getCounter(deviceRef, false);
+	return GraphicsDeviceRef_getCounter(deviceRef, ESubmitCounter_Submit);
 }
 
 U64 GraphicsDeviceRef_getCompletedSubmitId(GraphicsDeviceRef *deviceRef) {
-	return GraphicsDeviceRef_getCounter(deviceRef, true);
+	return GraphicsDeviceRef_getCounter(deviceRef, ESubmitCounter_Completed);
+}
+
+U64 GraphicsDeviceRef_getNextSubmitId(GraphicsDeviceRef *deviceRef) {
+	return GraphicsDeviceRef_getCounter(deviceRef, ESubmitCounter_Next);
 }
 
 Bool GraphicsDeviceRef_listShaderTargets(
