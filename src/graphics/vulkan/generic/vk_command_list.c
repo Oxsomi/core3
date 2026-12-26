@@ -83,6 +83,29 @@ static inline Bool addResolveImage(AttachmentInfoInternal attachment, VkRenderin
 
 void GraphicsDevice_rebindDescriptors(GraphicsDevice *device, VkCommandBuffer commandBuffer);
 
+//A push replaces the sets its layout uses: a table bound with another layout and the default sets have to
+// be bound again.
+
+static void VkCommandBufferState_pushedOver(VkCommandBufferState *temp, U8 bindPointId, VkPipelineLayout layout) {
+
+	temp->defaultDescriptorsBound = false;
+
+	if(temp->lastBoundLayout[bindPointId] != layout) {
+		temp->lastBoundTable[bindPointId] = NULL;
+		temp->lastBoundLayout[bindPointId] = VK_NULL_HANDLE;
+	}
+}
+
+//A table bind replaces the sets a push with another layout used, so that push has to go out again.
+
+static void VkCommandBufferState_boundOver(VkCommandBufferState *temp, U8 bindPointId, VkPipelineLayout layout) {
+
+	if(temp->lastPushDescLayout[bindPointId] != layout) {
+		temp->pushDescriptorsEmitted[bindPointId] = false;
+		temp->lastPushDescLayout[bindPointId] = VK_NULL_HANDLE;
+	}
+}
+
 //Binding can fail when creating a texture view or allocating a set for emulated push descriptors.
 
 static Bool VkCommandBufferState_bindDescriptors(
@@ -108,10 +131,7 @@ static Bool VkCommandBufferState_bindDescriptors(
 			GraphicsDevice_rebindDescriptors(device, temp->buffer);
 			temp->defaultDescriptorsBound = true;
 
-			for(U8 i = 0; i < 3; ++i) {
-				temp->lastBoundTable[i] = NULL;
-				temp->lastBoundLayout[i] = VK_NULL_HANDLE;
-			}
+			VkCommandBufferState_resetEmissionTrackers(temp);
 		}
 
 		return true;
@@ -164,6 +184,8 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 		temp->lastBoundLayout[bindPointId] = *layoutExt;
 		temp->lastBoundTable[bindPointId] = NULL;
+
+		VkCommandBufferState_boundOver(temp, bindPointId, *layoutExt);
 
 		//Binding against a custom layout disturbs what the default layout had bound.
 
@@ -218,6 +240,8 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 		temp->pushDescriptorsEmitted[bindPointId] = true;
 		temp->lastPushDescLayout[bindPointId] = *layoutExt;
+
+		VkCommandBufferState_pushedOver(temp, bindPointId, *layoutExt);
 	}
 
 	//Caller push descriptors go out here for the same reasons, with buffers, textures and acceleration
@@ -362,6 +386,8 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 		temp->pushDescriptorsEmitted[bindPointId] = true;
 		temp->lastPushDescLayout[bindPointId] = *layoutExt;
+
+		VkCommandBufferState_pushedOver(temp, bindPointId, *layoutExt);
 	}
 
 	//A layout without bindings has nothing to emit at all.
@@ -390,6 +416,8 @@ static Bool VkCommandBufferState_bindDescriptors(
 
 	temp->lastBoundTable[bindPointId] = temp->boundDescriptorTable;
 	temp->lastBoundLayout[bindPointId] = *layoutExt;
+
+	VkCommandBufferState_boundOver(temp, bindPointId, *layoutExt);
 
 	for (U64 j = 0, k = 0; j < tableExt->bindCommands; ++j) {
 

@@ -181,6 +181,8 @@ extern "C" void Test_graphicsConfigVariants(
 			"configDynamicSamplersCreate"
 		);
 
+		//This flag's bindless array lives in set 0 as well, the set a caller's push descriptors go into.
+
 		if(dynamicSamplers) {
 
 			using namespace oxc::c;
@@ -199,6 +201,7 @@ extern "C" void Test_graphicsConfigVariants(
 			Test_assert(t, "configComparisonSampler", created && !sampler.data()->bindlessDescriptorTable);
 
 			Test_graphicsBindlessSampler(t, dynamicSamplers.handle());
+			Test_graphicsBindfulPushRebind(t, dynamicSamplers.handle());
 			Test_setModule(t, "GraphicsDevice/configVariants");
 
 			//A layout with only an array for comparison samplers

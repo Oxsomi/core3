@@ -235,6 +235,8 @@ extern "C" void Test_graphicsBufferBindless(oxc::c::Test *t, oxc::c::GraphicsDev
 
 extern "C" void Test_graphicsBindlessInterleave(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
+	using namespace oxc::c;
+
 	c::Test_setModule(t, "Bindless/interleave");
 
 	gfx::Device dev = gfx::Device::share(deviceRef);
@@ -276,15 +278,15 @@ extern "C" void Test_graphicsBindlessInterleave(oxc::c::Test *t, oxc::c::Graphic
 		return;
 
 	c::DescriptorHeapInfo heapInfo{};
-	heapInfo.maxBuffersRW = 4;
-	heapInfo.maxDescriptorTables = 2;
+	heapInfo.maxBuffersRW = 6;
+	heapInfo.maxDescriptorTables = 3;
 
 	gfx::DescriptorHeap heap;
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Bindful interleave heap", heap, e_rr)))
 		return;
 
-	gfx::DescriptorTable tableA, tableB;
+	gfx::DescriptorTable tableA, tableB, tableC;
 
 	if(!Test_assert(t, "tableACreate", heap.createTable(
 		layout, "Bindful interleave table A", tableA, (c::EDescriptorTableFlags) 0, e_rr
@@ -296,6 +298,11 @@ extern "C" void Test_graphicsBindlessInterleave(oxc::c::Test *t, oxc::c::Graphic
 	)))
 		return;
 
+	if(!Test_assert(t, "tableCCreate", heap.createTable(
+		layout, "Bindful interleave table C", tableC, (EDescriptorTableFlags) 0, e_rr
+	)))
+		return;
+
 	c::U32 srcData[64];
 
 	for(c::U32 i = 0; i < 64; ++i)
@@ -303,7 +310,7 @@ extern "C" void Test_graphicsBindlessInterleave(oxc::c::Test *t, oxc::c::Graphic
 
 	c::Buffer srcRef = c::Buffer_createRefConst(srcData, sizeof(srcData));
 
-	gfx::DeviceBuffer src, dstA, dstB, bindlessOut;
+	gfx::DeviceBuffer src, dstA, dstB, dstC, bindlessOut;
 
 	if(!Test_assert(t, "srcCreate", dev.createBufferData(
 		c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
@@ -324,6 +331,11 @@ extern "C" void Test_graphicsBindlessInterleave(oxc::c::Test *t, oxc::c::Graphic
 	)))
 		return;
 
+	if(!Test_assert(t, "dstCCreate", dev.createBuffer(
+		EDeviceBufferUsage_None, writeBacked, "Bindful interleave dst C", 64 * sizeof(U32), dstC, nullptr, e_rr
+	)))
+		return;
+
 	if(!Test_assert(t, "bindlessOutCreate", dev.createBuffer(
 		c::EDeviceBufferUsage_None,
 		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWriteBindless | c::EGraphicsResourceFlag_CPUBacked),
@@ -331,18 +343,21 @@ extern "C" void Test_graphicsBindlessInterleave(oxc::c::Test *t, oxc::c::Graphic
 	)))
 		return;
 
-	//Neither table holds a reference of its own, so their descriptors go back before the buffers do.
+	//No table holds a reference of its own, so their descriptors go back before the buffers do.
 
-	gfxtest::TableGuard tableGuard{ { &tableA, &tableB } };
+	gfxtest::TableGuard tableGuard{ { &tableA, &tableB, &tableC } };
 
 	const c::Descriptor srcDesc = c::Descriptor_buffer(src.handle(), 0, 0, NULL, 0);
 	const c::Descriptor dstADesc = c::Descriptor_buffer(dstA.handle(), 0, 0, NULL, 0);
 	const c::Descriptor dstBDesc = c::Descriptor_buffer(dstB.handle(), 0, 0, NULL, 0);
+	const Descriptor dstCDesc = Descriptor_buffer(dstC.handle(), 0, 0, NULL, 0);
 
 	Test_assert(t, "setSrcA", tableA.setByName("input", srcDesc, 0, false, e_rr));
 	Test_assert(t, "setDstA", tableA.setByName("output", dstADesc, 0, false, e_rr));
 	Test_assert(t, "setSrcB", tableB.setByName("input", srcDesc, 0, false, e_rr));
 	Test_assert(t, "setDstB", tableB.setByName("output", dstBDesc, 0, false, e_rr));
+	Test_assert(t, "setSrcC", tableC.setByName("input", srcDesc, 0, false, e_rr));
+	Test_assert(t, "setDstC", tableC.setByName("output", dstCDesc, 0, false, e_rr));
 
 	c::PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.bindings = layout.handle();
@@ -375,11 +390,12 @@ extern "C" void Test_graphicsBindlessInterleave(oxc::c::Test *t, oxc::c::Graphic
 	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
 	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
-	const c::Transition transitions[4] = {
+	const Transition transitions[5] = {
 		{ .resource = src.handle(),         .stage = c::EPipelineStage_Compute },
 		{ .resource = dstA.handle(),        .stage = c::EPipelineStage_Compute, .isWrite = true },
 		{ .resource = dstB.handle(),        .stage = c::EPipelineStage_Compute, .isWrite = true },
-		{ .resource = bindlessOut.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true }
+		{ .resource = bindlessOut.handle(), .stage = EPipelineStage_Compute, .isWrite = true },
+		{ .resource = dstC.handle(),        .stage = EPipelineStage_Compute, .isWrite = true }
 	};
 
 	//Custom, then custom again, then default, all in one scope.
@@ -438,6 +454,164 @@ extern "C" void Test_graphicsBindlessInterleave(oxc::c::Test *t, oxc::c::Graphic
 				allMatch &= a[i] == i * 2 + 1 && o[i] == 0xC0DE0000u + i && b[i] == i * 2 + 1;
 
 			Test_assert(t, "interleaveResults", allMatch);
+		}
+	}
+
+	//A push-only layout beside the table layout: its dispatches overwrite the set indices the table's
+	// sets use, which is what the second command list below interleaves with them.
+
+	gfxtest::OwnedSHFile pushFile(dev.alloc());
+
+	if(!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_pushdesc.oiSH", pushFile.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping bindful interleave tests");
+		return;
+	}
+
+	const U32 pushEntryId = gfxtest::entry(t, dev, pushFile.list, "main");
+
+	if(pushEntryId == U32_MAX)
+		return;
+
+	gfxtest::OwnedLayoutInfo pushInfo(dev.alloc());
+
+	if(!Test_assert(t, "detectPushLayout", dev.detectLayout(
+		pushFile.list, pushEntryId, layoutInfo.list, nullptr, nullptr, { "params", "output" }, &pushInfo.list,
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0, e_rr
+	)))
+		return;
+
+	gfx::DescriptorLayout pushDescLayout;
+	gfx::PipelineLayout pushDescPipelineLayout;
+	gfx::Pipeline pushPipeline;
+
+	if(!Test_assert(t, "pushDescLayoutCreate", dev.createDescriptorLayout(
+		pushInfo.list, "Push order descriptor layout", pushDescLayout, e_rr
+	)))
+		return;
+
+	PipelineLayoutInfo pushDescLayoutInfo{};
+	pushDescLayoutInfo.pushDescriptors = pushDescLayout.handle();
+
+	if(!Test_assert(t, "pushDescPipelineLayoutCreate", dev.createPipelineLayout(
+		pushDescLayoutInfo, "Push order pipeline layout", pushDescPipelineLayout, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "pushPipelineCreate", dev.createComputePipeline(
+		pushFile.list, "main", "Push order pipeline", pushPipeline, {}, &pushDescPipelineLayout, e_rr
+	)))
+		return;
+
+	const U32 pushParamData[64] = { 3, 7 };
+
+	auto pushParamRef = Buffer_createRefConst(pushParamData, sizeof(pushParamData));
+
+	gfx::DeviceBuffer pushParams, pushOut;
+
+	if(!Test_assert(t, "pushParamsCreate", dev.createBufferData(
+		EDeviceBufferUsage_Uniform, EGraphicsResourceFlag_None,
+		"Push order params", &pushParamRef, pushParams, nullptr, e_rr
+	)))
+		return;
+
+	if(!Test_assert(t, "pushOutCreate", dev.createBuffer(
+		EDeviceBufferUsage_None, writeBacked, "Push order output", 64 * sizeof(U32), pushOut, nullptr, e_rr
+	)))
+		return;
+
+	const Descriptor pushParamDesc = Descriptor_buffer(pushParams.handle(), 0, 0, nullptr, 0);
+	const Descriptor pushOutDesc = Descriptor_buffer(pushOut.handle(), 0, 0, nullptr, 0);
+
+	const U32 zeroData[64] = {};
+
+	auto zeroRef = Buffer_createRefConst(zeroData, sizeof(zeroData));
+
+	gfx::DeviceBuffer zeros;
+
+	if(!Test_assert(t, "zerosCreate", dev.createBufferData(
+		EDeviceBufferUsage_None, EGraphicsResourceFlag_None,
+		"Bindless interleave zeros", &zeroRef, zeros, nullptr, e_rr
+	)))
+		return;
+
+	//A second command list, whose trackers begin fresh: the table and push dispatches interleave here.
+
+	gfx::CommandList pushOrderList;
+
+	if(!Test_assert(t, "pushOrderListCreate", dev.createCommandList(4 * KIBI, 64, 16, pushOrderList, true, e_rr)))
+		return;
+
+	Test_assert(t, "pushOrderBegin", pushOrderList.begin(true, e_rr));
+
+	//A binds tableC, P pushes over its set, dstC is zeroed, and A2 binds tableC again, so only a real
+	// re-bind fills dstC.
+
+	{
+		gfx::CommandScope scope = pushOrderList.scope({ transitions[0], transitions[4] }, 1, {}, e_rr);
+		Test_assert(t, "tableOrderScopeA", (Bool) scope);
+		Test_assert(t, "tableOrderBindHeap", scope.bindDescriptorHeap(heap, e_rr));
+		Test_assert(t, "tableOrderBindTable", scope.bindDescriptorTable(tableC, e_rr));
+		Test_assert(t, "tableOrderPipelineA", scope.setComputePipeline(bindfulPipeline, e_rr));
+		Test_assert(t, "tableOrderDispatchA", scope.dispatch1D(1, e_rr));
+		Test_assert(t, "tableOrderScopeAEnd", scope.end(e_rr));
+	}
+
+	{
+		gfx::CommandScope scope = pushOrderList.scope({ transitions[0], transitions[1], transitions[4] }, 2, {}, e_rr);
+		Test_assert(t, "tableOrderScopeP", (Bool) scope);
+		Test_assert(t, "tableOrderPipelineP", scope.setComputePipeline(pushPipeline, e_rr));
+		Test_assert(t, "tableOrderSetPush", scope.setPushDescriptors({ pushParamDesc, pushOutDesc }, e_rr));
+		Test_assert(t, "tableOrderDispatchP", scope.dispatch1D(1, e_rr));
+		Test_assert(t, "tableOrderScopePEnd", scope.end(e_rr));
+	}
+
+	{
+		gfx::CommandScope scope = pushOrderList.scope({}, 3, {}, e_rr);
+		Test_assert(t, "tableOrderScopeZero", (Bool) scope);
+		Test_assert(t, "tableOrderZeroCopy", scope.copyBuffer(zeros, dstC, { 0, 0, 64 * sizeof(U32) }, e_rr));
+		Test_assert(t, "tableOrderScopeZeroEnd", scope.end(e_rr));
+	}
+
+	{
+		gfx::CommandScope scope = pushOrderList.scope({ transitions[0], transitions[4] }, 4, {}, e_rr);
+		Test_assert(t, "tableOrderScopeA2", (Bool) scope);
+		Test_assert(t, "tableOrderBindHeap2", scope.bindDescriptorHeap(heap, e_rr));
+		Test_assert(t, "tableOrderBindTable2", scope.bindDescriptorTable(tableC, e_rr));
+		Test_assert(t, "tableOrderPipelineA2", scope.setComputePipeline(bindfulPipeline, e_rr));
+		Test_assert(t, "tableOrderDispatchA2", scope.dispatch1D(1, e_rr));
+		Test_assert(t, "tableOrderScopeA2End", scope.end(e_rr));
+	}
+
+	Test_assert(t, "tableOrderEnd", pushOrderList.end(e_rr));
+
+	if(gfxtest::submitAndWait(t, dev, pushOrderList)) {
+
+		const Bool okOut = gfxtest::pullBuffer(t, dev, emptyList, pushOut);
+
+		if(okOut) {
+
+			const U32 *out = (const U32*) pushOut.data()->cpuData.ptr;
+
+			Bool outMatch = true;
+
+			for(U32 i = 0; i < 64; ++i)
+				outMatch &= out[i] == i * pushParamData[0] + pushParamData[1];
+
+			Test_assert(t, "tableOrderOutput", outMatch);
+		}
+
+		const Bool okC = gfxtest::pullBuffer(t, dev, emptyList, dstC);
+
+		if(okC) {
+
+			const U32 *cOut = (const U32*) dstC.data()->cpuData.ptr;
+
+			Bool tableOutputMatch = true;
+
+			for(U32 i = 0; i < 64; ++i)
+				tableOutputMatch &= cOut[i] == i * 2 + 1;
+
+			Test_assert(t, "tableOrderTableOutput", tableOutputMatch);
 		}
 	}
 }
