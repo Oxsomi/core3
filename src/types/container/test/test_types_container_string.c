@@ -26,6 +26,7 @@
 #include "types/base/type_id.h"
 #include "types/container/string.h"
 #include "types/container/string_helper.h"
+#include "types/container/test/failing_allocator.h"
 
 #include <locale.h>
 
@@ -187,40 +188,12 @@ static void Test_stringDecimal(Test *t) {
 		Test_print(t, "CharString_formatDecimal locale test ran in the C locale only (no decimal comma locale installed)");
 }
 
-typedef struct StringFailAllocator {
-	const Allocator *alloc;
-	U64 calls, live;
-} StringFailAllocator;
-
-static Bool StringFail_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
-
-	Bool s_uccess = true;
-	StringFailAllocator *state = (StringFailAllocator*) allocator;
-
-	if(++state->calls == 2)
-		retError(clean, Error_outOfMemory(0, "StringFail_alloc() injected suffix allocation failure"));
-
-	gotoIfError3(clean, state->alloc->alloc(state->alloc->ptr, length, output, e_rr));
-	++state->live;
-
-clean:
-	return s_uccess;
-}
-
-static void StringFail_free(void *allocator, Buffer buffer) {
-
-	StringFailAllocator *state = (StringFailAllocator*) allocator;
-
-	state->alloc->free(state->alloc->ptr, buffer);
-	--state->live;
-}
-
 static void Test_stringHLSLFailure(Test *t) {
 
 	Test_setModule(t, "CharString HLSL allocation failure");
 
-	StringFailAllocator state = { .alloc = t->alloc };
-	const Allocator alloc = { .ptr = &state, .alloc = StringFail_alloc, .free = StringFail_free };
+	FailingAllocator state;
+	const Allocator alloc = FailingAllocator_create(&state, t->alloc, 2);
 	CharString result = CharString_createNull();
 	Error err = Error_none();
 
