@@ -1,0 +1,12 @@
+{
+ "extensions": [
+  ".txt"
+ ],
+ "banned": [
+  {
+   "name": "getenv",
+   "pattern": "\\bgetenv\\s*\\(",
+   "message": "call the platform env wrapper, not {}"
+  }
+ ]
+}
