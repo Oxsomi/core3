@@ -192,10 +192,13 @@ static const TestCapabilityShader testCapabilityShaders[] = {
 
 	//Plain 64 bit integer maths, gated only on I64 so it still runs on a device that has the type without the
 	// atomic, which the entry above skips entirely.
+	//The other words check fixedPointFromFloat around zero; see the shader.
 	{
 		"//OxC3_gtest/test_shaders/test_caps_i64.oiSH", "i64",
 		c::EGraphicsFeatures_None, (c::EGraphicsDataTypes) (c::EGraphicsDataTypes_I64), c::ESHExtension_I64,
-		{ { 0, TEST_CAPS_SUM_64 } }, 1,
+		{
+			{ 0, TEST_CAPS_SUM_64 }, { 4, 0 }, { 8, 0 }, { 12, 0 }, { 16, 0x00000400u }
+		}, 5,
 		false, false
 	},
 

@@ -67,4 +67,20 @@ void main(U32 i : SV_DispatchThreadID) {
 	}
 
 	setAtUniform<U32>(_push.output, 0, total);
+
+	//A -1/32 coordinate is below the first step, so it has to encode and pack like 0.
+	//-1/16 and +1/16 are the first step each way and have to sum to 1 << 42.
+
+	const U64x3 subStep = fixedPointFromFloat(F32x3(-0.03125, 1.0, 2.0));
+	const U64x3 subStepZero = fixedPointFromFloat(F32x3(0.0, 1.0, 2.0));
+	const U64x3 step = fixedPointFromFloat(F32x3(-0.0625, 0.0, 0.0)) + fixedPointFromFloat(F32x3(0.0625, 0.0, 0.0));
+
+	const U32x4 checkWords = U32x4(
+		(U32) (subStep.x >> 32),
+		(U32) subStep.x,
+		any(fixedPointPack(subStep) != fixedPointPack(subStepZero)) ? 1 : 0,
+		(U32) (step.x >> 32)
+	);
+
+	setAtUniform<U32x4>(_push.output, 4, checkWords);
 }
