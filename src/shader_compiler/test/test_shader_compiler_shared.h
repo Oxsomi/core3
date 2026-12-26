@@ -23,6 +23,10 @@
 #pragma once
 #include "types/test/test.h"
 
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
 typedef struct Buffer Buffer;
 typedef struct ListBuffer ListBuffer;
 typedef struct SHFile SHFile;
@@ -101,3 +105,7 @@ Bool writeOiSH(const Allocator *alloc, const SHFile *file, Buffer *out, Error *e
 
 //Verify a produced oiSH buffer round-trips: read it, serialize it back, and require byte-for-byte identity.
 Bool oiSHRoundtrips(const Allocator *alloc, Buffer produced, Error *e_rr);
+
+#ifdef __cplusplus
+	}
+#endif

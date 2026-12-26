@@ -30,9 +30,7 @@ namespace oxc { namespace c {
 	#include "shader_compiler/compiler.h"
 	#include "formats/gfx_util/gfx_util.h"
 
-	extern "C" {
-		#include "test_shader_compiler_shared.h"
-	}
+	#include "test_shader_compiler_shared.h"
 }}
 
 OXC_BIND_LIST_UNDERLYING(ListCharString, ListCharString_freeUnderlying(&l, &a))
@@ -75,10 +73,9 @@ extern "C" void Test_shaderCompilerTargets(Test *t) {
 	}
 
 	const C8 *source =
-		"[shader(\"vertex\")]\n"
-		"float4 main([[vk::location(0)]] float2 p : TEXCOORD0, [[vk::location(2)]] float4 c : TEXCOORD2) : SV_Position {\n"
-		"\treturn float4(p, 0, 1) + c;\n"
-		"}\n";
+		"[shader(\"vertex\")] "
+		"float4 main([[vk::location(0)]] float2 p : TEXCOORD0, [[vk::location(2)]] float4 c : TEXCOORD2) : SV_Position { "
+		"return float4(p, 0, 1) + c; }";
 
 	const auto compile = [&](const C8 *src, const C8 *name, U8 mode, oxc::SHFile &file) {
 		List<ListBuffer> out(*t->alloc);
