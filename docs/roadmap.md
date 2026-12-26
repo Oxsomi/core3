@@ -126,7 +126,7 @@ Roughly ordered by how often the gap bites.
   way, and the material stays hidden in the per-triangle word. What is missing is a stable sort by material
   index with the index stream permuted to match, and a first/count per material that a consumer hands
   straight to the BLAS geometry list. It belongs in the reader, since it is the same work for every consumer
-  and the cache-order pass below has to run after it. The ranges have nowhere to live in the flat form today,
+  and MeshFlat_optimizeVertexCache has to run after it. The ranges have nowhere to live in the flat form today,
   so the form grows a submesh table before the sort has anywhere to put its result.
 - **The mesh readers still pay per record where they could pay per block.** The binary PLY path now decodes
   in place out of the cursor's window against a plan resolved once per element, and the sink stages records
@@ -238,22 +238,9 @@ Roughly ordered by how often the gap bites.
 
   So: the two sequential outputs become `StreamRef` like every other reader output, the indices become a
   cursor read, and the positions take a cursor whose window is large enough that a coherent index list hits it
-  (which is what the cache-order pass below is for). A source that cannot seek materializes positions alone
+  (which is what MeshFlat_optimizeVertexCache is for). A source that cannot seek materializes positions alone
   and says so, rather than the caller materializing all four. The win is that a 28M triangle mesh can have its
   normals and words derived without 670 MB of host residency, on the path where the device is not doing it.
-
-- **Cache-order the flat mesh.** A pass over a reader's flat output, in types/mesh beside the readers, that
-  reorders triangles for the post-transform reuse cache and then renumbers vertices in first-use order. The
-  cache is a small FIFO on both vendors, AMD's the narrower, so the order is found by simulating one: Forsyth's
-  linear-time scoring (a vertex scores high near the front of the simulated cache and high when few of its
-  triangles remain, the three newest slots score flat so the greedy pick does not degenerate into a strip) or
-  Tipsify; meshoptimizer's optimizeVertexCache followed by optimizeVertexFetch is the reference. A random order
-  transforms two to three vertices per triangle, an ordered one about 0.65, and a vertex-bound pass
-  follows that ratio. The order also decides how coherent per-triangle data is for coherent rays and
-  how well AMD's BLAS builder pairs edge-sharing triangles. Sort into material runs first, stably, so a raster
-  twin's one draw per run keeps its ranges. Needs the whole index list, so it is a pass after the read and not
-  a read flag. Ships with a test that reports the simulated miss ratio before and after on a known mesh and has
-  been seen to fail on an unordered input.
 
 - **Multi thread command recording.** Scope recording is thread independent but encoding is not: the thread id is
   hardcoded to 0 and every list is encoded into one API command buffer per submit (`//TODO: Multi thread command

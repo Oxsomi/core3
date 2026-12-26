@@ -542,6 +542,18 @@ Bool MeshFlat_computeNormals(const MeshFlat *mesh, const Allocator *alloc, Error
 
 Bool MeshFlat_computeWords(const MeshFlat *mesh, U32 material, Error *e_rr);
 
+//Orders the faces for a vertex cache of cacheSize entries (0 = 16) without moving a face across a run of
+// equal material. The indices and triangles are rewritten in place.
+Bool MeshFlat_optimizeVertexCache(const MeshFlat *mesh, U32 cacheSize, const Allocator *alloc, Error *e_rr);
+
+//Number the vertices by the order the triangles first use them, carrying the positions and the attributes
+// along and remapping the indices. The mesh is rewritten in place, so its streams are not const references.
+Bool MeshFlat_optimizeVertexFetch(const MeshFlat *mesh, const Allocator *alloc, Error *e_rr);
+
+//The average cache miss ratio (misses per triangle) of a FIFO cache of cacheSize entries (0 = 16).
+//This only reads the mesh.
+Bool MeshFlat_simulateCache(const MeshFlat *mesh, U32 cacheSize, const Allocator *alloc, F32 *acmr, Error *e_rr);
+
 #ifdef __cplusplus
 	}
 #endif
