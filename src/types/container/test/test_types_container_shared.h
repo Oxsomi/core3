@@ -42,6 +42,7 @@ void Test_sha256(Test *test);
 void Test_sha512(Test *test);       //Defined in the C++ TU test_types_container_sha512.cpp
 void Test_sha384(Test *test);       //Defined in the C++ TU test_types_container_sha512.cpp
 void Test_crc32c(Test *test);
+void Test_containerAdler32(Test *test);
 void Test_md5(Test *test);
 void Test_memoryStream(Test *test);
 void Test_rangeStream(Test *test);
