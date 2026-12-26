@@ -64,6 +64,7 @@ void Test_graphicsStencilDraw(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsClearManyImages(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsDescriptorTable(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsDescriptorAccounting(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsDescriptorCounter(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBindlessDescriptor(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsBufferBindless(Test *t, GraphicsDeviceRef *deviceRef);
@@ -240,6 +241,8 @@ void Test_graphicsWaveSize(Test *t, GraphicsDeviceRef *deviceRef);
 //adapter rather than a device the suite already created.
 
 void Test_graphicsConfigVariants(Test *t, GraphicsInstanceRef *instRef, const GraphicsDeviceInfo *info);
+
+void Test_graphicsDescriptorAccountingBindless(Test *t, GraphicsInstanceRef *instRef, const GraphicsDeviceInfo *info);
 
 //An upload source that refuses every read and counts them (test_graphics_refusing_stream.c)
 

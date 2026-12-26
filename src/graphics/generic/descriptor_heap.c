@@ -22,6 +22,7 @@
 
 #include "graphics/generic/interface.h"
 #include "graphics/generic/descriptor_heap.h"
+#include "graphics/generic/descriptor_heap_internal.h"
 #include "graphics/generic/device.h"
 #include "types/container/ref_ptr.h"
 #include "types/base/string_base.h"
@@ -42,6 +43,71 @@ void DescriptorHeap_free(void *heapGeneric, const Allocator *alloc) {
 
 	if(!(heap->info.flags & EDescriptorHeapFlags_InternalWeakDeviceRef))
 		RefPtr_dec(&heap->device);
+}
+
+void GraphicsDescriptorHeap_accountLayout(const DescriptorLayoutInfo *layout, U64 *counts) {
+
+	for(U64 i = 0; i < EDescriptorAccount_Count; ++i)
+		counts[i] = 0;
+
+	for(U64 i = 0; i < layout->bindings.length; ++i) {
+
+		const DescriptorBinding b = layout->bindings.ptr[i];
+		const EGfxRegisterType type = (EGfxRegisterType)(b.registerType & EGfxRegisterType_TypeMask);
+		const Bool isWrite = (b.registerType & EGfxRegisterType_IsWrite) != 0;
+
+		switch(type) {
+
+			case EGfxRegisterType_Sampler:
+			case EGfxRegisterType_SamplerComparisonState:
+				counts[EDescriptorAccount_Samplers] += b.count;
+				break;
+
+			case EGfxRegisterType_AccelerationStructure:
+				counts[EDescriptorAccount_AccelerationStructures] += b.count;
+				break;
+
+			case EGfxRegisterType_SubpassInput:
+				counts[EDescriptorAccount_InputAttachments] += b.count;
+				break;
+
+			case EGfxRegisterType_ConstantBuffer:
+				counts[EDescriptorAccount_ConstantBuffers] += b.count;
+				break;
+
+			default:
+
+				if(type >= EGfxRegisterType_TextureStart && type <= EGfxRegisterType_TextureEnd) {
+
+					if(b.registerType & EGfxRegisterType_IsCombinedSampler)
+						counts[EDescriptorAccount_CombinedSamplers] += b.count;
+
+					if(isWrite)
+						counts[EDescriptorAccount_TexturesRW] += b.count;
+
+					else counts[EDescriptorAccount_Textures] += b.count;
+				}
+
+				//Every remaining buffer kind, readable or writable, comes out of the same pool
+
+				else if(type >= EGfxRegisterType_BufferStart && type < EGfxRegisterType_AccelerationStructure)
+					counts[EDescriptorAccount_BuffersRW] += b.count;
+
+				break;
+		}
+	}
+}
+
+void GraphicsDescriptorHeap_accountCapacity(const DescriptorHeapInfo *info, U64 *capacity) {
+
+	capacity[EDescriptorAccount_Textures] = info->maxTextures;
+	capacity[EDescriptorAccount_TexturesRW] = info->maxTexturesRW;
+	capacity[EDescriptorAccount_BuffersRW] = info->maxBuffersRW;
+	capacity[EDescriptorAccount_ConstantBuffers] = info->maxConstantBuffers;
+	capacity[EDescriptorAccount_Samplers] = info->maxSamplers;
+	capacity[EDescriptorAccount_AccelerationStructures] = info->maxAccelerationStructures;
+	capacity[EDescriptorAccount_InputAttachments] = info->maxInputAttachments;
+	capacity[EDescriptorAccount_CombinedSamplers] = info->maxCombinedSamplers;
 }
 
 Bool GraphicsDeviceRef_createDescriptorHeap(
@@ -95,6 +161,14 @@ Bool GraphicsDeviceRef_createDescriptorHeap(
 	if(!info->maxDescriptorTables)
 		retError(clean, Error_invalidOperation(
 			0, "GraphicsDeviceRef_createDescriptorHeap()::info contains maxDescriptorTables of 0"
+		));
+
+	//A table can take four descriptor sets, and the set count of a heap has to fit in a U32
+
+	if(info->maxDescriptorTables > U32_MAX / 4)
+		retError(clean, Error_outOfBounds(
+			1, info->maxDescriptorTables, U32_MAX / 4,
+			"GraphicsDeviceRef_createDescriptorHeap()::info.maxDescriptorTables can't exceed U32_MAX / 4"
 		));
 
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(dev);

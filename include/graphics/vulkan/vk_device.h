@@ -28,6 +28,7 @@
 #include "types/container/list_basic_types.h"
 #include "types/math/vec4.h"
 #include "types/base/platform_types.h"
+#include "types/base/lock.h"
 
 #if _PLATFORM_TYPE == PLATFORM_WINDOWS       //For fallback to query memory usage
 	#define UNICODE
@@ -471,8 +472,9 @@ typedef struct VkCommandBufferState {
 } VkCommandBufferState;
 
 typedef struct VkDescriptorHeap {
+	SpinLock lock;
 	VkDescriptorPool pool;
-	U64 padding;
+	U64 padding[7];
 } VkDescriptorHeap;
 
 typedef struct VkDescriptorLayout {
