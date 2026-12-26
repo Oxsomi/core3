@@ -119,6 +119,10 @@ namespace oxc {
 
 			c::Bool terminate() noexcept { return c::Window_terminate(self); }
 
+			[[nodiscard]] c::Bool setCursorShape(c::ECursorShape shape, c::Error *e_rr = nullptr) noexcept {
+				return c::Window_setCursorShape(self, shape, e_rr);
+			}
+
 			//The per-window state slot:
 			// sized by createWindow's userData, zero-initialised by the C side.
 			//Returns nullptr rather than reinterpreting nothing when none was requested.

@@ -2057,6 +2057,7 @@ void Test_platformsWindowCopyResize(Test *t);
 void Test_platformsWindowDeviceHpp(Test *t);
 
 void Test_platformsWindowStoreHpp(Test *t);
+void Test_platformsCursorShapes(Test *t);
 
 // -- entry point ---------------------------------------------------------------
 
@@ -2119,6 +2120,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsEnvHpp(&t);
 	Test_platformsManagerHpp(&t);
 	Test_platformsWindowSaveHpp(&t);
+	Test_platformsCursorShapes(&t);
 
 	#if _PLATFORM_TYPE == PLATFORM_WEB
 		Test_webStackTraceGeneration(&t);
