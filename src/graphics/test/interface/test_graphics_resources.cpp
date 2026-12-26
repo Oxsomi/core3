@@ -1059,3 +1059,151 @@ extern "C" void Test_graphicsShaderReflection(oxc::c::Test *t, oxc::c::GraphicsD
 
 	Test_assert(t, "badPipelineNothing", !badPipeline);
 }
+
+//Two entries reading one named buffer: the push binding merges into one carrying the union of both
+// stage bits, and a conflicting range is refused the way an ordinary descriptor conflict is.
+
+extern "C" void Test_graphicsShaderReflectionPushShared(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc;
+	using namespace oxc::gfx;
+	using namespace oxc::c;
+
+	Error *e_rr = &t->err;
+	const Allocator *alloc = Platform_instance->alloc;
+
+	Test_setModule(t, "ShaderReflection/pushShared");
+
+	//mainVertex and mainPixel both read the one named buffer sharedParams at t0.
+
+	OwnedSHFile file(alloc);
+
+	if(!TestShaders_loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_shared_reg.oiSH", &file.list)) {
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping shared push descriptor tests");
+		return;
+	}
+
+	const U32 vertexId = TestShaders_entry(t, deviceRef, &file.list, "mainVertex");
+	const U32 pixelId = TestShaders_entry(t, deviceRef, &file.list, "mainPixel");
+
+	if(vertexId == U32_MAX || pixelId == U32_MAX)
+		return;
+
+	//The wrapper cannot express a push descriptor name list, so both detects stay on the C entry point.
+
+	const U32 entryIds[2] = { vertexId, pixelId };
+	ListU32 entrypointList{};
+
+	(void) ListU32_createRefConst(entryIds, 2, &entrypointList, nullptr);
+
+	const CharString sharedName = name("sharedParams");
+	CharString pushNames[1] = { sharedName };
+	ListCharString pushNameList{};
+
+	(void) ListCharString_createRefConst(pushNames, 1, &pushNameList, nullptr);
+
+	OwnedLayoutInfo info(alloc);
+	OwnedLayoutInfo pushInfo(alloc);
+
+	if(!Test_assert(t, "detectLayoutMerge", GraphicsDeviceRef_detectLayoutFromEntries(
+		deviceRef, &file.list, &entrypointList,
+		EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0,
+		&pushNameList, nullptr, nullptr, &info.list, &pushInfo.list, e_rr
+	)))
+		return;
+
+	//One push binding with its name and the union of both stage bits, and nothing left in the ordinary
+	// layout: the shared register belongs to the push side only.
+
+	const U32 unionVisibility = ((U32) 1 << EGfxPipelineStage_Vertex) | ((U32) 1 << EGfxPipelineStage_Pixel);
+
+	if(!Test_assert(t, "sharedPushMerged", pushInfo.list.bindings.length == 1))
+		return;
+
+	if(!Test_assert(t, "sharedPushNameCount", pushInfo.list.bindingNames.length == 1))
+		return;
+
+	const DescriptorBinding &merged = pushInfo.list.bindings.ptr[0];
+
+	Test_assert(t, "sharedPushName", CharString_equalsStringSensitive(&pushInfo.list.bindingNames.ptr[0], &sharedName));
+	Test_assert(t, "sharedPushVisibility", merged.visibility == unionVisibility);
+	Test_assert(t, "sharedPushType", merged.registerType == EGfxRegisterType_ByteAddressBuffer);
+	Test_assert(t, "sharedPushCount", merged.count == 1);
+	Test_assert(t, "sharedPushBinding", !merged.binding.binding);
+	Test_assert(t, "sharedPushSpace", !merged.binding.space);
+	Test_assert(t, "sharedPushOnly", !info.list.bindings.length);
+
+	{
+		SHRegisterRuntime conflictRegs[2] = { file.list.binaries.ptr[0].registers.ptr[0], {} };
+		conflictRegs[1] = conflictRegs[0];
+
+		U32 two[1] = { 2 };
+		ListU32 twoList{};
+		(void) ListU32_createRefConst(two, 1, &twoList, nullptr);
+		conflictRegs[1].arrays = twoList;
+
+		ListSHRegisterRuntime regList{};
+		(void) ListSHRegisterRuntime_createRefConst(conflictRegs, 2, &regList, nullptr);
+
+		SHBinaryInfo conflictBin = {};
+		conflictBin.registers = regList;
+
+		ListSHBinaryInfo binList{};
+		(void) ListSHBinaryInfo_createRefConst(&conflictBin, 1, &binList, nullptr);
+
+		SHEntry conflictEntries[2] = {};
+		U16 binaryId = 0;
+		ListU16 binaryIds{};
+		(void) ListU16_createRefConst(&binaryId, 1, &binaryIds, nullptr);
+
+		for(U64 i = 0; i < 2; ++i) {
+			conflictEntries[i].stage = (SHPipelineStage) ((i == 0) ? EGfxPipelineStage_Vertex : EGfxPipelineStage_Pixel);
+			conflictEntries[i].binaryIds = binaryIds;
+		}
+
+		ListSHEntry entryList{};
+		(void) ListSHEntry_createRefConst(conflictEntries, 2, &entryList, nullptr);
+
+		SHFile conflictView = {};
+		conflictView.binaries = binList;
+		conflictView.entries = entryList;
+
+		U32 conflictIds[2] = { 0, 1 };
+		ListU32 conflictEntrypoints{};
+		(void) ListU32_createRefConst(conflictIds, 2, &conflictEntrypoints, nullptr);
+
+		const auto refused = [&](U32 subId) {
+			OwnedLayoutInfo conflictInfo(alloc);
+			OwnedLayoutInfo conflictPushInfo(alloc);
+			Error err{};
+
+			return !GraphicsDeviceRef_detectLayoutFromEntries(
+				deviceRef, &conflictView, &conflictEntrypoints,
+				EDescriptorLayoutFlags_None, (EDetectDescriptorLayoutFlags) 0,
+				&pushNameList, nullptr, nullptr, &conflictInfo.list, &conflictPushInfo.list, &err
+			) && err.genericError == EGenericError_InvalidParameter && err.paramId == 3 && err.errorSubId == subId;
+		};
+
+		Test_assert(t, "conflictPushRange", refused(1));
+
+		conflictRegs[1] = conflictRegs[0];
+		++conflictRegs[1].reg.bindings.arr[EGfxBinaryType_DXIL].binding;
+		++conflictRegs[1].reg.bindings.arr[EGfxBinaryType_SPIRV].binding;
+		Test_assert(t, "conflictPushName", refused(2));
+
+		conflictRegs[1] = conflictRegs[0];
+		conflictRegs[1].reg.registerType = EGfxRegisterType_StructuredBuffer;
+		Test_assert(t, "conflictPushType", refused(3));
+
+		conflictRegs[0].reg.registerType = EGfxRegisterType_StructuredBuffer;
+		conflictRegs[0].shaderBuffer.bufferSize = 16;
+		conflictRegs[1].shaderBuffer.bufferSize = 32;
+		Test_assert(t, "conflictPushSize", refused(4));
+
+		conflictRegs[0].reg.registerType = EGfxRegisterType_Texture2D;
+		conflictRegs[0].reg.texture.formatId = ETextureFormatId_RGBA8;
+		conflictRegs[1] = conflictRegs[0];
+		conflictRegs[1].reg.texture.formatId = ETextureFormatId_RGBA32f;
+		Test_assert(t, "conflictPushFormat", refused(5));
+	}
+}

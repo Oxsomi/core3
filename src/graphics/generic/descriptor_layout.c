@@ -423,6 +423,73 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 
 			if(isPushDescriptor) {
 
+				//Two entries reading one buffer merge into one push binding: the ordinary compatibility rules,
+				// and a conflicting range is refused the way the ordinary path refuses it.
+
+				U64 pushNameMatch = U64_MAX;
+				U64 pushBindingsMatch = U64_MAX;
+
+				for(U64 k = 0; k < pushDescriptorInfo->bindingNames.length; ++k)
+					if(CharString_equalsString(&pushDescriptorInfo->bindingNames.ptr[k], &reg->name, EStringCase_Sensitive))
+						pushNameMatch = k;
+
+				for(U64 k = 0; k < pushDescriptorInfo->bindings.length; ++k) {
+
+					if(DescriptorBinding_overlaps(
+						&pushDescriptorInfo->bindings.ptr[k], reg->reg.registerType, regMatch, count, binaryType, false
+					)) {
+
+						if (
+							pushDescriptorInfo->bindings.ptr[k].binding.binding != regMatch->binding ||
+							pushDescriptorInfo->bindings.ptr[k].count != count
+						)
+							retError(clean, Error_invalidParameter(
+								3, 1, "DescriptorLayoutInfo_detect() push descriptor range and/or count conflicts"
+							));
+
+						pushBindingsMatch = k;
+					}
+				}
+
+				if(pushNameMatch != pushBindingsMatch)
+					retError(clean, Error_invalidParameter(
+						3, 2, "DescriptorLayoutInfo_detect() detected mismatching push descriptor names with same binding"
+					));
+
+				if(pushBindingsMatch != U64_MAX) {
+
+					//Validate the merge against the existing binding.
+
+					const DescriptorBinding *dk = &pushDescriptorInfo->bindings.ptr[pushBindingsMatch];
+
+					if(reg->reg.registerType != dk->registerType || count != dk->count)
+						retError(clean, Error_invalidParameter(
+							3, 3, "DescriptorLayoutInfo_detect() mismatching push descriptor count or register type"
+						));
+
+					if(hasStrideOrLen) {
+						if(dk->data != reg->shaderBuffer.bufferSize)
+							retError(clean, Error_invalidParameter(
+								3, 4, "DescriptorLayoutInfo_detect() mismatching push descriptor stride/buffer length"
+							));
+					}
+
+					//Validate compatibility of primitive and format
+
+					else if (
+						isTexture && (
+							dk->textureFormat.primitive != reg->reg.texture.primitive ||
+							dk->textureFormat.formatId != reg->reg.texture.formatId
+						)
+					)
+						retError(clean, Error_invalidParameter(
+							3, 5, "DescriptorLayoutInfo_detect() mismatching push descriptor texture primitive or format id"
+						));
+
+					pushDescriptorInfo->bindings.ptrNonConst[pushBindingsMatch].visibility |= visibility;
+					continue;
+				}
+
 				if(CharString_length(reg->name)) {
 					gotoIfError3(clean, CharString_createCopy(reg->name, alloc, &tmp, e_rr));
 					gotoIfError3(clean, ListCharString_pushBack(&pushDescriptorInfo->bindingNames, tmp, alloc, e_rr));

@@ -532,6 +532,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsSamplerAndData(t, deviceRef);
 	c::Test_graphicsPipelineLayout(t, deviceRef);
 	c::Test_graphicsShaderReflection(t, deviceRef);
+	Test_graphicsShaderReflectionPushShared(t, deviceRef);
 	c::Test_graphicsSubmit(t, deviceRef);
 	c::Test_graphicsSubmitSwapchainOnly(t, deviceRef);
 	c::Test_graphicsSubmitFlush(t, deviceRef);
