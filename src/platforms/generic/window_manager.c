@@ -247,13 +247,15 @@ Bool WindowManager_createWindow(
 	//A virtual window renders to memory rather than to a surface, so no presentation engine constrains its
 	// format: RGBA8 is always available for it and keeps a read back in natural R, G, B, A order, which the BGR
 	// orderings swap. So AutoRGBA8 resolves to RGBA8 for it and the BGR formats are refused, which is what lets a
-	// read back be compared byte for byte. A physical window instead takes what its surface supports, where BGRA8
-	// is the only guaranteed desktop format today, so its AutoRGBA8 stays BGRA8 off Android and RGBA8 is refused.
+	// read back be compared byte for byte. A physical window instead takes what its surface supports: AutoRGBA8
+	// becomes RGBA8 where the manager reports it supports that, and BGRA8 where it does not.
 
 	const Bool virtualWindow = type == EWindowType_Virtual;
 
-	if(format == EWindowFormat_AutoRGBA8)
-		format = (virtualWindow || _PLATFORM_TYPE == PLATFORM_ANDROID) ? EWindowFormat_RGBA8 : EWindowFormat_BGRA8;
+	if(format == EWindowFormat_AutoRGBA8) {
+		const Bool rgba8 = virtualWindow || WindowManager_supportsFormat(manager, EWindowFormat_RGBA8);
+		format = rgba8 ? EWindowFormat_RGBA8 : EWindowFormat_BGRA8;
+	}
 
 	switch (format) {
 
@@ -269,12 +271,10 @@ Bool WindowManager_createWindow(
 
 		case EWindowFormat_RGBA8:
 
-			#if _PLATFORM_TYPE != PLATFORM_ANDROID
-				if(!virtualWindow)
-					retError(clean, Error_invalidOperation(
-						1, "WindowManager_createWindow()::RGBA8 is unsupported for a physical window on this platform"
-					));
-			#endif
+			if(!virtualWindow && !WindowManager_supportsFormat(manager, EWindowFormat_RGBA8))
+				retError(clean, Error_invalidOperation(
+					1, "WindowManager_createWindow()::RGBA8 is unsupported for a physical window on this platform"
+				));
 
 			break;
 
