@@ -24,10 +24,14 @@
 //test_types_container_list.c and test_types_container_job_queue.c coverage), including
 //C++ callables with captures and the shutdown-discard path (which must free their storage).
 
+#include <algorithm>
 #include <memory>        //std::make_unique for a move-only callable
 
 #include "types/container/list.hpp"
 #include "types/container/job_queue.hpp"
+#include "types/base/lock.hpp"
+#include "types/base/thread.hpp"
+#include "types/base/time.hpp"
 
 //web: threads can't spawn (no -pthread yet), and JobQueue's inline mode (threadCount 1) runs jobs on the waiting thread.
 //All ordering/fan-out/failure semantics still hold, so the suite runs with 1 context there instead of skipping.
@@ -49,6 +53,8 @@
 // and share the same oxc::c::Allocator / Error types, so t->alloc is already an oxc::c::Allocator* (no cast, no shim).
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+
+	extern "C" void Test_typesContainerIdleCpu(Test *t);
 }}
 
 //Bind the wrapper to the C ListU32 (declared inside oxc::c by list.hpp), at global scope.
@@ -269,4 +275,57 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 			(void) queue.push([](c::U64) { return true; });
 	}
 	Test_assert(t, "JobQueue: discard path frees storage (see leak check)", true);
+
+	//The idle and wake checks require a queue with workers.
+
+	#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+		Test_print(t, "Web without pthreads, skipping the idle and wake checks");
+		return;
+	#endif
+
+	Test_typesContainerIdleCpu(t);
+
+	{
+		using namespace oxc::c;
+
+		AtomicI64 ran{};
+		oxc::JobQueue queue;
+
+		if(!Test_assert(t, "wake queue", queue.init(2, alloc, e_rr)))
+			return;
+
+		const auto job = [&ran](U64) {
+			AtomicI64_inc(&ran);
+			return true;
+		};
+
+		U64 latencies[5]{};
+
+		for(I64 i = 0; i < 5; ++i) {
+
+			const Ns ready = Time::now();
+
+			while(!AtomicI64_load(&queue.handle()->waiters) && Time::elapsed(ready) < (DNs) SECOND)
+				(void) oxc::Thread::sleep(100 * MU);
+
+			if(!Test_assert(t, "worker parked", AtomicI64_load(&queue.handle()->waiters) == 1))
+				return;
+
+			const Ns start = Time::now();
+
+			if(!Test_assert(t, "wake push", queue.push(job, e_rr)))
+				return;
+
+			while(AtomicI64_load(&ran) == i && Time::elapsed(start) < (DNs) SECOND)
+				(void) oxc::Thread::sleep(100 * MU);
+
+			latencies[i] = (U64) Time::elapsed(start);
+
+			if(!Test_assert(t, "worker ran pushed job", AtomicI64_load(&ran) == i + 1))
+				return;
+		}
+
+		std::sort(latencies, latencies + 5);
+		Test_assert(t, "median wake under 5 ms", latencies[2] < 5 * MS);
+	}
 }

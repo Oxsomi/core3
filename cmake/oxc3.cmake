@@ -180,6 +180,9 @@ function(oxc3_add_bundled_test)
 	list(FILTER bundledSources EXCLUDE REGEX "/platforms/test/interface/windows/")
 	list(FILTER bundledSources EXCLUDE REGEX "/platforms/test/interface/linux/")
 
+	# Bundled tests use the Unix idle CPU check.
+	list(FILTER bundledSources EXCLUDE REGEX "/types/container/test/windows/")
+
 	# CMakeLists.txt is a source so the bundle stays editable from the IDE, like every other test target.
 
 	if(T_SHARED)

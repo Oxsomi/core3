@@ -119,6 +119,12 @@ if(EnableTests)
 			LIBS     OxC3_types_container_test_util
 		)
 
+		if(WIN32)
+			target_sources(OxC3_types_container_test PRIVATE test/windows/test_types_container_idle_windows.cpp)
+		else()
+			target_sources(OxC3_types_container_test PRIVATE test/unix/test_types_container_idle_unix.cpp)
+		endif()
+
 	endif()
 
 endif()

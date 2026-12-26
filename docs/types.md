@@ -51,6 +51,7 @@ interface, characters and read only string operations, atomics, spin locks, thre
 formatting), endianness, integer and float math that does not need vectors, sorting, fixed point positions (a
 37.4 format for world scale coordinates), and type ids.
 
+WaitAddress waits on a stable, aligned 32-bit word. Increment the word before waking one or all waiters.
 Timed spin-lock waits use a monotonic clock, so wall-clock adjustments do not change their timeout.
 `Time_format` and `Time_parseFormat` use a `Z` suffix for UTC and no suffix for local timestamps.
 Local parsing uses the system timezone and daylight saving rules; a repeated local time remains ambiguous.
@@ -73,6 +74,7 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
   those logical bytes. Streams over caller-owned reference buffers retain their fixed capacity.
 - **RefPtr**: a reference counted handle with a type, which the graphics and file objects are.
 - **JobQueue**: a pool running jobs over a fixed set of threads, each with a stable id for per thread resources.
+  Idle workers wait for the queue sequence to change. Push, completion and shutdown signal waiters.
   Jobs go into a lane (Critical, Normal, Background), and the workers can be placed by core class: reserved
   performance workers never take Background work, and efficiency workers never take Critical work and run at
   Background priority. `Thread_setPriority` and `Thread_setAffinity` are the per thread calls underneath, and

@@ -137,9 +137,13 @@ typedef struct JobQueue {
 	U32 efficiencyWorkers;          //The last efficiencyWorkers workers
 	ListU32 performanceCpus;        //Where the performance workers run (Thread_setAffinity), empty for anywhere
 	ListU32 efficiencyCpus;
-	U8 padding1[24];
+	AtomicI64 waiters;              //Threads parked on wakeSeq
+	volatile U32 wakeSeq;           //Changes on push, completion and shutdown
+	U8 padding1[12];
 
 } JobQueue;
+
+static_assert(sizeof(JobQueue) == 384, "JobQueue wait state must fit in the reserved space");
 
 //threadCount <= 1 creates a single threaded (inline) queue; see JobQueue struct docs.
 //The caller decides the count; e.g. pass Platform_getThreads() from a higher level lib.

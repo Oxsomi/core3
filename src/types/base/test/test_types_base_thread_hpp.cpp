@@ -23,14 +23,23 @@
 #include <utility>
 #include <stdio.h>
 #include "types/base/thread.hpp"
+#include "types/base/time.hpp"
 #include "types/base/error.hpp"
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "types/base/wait_address.h"
 } }
 
 static void ThreadTest_callback(void *object) {
 	++*(oxc::c::U64*) object;
+}
+
+static void ThreadTest_wake_callback(void *object) {
+	using namespace oxc::c;
+	(void) oxc::Thread::sleep(MS);
+	WaitAddress_bump((volatile U32*) object);
+	WaitAddress_wakeOne((volatile U32*) object);
 }
 
 extern "C" void Test_threadHpp(oxc::c::Test *test, const oxc::c::Allocator *alloc, const oxc::c::U64 *live) {
@@ -44,6 +53,32 @@ extern "C" void Test_threadHpp(oxc::c::Test *test, const oxc::c::Allocator *allo
 	Test_assert(test, "standard error wrapper preserves sub ID", stdErr.errorSubId == 7);
 	Test_assert(test, "priority wrapper rejects invalid enum", !Thread::setPriority(c::EThreadPriority_Count));
 	Test_assert(test, "affinity wrapper validates CPU pointer", !Thread::setAffinity(nullptr, 1));
+
+	{
+		using namespace oxc::c;
+
+		U32 word = 7;
+		Test_assert(test, "different value", WaitAddress_waitWhileEquals(&word, 8, 0));
+		Test_assert(test, "zero timeout", !WaitAddress_waitWhileEquals(&word, 7, 0));
+
+		WaitAddress_bump(&word);
+		Test_assert(test, "load after bump", WaitAddress_load(&word) == 8);
+		word = U32_MAX;
+		WaitAddress_bump(&word);
+		Test_assert(test, "bump wraps", WaitAddress_load(&word) == 0);
+
+		word = 3;
+		WaitAddress_wakeOne(&word);
+		WaitAddress_wakeAll(&word);
+		Test_assert(test, "wakes leave the word alone", WaitAddress_load(&word) == 3);
+	}
+
+	//Blocking waits and thread lifetimes require pthreads on web.
+
+	#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+		Test_print(test, "Web without pthreads, skipping blocking waits and thread lifetimes");
+		return;
+	#endif
 
 	{
 
@@ -68,4 +103,29 @@ extern "C" void Test_threadHpp(oxc::c::Test *test, const oxc::c::Allocator *allo
 	}
 
 	Test_assert(test, "destructor waits and releases", completed == 2 && *live == 0);
+
+	{
+		using namespace oxc::c;
+
+		U32 word = 7;
+		Ns start = Time::now();
+		Test_assert(test, "wait consumes timeout",
+			!WaitAddress_waitWhileEquals(&word, 7, 2 * MS) && Time::elapsed(start) >= (DNs) (2 * MS)
+		);
+
+		word = 0;
+		oxc::Thread thread;
+
+		if(!Test_assert(test, "wake thread init", oxc::Thread::init(
+			thread, alloc, ThreadTest_wake_callback, &word, &test->err
+		)))
+			return;
+
+		start = Time::now();
+		const Bool woken = WaitAddress_waitWhileEquals(&word, 0, SECOND);
+		const DNs took = Time::elapsed(start);
+		Test_assert(test, "wake one", woken && took < (DNs) (500 * MS));
+
+		Test_assert(test, "wake thread joins", thread.join(&test->err));
+	}
 }

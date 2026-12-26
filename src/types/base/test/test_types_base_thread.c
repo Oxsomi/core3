@@ -157,13 +157,19 @@ void Test_thread(Test *test) {
 
 	Test_assert(test, "short captured stack has a terminator", terminated);
 
-	#if _PLATFORM_TYPE != PLATFORM_WEB || defined(__EMSCRIPTEN_PTHREADS__)
+	ThreadTestAllocator state = (ThreadTestAllocator) { 0 };
+	const Allocator alloc = { .ptr = &state, .alloc = ThreadTest_alloc, .free = ThreadTest_free };
 
-		ThreadTestAllocator state = (ThreadTestAllocator) { 0 };
-		const Allocator alloc = { .ptr = &state, .alloc = ThreadTest_alloc, .free = ThreadTest_free };
+	Test_threadHpp(test, &alloc, &state.live);
 
-		Test_threadHpp(test, &alloc, &state.live);
+	//The lifetime, contention and priority checks all start a worker.
 
+	#if _PLATFORM_TYPE == PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+		Test_print(test, "Web without pthreads, skipping worker lifetime, contention and priority checks");
+		return;
+	#endif
+
+	{
 		ThreadTestLifetime lifetime = (ThreadTestLifetime) { 0 };
 		Thread *liveThread = NULL;
 
@@ -230,8 +236,7 @@ void Test_thread(Test *test) {
 			Test_assert(test, "priority reports OS refusal", priority.reported);
 			Test_assert(test, "normal priority inherits process power policy", priority.inherited);
 		}
-
-	#endif
+	}
 
 	#if _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
 

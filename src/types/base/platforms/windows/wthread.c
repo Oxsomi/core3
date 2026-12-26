@@ -21,6 +21,7 @@
 //types/base/platforms/windows/wthread.c
 
 #include "types/base/thread.h"
+#include "types/base/wait_address.h"
 #include "types/base/error.h"
 #include "types/base/buffer_base.h"
 #include "types/base/mathi.h"
@@ -181,4 +182,75 @@ Bool Thread_setAffinity(const U32 *cpus, U64 count, Error *e_rr) {
 
 clean:
 	return s_uccess;
+}
+
+//WaitOnAddress and WakeByAddress* are Windows 8 and up.
+
+U32 WaitAddress_load(volatile U32 *word) {
+	return _InterlockedCompareExchange((volatile LONG*) word, 0, 0);
+}
+
+void WaitAddress_bump(volatile U32 *word) {
+	_InterlockedExchangeAdd((volatile LONG*) word, 1);
+}
+
+//QueryPerformanceCounter in ns, the monotonic clock the wait measures its timeout on; false when the clock fails.
+
+static Bool WaitAddress_now(Ns *out) {
+
+	LARGE_INTEGER counter, frequency;
+
+	if(!QueryPerformanceCounter(&counter) || !QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0)
+		return false;
+
+	const U64 ticks = (U64) counter.QuadPart;
+	const U64 perSecond = (U64) frequency.QuadPart;
+
+	*out = ticks / perSecond * SECOND + (Ns) ((F64) (ticks % perSecond) * SECOND / perSecond);
+	return true;
+}
+
+Bool WaitAddress_waitWhileEquals(volatile U32 *word, U32 expected, Ns timeout) {
+
+	MemoryBarrier();
+
+	//A wait shorter than the system tick can return early and WaitOnAddress can wake with the word unchanged,
+	// so it waits again for what is left, rounded up to whole ms (a DWORD of ms, so ns would overflow past ~4.29 s).
+
+	Ns start;
+
+	if(!WaitAddress_now(&start))
+		return false;
+
+	while(WaitAddress_load(word) == expected) {
+
+		Ns now;
+
+		if(!WaitAddress_now(&now))
+			return false;
+
+		const Ns spent = now - start;
+
+		if(spent >= timeout)
+			break;
+
+		const Ns left = timeout - spent;
+		const U64 milliseconds = left / MS + (left % MS ? 1 : 0);
+
+		if (
+			!WaitOnAddress(word, &expected, sizeof(expected), (DWORD) U64_min(milliseconds, INFINITE - 1)) &&
+			GetLastError() != ERROR_TIMEOUT
+		)
+			return false;
+	}
+
+	return WaitAddress_load(word) != expected;
+}
+
+void WaitAddress_wakeOne(volatile U32 *word) {
+	WakeByAddressSingle((void*) word);      //Takes a plain pointer; the word is only volatile for our own reads
+}
+
+void WaitAddress_wakeAll(volatile U32 *word) {
+	WakeByAddressAll((void*) word);
 }
