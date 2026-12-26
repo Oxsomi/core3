@@ -54,6 +54,7 @@
 // 31. Compute execution  - dispatch + CPU/GPU written indirect dispatch, results read back and compared
 // 32. Draw execution     - triangle, scissor, blend, indexed/instanced, depth, indirect and MSAA resolve draws
 // 33. Ray trace execution - a raytracing pipeline traces hit and miss rays against a real TLAS
+// 70. Waiting for one frame - waitFrame / frameDone / setWaitSpin, getTimings naming its submit
 //
 //This file only keeps the interface/instance/device orchestration (1-4, 7-10, 15) and the entry point;
 // the modules live in their own files so each area has room to grow:
@@ -69,6 +70,8 @@
 //  test_graphics_capabilities.c - 37 (capability bit invariants and feature gated API agreement)
 //  test_graphics_caps_exec.c    - 38 (a shader dispatched per capability, results verified)
 //  test_graphics_pci.cpp        - 69 (pure, headless)
+//  Wait frame                   - 70 (its D3D12 helper is swapped in by CMake: the real one on a statically linked
+//                                 D3D12 backend, a stub elsewhere)
 //  test_graphics_report.cpp     - no test: prints the device report CI makes its matrix from
 //
 //Numbering follows the order the modules were added, not the order they run in.
@@ -592,6 +595,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 
 	c::Test_graphicsShaderCompute(t, deviceRef);
 	c::Test_graphicsTimestamps(t, deviceRef);
+	c::Test_graphicsWaitFrame(t, deviceRef);
 	c::Test_graphicsPredication(t, deviceRef);
 	c::Test_graphicsShaderDraw(t, deviceRef);
 	c::Test_graphicsShaderNamedEntry(t, deviceRef);
