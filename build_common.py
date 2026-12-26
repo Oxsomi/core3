@@ -19,13 +19,18 @@
 
 """Shared plumbing for build.py (host builds) and build_android.py (cross builds).
 
-Everything in here is host-oriented: process helpers, host detection, conan profiles and the
-dependency cache. build_android.py adds the NDK/APK specific parts on top; the host half of an
+Everything in here is host-oriented: process helpers, host detection, conan profiles, the
+dependency cache and the hand off of a built tree to a machine that only runs its suites.
+build_android.py adds the NDK/APK specific parts on top; the host half of an
 android build (the OxC3_package tool it needs to package virtual files) goes through the exact
 same code path as a normal host build.
 """
 
 import ast
+import collections
+import concurrent.futures
+import functools
+import gzip
 import hashlib
 import json
 import os
@@ -35,10 +40,19 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
+import time
+import uuid
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
 
-HASH_CACHE_FILE = os.path.join(ROOT, ".dep_hashes.json")
+# Which dependencies are in the conan cache already, so an unchanged one isn't even asked about.
+# It sits beside that cache rather than in the checkout, since it has to outlive a clean checkout and go with the cache.
+# One per checkout, because two of them can have different recipes.
+
+CONAN_HOME = os.environ.get("CONAN_HOME") or os.path.join(os.path.expanduser("~"), ".conan2")
+HASH_CACHE_FILE = os.path.join(CONAN_HOME, f"oxc3_deps_{hashlib.sha256(ROOT.encode()).hexdigest()[:12]}.json")
 
 ALL_MODES = [ "Release", "Debug", "RelWithDebInfo", "MinSizeRel" ]
 
@@ -56,29 +70,34 @@ HOST_TOOL_MODE = "Release"
 # ---------------------------------------------------------------------------------------------------
 
 def run(cmd, **kwargs):
-	"""Run a shell command, streaming its output, and abort the script if it fails.
+	"""Run a command, streaming its output, and abort the script if it fails.
 
-	shell=True is required: the commands are written as single strings and posix would otherwise try to
-	exec the whole string as one filename.
+	A string goes through the shell: most commands are written as single strings and posix would otherwise try
+	to exec the whole string as one filename. A list runs without one, so every argument reaches the program
+	exactly as given, whatever characters it holds.
 	"""
 
-	result = subprocess.run(cmd, shell=True, **kwargs)
+	result = subprocess.run(cmd, shell=isinstance(cmd, str), **kwargs)
 
 	if result.returncode != 0:
-		print(f"-- Command failed: {cmd}", file=sys.stderr)
+		print(f"-- Command failed: {commandText(cmd)}", file=sys.stderr)
 		sys.exit(result.returncode)
 
 def capture(cmd, **kwargs):
-	"""Run a shell command and return its stdout, aborting the script if it fails."""
+	"""Run a command the way run() does and return its stdout, aborting the script if it fails."""
 
-	result = subprocess.run(cmd, shell=True, capture_output=True, text=True, **kwargs)
+	result = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True, **kwargs)
 
 	if result.returncode != 0:
-		print(f"-- Command failed: {cmd}", file=sys.stderr)
+		print(f"-- Command failed: {commandText(cmd)}", file=sys.stderr)
 		print(result.stderr, file=sys.stderr)
 		sys.exit(result.returncode)
 
 	return result.stdout.strip()
+
+def commandText(cmd):
+	"""A command as one line to print, whichever form run() was given it in."""
+	return cmd if isinstance(cmd, str) else shlex.join(cmd)
 
 def python():
 	"""The interpreter running us; "python3" doesn't exist on a default Windows install."""
@@ -303,6 +322,7 @@ def resolveCompilerExe(exe):
 def detectedCompilerVersion(exe, compiler = None):
 	"""The version `exe` actually reports, or None if it isn't there.
 
+	A query that takes longer than 10 s raises subprocess.TimeoutExpired, because a slow compiler is still there.
 	Only the major matters, which is what conan keys package ids on for every compiler this repo uses.
 	"""
 
@@ -315,6 +335,8 @@ def detectedCompilerVersion(exe, compiler = None):
 
 		try:
 			probe = subprocess.run(args, capture_output=True, text=True, timeout=10)
+		except subprocess.TimeoutExpired:
+			raise
 		except Exception:
 			continue
 
@@ -366,6 +388,9 @@ def ensureCompilerOnPath(exe):
 	if resolved:
 		os.environ["PATH"] = os.path.dirname(resolved) + os.pathsep + os.environ.get("PATH", "")
 
+# Once per compiler: asking conan for its versions starts it, and that takes seconds on Windows.
+
+@functools.lru_cache(None)
 def verifyHostCompiler(compiler, system):
 	"""Fail early when the profile can't describe this machine.
 
@@ -381,7 +406,14 @@ def verifyHostCompiler(compiler, system):
 
 	ensureCompilerOnPath(exe)
 
-	version = detectedCompilerVersion(exe, compiler)
+	try:
+		version = detectedCompilerVersion(exe, compiler)
+	except subprocess.TimeoutExpired:
+
+		# A slow start says nothing about the compiler; conan detects the version itself.
+
+		print(f"{exe} took over 10 s to report its version, so its version isn't checked here.")
+		return
 
 	if version is None:
 		print(
@@ -483,6 +515,37 @@ def visualStudioNinjaConf(compiler):
 		sys.exit(1)
 
 	return f'-c tools.microsoft.msbuild:installation_path="{install}" '
+
+# MSBuild builds one project at a time unless it's told a number, and a project is one library or one suite.
+# /MP doesn't make up for that, since it only spreads the files inside a project.
+
+def msbuildConf():
+	return f"-c tools.microsoft.msbuild:max_cpu_count={os.cpu_count()} " if hostSystem() == "Windows" else ""
+
+def msbuildEnv(env = None):
+	"""The environment for a command that may run MSBuild. Unchanged on any other system."""
+
+	if hostSystem() != "Windows":
+		return env
+
+	env = dict(os.environ if env is None else env)
+
+	# MSBuild keeps its worker nodes alive after a build so the next one can reuse them, and they hold
+	# handles on the .tlog files of every project they touched.
+	# A build that aborts leaves them behind, and the next build then cannot delete a tlog it owns
+	# (MSB3061: being used by another process) until they time out on their own.
+	# Each build here configures and builds afresh, so reuse saves nothing worth that.
+
+	env["MSBUILDDISABLENODEREUSE"] = "1"
+
+	# Projects in parallel (msbuildConf) times files in parallel (/MP) would start cores * cores compilers.
+	# With these, MSBuild hands out the compilers itself and holds all projects together to one per core.
+	# MSBuild reads environment variables as properties.
+
+	env["UseMultiToolTask"] = "true"
+	env["EnforceProcessCountAcrossBuilds"] = "true"
+
+	return env
 
 def hostProfileArgs(mode, compiler = None):
 	p = hostProfileForMode(mode, compiler)
@@ -645,10 +708,27 @@ def hostToolOptionArgs():
 
 SHARED_RECIPES = ( "packages/sanitizers", )
 
+@functools.lru_cache(None)
+def profileCompilerVersion(profilePath):
+	"""The version a host profile will detect, which its text doesn't name but every package id depends on.
+
+	Empty for the profile of a cross build, whose compiler isn't one of the host's.
+	"""
+
+	parts    = os.path.basename(profilePath).split("_")
+	compiler = parts[1] if len(parts) > 1 else ""
+	exe      = PROFILE_COMPILER_EXE.get(( hostSystem(), compiler ))
+
+	try:
+		return detectedCompilerVersion(exe, compiler) or "" if exe else ""
+	except subprocess.TimeoutExpired:
+		return ""
+
 def hashPackage(packagePath, profilePath, mode):
 
 	h = hashlib.sha256()
 	h.update(mode.encode())
+	h.update(profileCompilerVersion(profilePath).encode())
 
 	if os.path.isfile(profilePath):
 		with open(profilePath, "rb") as f:
@@ -702,15 +782,31 @@ def exportSharedRecipes():
 
 def loadHashCache():
 
-	if os.path.isfile(HASH_CACHE_FILE):
-		with open(HASH_CACHE_FILE, "r") as f:
-			return json.load(f)
+	if not os.path.isfile(HASH_CACHE_FILE):
+		return {}
 
-	return {}
+	# Without the hashes conan is only asked about every package again, so a damaged file isn't worth failing over.
+
+	try:
+		with open(HASH_CACHE_FILE, "r") as f:
+			cache = json.load(f)
+	except ValueError:
+		cache = None
+
+	return cache if isinstance(cache, dict) else {}
 
 def saveHashCache(cache):
-	with open(HASH_CACHE_FILE, "w") as f:
+
+	os.makedirs(CONAN_HOME, exist_ok=True)
+
+	# Renamed into place, since a CI job can be cancelled halfway and the next one would then read half a file.
+
+	staging = HASH_CACHE_FILE + ".tmp"
+
+	with open(staging, "w") as f:
 		json.dump(cache, f, indent=2)
+
+	os.replace(staging, HASH_CACHE_FILE)
 
 def pruneDeadGenerators(buildDir):
 	"""Drop CMakeDeps files pointing at a package folder that is no longer in the conan cache.
@@ -773,7 +869,10 @@ def conanCreateIfChanged(packagePath, profile, mode, profileArgs, cache, key=Non
 		print(f"-- Skipping {packagePath} ({mode}), unchanged")
 		return
 
-	run(f"conan create \"{resolved}\" {profileArgs} {options} -s build_type={mode} --build=missing", cwd=ROOT)
+	run(
+		f"conan create \"{resolved}\" {profileArgs} {msbuildConf()}{options} -s build_type={mode} --build=missing",
+		cwd=ROOT, env=msbuildEnv()
+	)
 
 	cache[key] = currentHash
 
@@ -1038,3 +1137,275 @@ def buildHostToolPackage(mode=HOST_TOOL_MODE, forceDeps=False, compiler=None):
 
 	run(f"conan build . -of {outputFolder} {profileArgs} -s build_type={mode} {options} --build=missing", cwd=ROOT)
 	run(f"conan export-pkg . -of {outputFolder} {profileArgs} -s build_type={mode} {options}", cwd=ROOT)
+
+# ---------------------------------------------------------------------------------------------------
+# Hand off: a built tree whose suites run on another machine
+#
+# CI builds each configuration once on a machine without a GPU and runs the suites that need one per card,
+# so the built tree has to travel.
+# ctest names every test by absolute path, so the receiving checkout has to be of the same commit at the same path.
+# That checkout brings the sources the suites read, and the hand off brings only what ctest runs.
+# ---------------------------------------------------------------------------------------------------
+
+# A hand off is a folder holding these two files.
+# The archive unpacks over the repository root.
+# The manifest says what it holds: its format, the commit and checkout path it was built from, the build.py flags that
+# select the tree, and the paths in the archive.
+# .github/workflows/_handoff_test.yml reads the manifest's flags as well, so changing its shape is a new format.
+
+HANDOFF_ARCHIVE  = "tree.tar.gz"
+HANDOFF_MANIFEST = "handoff.json"
+HANDOFF_FORMAT   = 1
+
+def gitCommit():
+	"""The commit the repository is checked out at, the only one a hand off can be run against."""
+	return capture([ "git", "-C", ROOT, "rev-parse", "HEAD" ])
+
+def isInside(path, folder):
+
+	path, folder = os.path.realpath(path), os.path.realpath(folder)
+
+	# commonpath refuses paths on two different drives, which are not inside each other either.
+
+	try:
+		return os.path.commonpath([ path, folder ]) == folder
+	except ValueError:
+		return False
+
+def handoffMembers(testDir, mode):
+	"""What running the suites of the test tree at testDir reads out of build/, as paths relative to ROOT.
+
+	That is every CTestTestfile.cmake under testDir, which is all ctest itself reads, and every folder in build/
+	holding a test's executable: bin/, where apply_dependencies copies the shared libraries the executables load
+	and the shader compiler puts amdllpc. ctest is asked rather than told, so this follows the tree when its
+	layout moves. The CMake tree itself stays behind, since it is mostly objects.
+	"""
+
+	listing = json.loads(capture([ "ctest", "--test-dir", testDir, "-C", mode, "--show-only=json-v1" ]))
+	buildRoot = os.path.join(ROOT, "build")
+	members = set()
+
+	for test in listing.get("tests", []):
+
+		command = test.get("command") or []
+
+		if command and isInside(command[0], buildRoot) and not isInside(command[0], testDir):
+			members.add(os.path.dirname(os.path.realpath(command[0])))
+
+	# A folder with a CMakeCache.txt of its own below testDir is another project's tree, one a suite configures while it
+	# runs (the types consumer), and ctest never reads its files.
+
+	for folder, folders, files in os.walk(testDir):
+
+		if "CMakeCache.txt" in files and not isInside(testDir, folder):
+			folders.clear()
+			continue
+
+		if "CTestTestfile.cmake" in files:
+			members.add(os.path.join(os.path.realpath(folder), "CTestTestfile.cmake"))
+
+	return sorted(os.path.relpath(member, ROOT) for member in members)
+
+class ParallelGzip:
+	"""A file to write to that gzips on every core, since packing a build on one is slower than compiling a small change.
+
+	Each chunk becomes a gzip member of its own. Those one after another are a normal .gz file, for tarfile too.
+	"""
+
+	CHUNK = 4 << 20
+
+	def __init__(self, file):
+		self.file    = file
+		self.cores   = os.cpu_count() or 1
+		self.pool    = concurrent.futures.ThreadPoolExecutor(self.cores)		# zlib runs without Python's lock
+		self.pending = collections.deque()
+		self.buffer  = bytearray()
+		self.written = 0
+
+	def __enter__(self):
+		return self
+
+	def __exit__(self, kind, *_):
+
+		with self.pool:
+
+			if kind is None:
+				self.submit(self.buffer)
+				self.drain(0)
+
+	# Level 1 already more than halves the binaries; the higher levels take several times as long for a few percent more.
+
+	def submit(self, data):
+		self.pending.append(self.pool.submit(gzip.compress, bytes(data), 1))
+
+	def drain(self, left):
+		while len(self.pending) > left:
+			self.file.write(self.pending.popleft().result())
+
+	def write(self, data):
+
+		self.buffer  += data
+		self.written += len(data)
+
+		while len(self.buffer) >= self.CHUNK:
+			self.submit(self.buffer[:self.CHUNK])
+			del self.buffer[:self.CHUNK]
+
+		self.drain(self.cores * 2)		# so that memory stays bounded when the disk is what's slow
+		return len(data)
+
+	def tell(self):		# tarfile asks where it is, though it never goes back
+		return self.written
+
+def writeHandoff(folder, testDir, mode, flags):
+	"""Hand the test tree at testDir off into folder, which must not exist yet.
+
+	Everything is written into a sibling of folder and renamed into place last, so a reader finds all of it or
+	nothing: a rename within one directory is atomic, and a sibling is always on the same filesystem.
+	An existing folder is refused rather than replaced, so a hand off another job may be reading never changes.
+	"""
+
+	if os.path.exists(folder):
+		print(f"-- Error: {folder} already exists, and a hand off is never replaced", file=sys.stderr)
+		sys.exit(1)
+
+	members = handoffMembers(testDir, mode)
+
+	if not members:
+		print(f"-- Error: ctest lists nothing to hand off in {testDir}", file=sys.stderr)
+		sys.exit(1)
+
+	# Not realpath: on Windows it fails for a folder that a VM shares with its host (WinError 1005).
+
+	folder = os.path.abspath(folder)
+	parent, name = os.path.split(folder)
+	os.makedirs(parent, exist_ok=True)
+
+	staging = os.path.join(parent, f".{name}.{uuid.uuid4().hex}")
+	archivePath = os.path.join(staging, HANDOFF_ARCHIVE)
+
+	try:
+
+		# The machines that read it may run as another user, which a strict umask would keep out.
+		# tempfile.mkdtemp would keep them out on Windows too, through an ACL that chmod can't lift.
+
+		os.mkdir(staging)
+		os.chmod(staging, 0o755)
+
+		with open(archivePath, "wb") as file, ParallelGzip(file) as packed:
+			with tarfile.open(fileobj=packed, mode="w") as archive:
+				for member in members:
+					archive.add(os.path.join(ROOT, member), arcname=member)
+
+		manifest = {
+			"format": HANDOFF_FORMAT, "commit": gitCommit(), "root": ROOT, "flags": flags, "members": members
+		}
+
+		with open(os.path.join(staging, HANDOFF_MANIFEST), "w", encoding="utf-8") as f:
+			json.dump(manifest, f, indent=2)
+
+		size = os.path.getsize(archivePath)
+		os.rename(staging, folder)
+
+	except BaseException:
+		shutil.rmtree(staging, ignore_errors=True)
+		raise
+
+	# Flushed, as the line in readHandoff is: ctest writes to the same output straight after, and a CI log is a pipe,
+	# so a buffered line would show up after everything ctest printed.
+
+	print(f"-- Handed {len(members)} paths off to {folder} ({size // (1024 * 1024)} MiB)", flush=True)
+
+def fetchShared(path, attempts = 10):
+	"""A local copy of path, as an open file that is gone once closed.
+
+	A VM reads a hand off through a folder its host shares, and now and then a read in the middle of a file fails there
+	(Errno 22). Such a read is tried again from where it stopped. The archive has checksums of its own, so a copy that
+	went wrong anyway doesn't unpack.
+	"""
+
+	local = tempfile.TemporaryFile()
+	size, failed = os.path.getsize(path), 0
+
+	while local.tell() < size:
+
+		error = "it ended early"
+
+		try:
+			with open(path, "rb", buffering=0) as shared:
+
+				shared.seek(local.tell())
+				chunk = shared.read(1 << 17)
+
+				while chunk:
+					local.write(chunk)
+					chunk = shared.read(1 << 17)
+
+		except OSError as e:
+			error = e
+
+		if local.tell() >= size:
+			break
+
+		failed += 1
+		print(f"-- Reading {path} failed at {local.tell()} of {size} bytes, attempt {failed}: {error}", flush=True)
+
+		if failed == attempts:
+			sys.exit(1)
+
+		time.sleep(failed)
+
+	local.seek(0)
+	return local
+
+def readHandoff(folder, flags):
+	"""Unpack the hand off in folder over ROOT, after checking that it belongs to this checkout and these flags.
+
+	The sources its suites read come from this checkout, so it has to be of the commit ROOT is at, and at the
+	path the build was, since that is the path ctest names every test by.
+	The flags have to match too, or one configuration's suites would run as another's.
+	"""
+
+	manifestPath = os.path.join(folder, HANDOFF_MANIFEST)
+
+	# The rename that publishes a hand off brings the manifest along with the archive, so without a manifest there
+	# is no hand off: one that was never written, or one that has been cleaned up since.
+
+	if not os.path.isfile(manifestPath):
+		print(f"-- Error: no hand off at {folder}", file=sys.stderr)
+		sys.exit(1)
+
+	with open(manifestPath, encoding="utf-8") as f:
+		manifest = json.load(f)
+
+	commit = gitCommit()
+	problems = []
+
+	if manifest.get("format") != HANDOFF_FORMAT:
+		problems.append(f"it is format {manifest.get('format')} and this script reads {HANDOFF_FORMAT}")
+
+	if manifest.get("commit") != commit:
+		problems.append(f"it was built from {manifest.get('commit')} and this checkout is {commit}")
+
+	if os.path.normcase(manifest.get("root") or "") != os.path.normcase(ROOT):
+		problems.append(f"it was built at {manifest.get('root')} and this checkout is at {ROOT}")
+
+	if manifest.get("flags") != flags:
+		problems.append(f"it was built with '{manifest.get('flags')}' and this run asks for '{flags}'")
+
+	if problems:
+		print(f"-- Error: the hand off at {folder} is not this run's: {'; '.join(problems)}", file=sys.stderr)
+		sys.exit(1)
+
+	# The folder it comes from is shared with other jobs, so the data filter keeps every member inside ROOT
+	# whatever the archive holds.
+	# Python has it from 3.12, and the older lines from their 2023 security releases on (3.8.17 for 3.8);
+	# an interpreter older than that unpacks without it.
+
+	with fetchShared(os.path.join(folder, HANDOFF_ARCHIVE)) as local, tarfile.open(fileobj=local, mode="r:gz") as archive:
+		if hasattr(tarfile, "data_filter"):
+			archive.extractall(ROOT, filter="data")
+		else:
+			archive.extractall(ROOT)
+
+	print(f"-- Unpacked {len(manifest.get('members', []))} paths from {folder}", flush=True)

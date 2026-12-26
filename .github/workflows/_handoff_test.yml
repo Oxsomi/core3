@@ -1,0 +1,197 @@
+name: _handoff_test (reusable)
+
+# Runs suites from a build another job handed off (_build.yml's handoff input), on a runner that builds nothing.
+#
+# Made for a runner worth sparing: a self-hosted machine that owns one GPU, which other repositories' jobs share and
+# which can be lent elsewhere between jobs. So this holds it for the test run alone, and installs and downloads
+# nothing: what a suite needs comes from the checkout, the hand off or the runner's image.
+# Nothing in here knows a repository's suites or build script, so any repository can call it with its own.
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        type: string
+        required: true
+      # A runner name, or a JSON array of labels for a self-hosted machine picked by what it has.
+      runner:
+        type: string
+        required: true
+      # The folder the build handed off to, one subfolder per configuration (_build.yml's handoff output).
+      handoff:
+        type: string
+        required: true
+      # Run through bash from the root of the checkout, once per configuration.
+      # HANDOFF_DIR names that configuration's folder, and HANDOFF_FLAGS holds the build flags its manifest records,
+      # so the command can run that configuration's suites from it.
+      test_command:
+        type: string
+        required: true
+      # NAME=value lines for the environment of every run, such as switches the suites read.
+      test_env:
+        type: string
+        required: false
+        default: ''
+      # Reads the manifests, and comes from the runner's image like everything else.
+      python_cmd:
+        type: string
+        required: false
+        default: python3
+      hook_name:
+        type: string
+        required: true
+    secrets:
+      WEBHOOK_URL:
+        required: true
+
+jobs:
+  test:
+    name: ${{ inputs.name }}
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
+
+    # The limit _build.yml gives a whole build and test job, which a run of the suites alone stays well inside.
+    # Time spent waiting for the runner, such as while its card is lent out, doesn't count against it.
+    timeout-minutes: 90
+
+    # Per caller and hook name, as in _build.yml. A run that started finishes, and only the newest of the ones that wait
+    # for it stays, so frequent pushes skip commits rather than leave every one of them half tested.
+
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.hook_name }}
+      cancel-in-progress: false
+
+    steps:
+      # Not v4, which can't check out a repository with SHA-256 commits, and callers can have those.
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # Blank lines go, such as the one a YAML block leaves at its end.
+      - name: Set the suites' environment
+        if: inputs.test_env != ''
+        shell: bash
+        env:
+          TEST_ENV: ${{ inputs.test_env }}
+        run: printf '%s\n' "$TEST_ENV" | sed '/^[[:space:]]*$/d' >> "$GITHUB_ENV"
+
+      # The folder a suite can leave a report in, whatever the suite is; it is uploaded once they all ran.
+      - name: Make a folder for test reports
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/test-report"
+          mkdir -p "$RUNNER_TEMP/test-report"
+          echo "TEST_REPORT_DIR=$RUNNER_TEMP/test-report" >> "$GITHUB_ENV"
+
+      # Every configuration runs whatever happened to the ones before it, and the step fails at the end if any of
+      # them did, so one red configuration never hides another.
+      # Each gets a group of its own in the log, and a row in the job summary.
+      - name: Run the suites of each configuration
+        shell: bash
+        env:
+          HANDOFF_ROOT: ${{ inputs.handoff }}
+          TEST_COMMAND: ${{ inputs.test_command }}
+          PYTHON_CMD: ${{ inputs.python_cmd }}
+        run: |
+          set +e
+          shopt -s nullglob
+
+          configurations=( "$HANDOFF_ROOT"/*/ )
+
+          if [ ${#configurations[@]} -eq 0 ]; then
+            echo "::error title=No hand off::Nothing was handed off under $HANDOFF_ROOT"
+            exit 1
+          fi
+
+          {
+            echo "| Configuration | Result | ctest |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          failed=""
+
+          for dir in "${configurations[@]}"; do
+
+            dir="${dir%/}"
+            name="$(basename "$dir")"
+            log="$RUNNER_TEMP/$name.log"
+
+            # Two configurations can share a tree (Release and its SIMD fallback would), so each starts from the
+            # checkout alone rather than from what the one before it unpacked and wrote.
+            git clean -ffdxq
+
+            # A manifest that can't be read leaves the flags empty, and the command then fails on a hand off it can't match.
+            # Written without a newline, since Windows would end it in a carriage return that sticks to the last flag.
+            flags="$("$PYTHON_CMD" -c 'import json, sys; sys.stdout.write(json.load(open(sys.argv[1]))["flags"])' "$dir/handoff.json")"
+
+            echo "::group::$name"
+            HANDOFF_DIR="$dir" HANDOFF_FLAGS="$flags" bash -c "$TEST_COMMAND" 2>&1 | tee "$log"
+            status=${PIPESTATUS[0]}
+            echo "::endgroup::"
+
+            # ctest's closing line, such as "100% tests passed, 0 tests failed out of 1".
+            counts="$(grep -E 'tests passed, [0-9]+ tests failed out of [0-9]+' "$log" | tail -n 1)"
+
+            if [ "$status" -eq 0 ]; then
+              echo "| $name | passed | $counts |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+
+            failed="$failed $name"
+            echo "::error title=$name failed::exit $status${counts:+, $counts}"
+            echo "| $name | **failed** (exit $status) | $counts |" >> "$GITHUB_STEP_SUMMARY"
+
+            # Every test ctest recorded as failed reruns once under gdb, as _build.yml's backtrace step does,
+            # because the engine's own signal handler can't name a frame inside a driver.
+            # It happens here rather than after the loop, since the next configuration's clean takes this tree away.
+            if ! command -v gdb >/dev/null; then
+              echo "No gdb in this runner's image, so no backtraces for $name"
+              continue
+            fi
+
+            find . -name LastTestsFailed.log -print0 | while IFS= read -r -d '' failedLog; do
+              cut -d: -f2 "$failedLog" | while read -r test; do
+                exe="$(find . -type f -name "$test" -perm -u+x 2>/dev/null | head -n 1)"
+                [ -n "$exe" ] || continue
+                echo "::group::gdb backtrace: $name: $test"
+                (cd "$(dirname "$exe")" && timeout 1800 gdb -batch -ex run -ex "thread apply all bt 30" --args "./$test")
+                echo "::endgroup::"
+              done
+            done
+
+          done
+
+          if [ -n "$failed" ]; then
+            echo "Failed:$failed"
+            exit 1
+          fi
+
+      # A report never decides whether a job is green.
+      - name: Upload test reports
+        if: always() && env.TEST_REPORT_DIR != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-${{ inputs.hook_name }}
+          path: ${{ env.TEST_REPORT_DIR }}
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+
+  # The runner above may reach nothing but GitHub, so the notification goes out from one of GitHub's own instead,
+  # once the test job is done, and the test job itself never references the webhook.
+  # It is the action every other job sends with, reporting the test job's status rather than this one's.
+  # The action is named by repository rather than by path: this job has no checkout to find a path in, and a
+  # caller from another repository would not have the action in its checkout anyway.
+
+  notify:
+    needs: test
+    if: always() && needs.test.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Webhook Notification
+        continue-on-error: true
+        uses: Oxsomi/core3/.github/actions/discord_notify@main
+        with:
+          webhook_url: ${{ secrets.WEBHOOK_URL }}
+          status: ${{ needs.test.result }}
+          hook_name: ${{ inputs.hook_name }}

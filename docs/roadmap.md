@@ -22,11 +22,6 @@ Last full revision: 2026-09-02.
   constant offset) passes the whole suite on 26.0.8 and main. Once it is upstream and the runner's Mesa has it,
   drop `LP_PERF` from the lavapipe step in _build.yml.
 
-- **A buffer with a bindless handle can be bigger than its descriptor may span.** Creating one writes a descriptor
-  for the whole buffer, and nothing checks that against maxStorageBufferRange (128 MiB on lavapipe), so a bigger
-  buffer writes an invalid descriptor. It should be refused at creation, which needs that limit in the device's
-  capabilities first.
-
 - **Linux mesa: Shaders/draw (entryFound) fails on arm64 and x64 static Vulkan.** Deterministic on both
   arches, so it is code or driver capability, not flake. Eliminated already: the DynamicSamplers refusal
   (none of that module's ten shaders declares a sampler, and checkShaderFeatures reads active-only
@@ -273,11 +268,6 @@ Roughly ordered by how often the gap bites.
   and missing dependencies. A query publishes what OxC3 itself requests, for deduping now and device import later.
   The format gets variable length extension masks and optional tagged sections.
 
-- **Cache the device's own pipelines.** The device builds its internal pipelines (the image copy shaders) while it is
-  created, before `GraphicsDeviceRef_setPipelineCache` can hand it a cache, so they compile on every start. Wanted: a
-  pipeline cache given at device creation that they load from. On D3D12 that also stops the device's table of
-  pipeline sizes naming internal keys that an application's `ID3D12PipelineLibrary` may not hold.
-
 ### Usability (review 2 Oct 2026, detail in `docs/proposals/gfx_usability_review.md`)
 
 - **Dynamic graphics linking as the default**, static as an opt-in (performance, Android). Document which
@@ -357,10 +347,9 @@ Roughly ordered by how often the gap bites.
   the conanfile pins; the workflow comment says to bump both together, and that policy is what makes a
   specVersion gate for the newest pNext feature structs unnecessary (a layer can only warn "validation is
   undefined" for structs it predates when it is allowed to lag the headers).
-- **Hardware rig:** three servers (NVIDIA Maxwell through Blackwell; AMD GCN4 through RDNA4; AMD Vega and Intel
-  Battlemage), running Linux and Windows as VMs with GPU passthrough, because driver branches split by GPU
-  generation. The all-adapter loop already runs every enumerated device, so the suite is rig-ready;
-  per-format and per-capability modules benefit most.
+- **Hardware rig:** still to join CI are the NVIDIA server (Maxwell through Blackwell), the AMD Vega and Intel
+  Battlemage server, Windows on the AMD server (VMs with GPU passthrough, because driver branches split by GPU
+  generation) and its RDNA 2 card. Per-format and per-capability modules benefit most.
 - **Adding a test file needs a CMake reconfigure**: test/interface globs *.c(pp), so a new file without
   reconfiguring fails the link on missing symbols.
 
@@ -454,11 +443,11 @@ Outlines only; each becomes a section in graphics_api.md (or its own page).
   and comes back clean. A clean ASan run next to an MSVC-Release crash is evidence FOR this bug, not against
   it. Fixed in the fork @044649868 (dxc/2026.08.23). Third instance of this class after 5fed79f4 and the
   DxcCreateInstance2 custom-IMalloc attempt.
-- **Wiping conan packages leaves .dep_hashes.json lying, and the error names the wrong culprit.**
+- **Wiping conan packages leaves the dependency hashes lying, and the error names the wrong culprit.**
   build_common's conanCreateIfChanged skips a package whose hash is unchanged, so after a manual cache clean
   you get `ERROR: Package 'X/version' not resolved` together with `-- Skipping packages/X, unchanged` in the
-  same log. Delete that package's entries from .dep_hashes.json (or the whole file after a full clean) rather
-  than reaching for --force_deps, which rebuilds everything including DXC.
+  same log. Delete that package's entries from oxc3_deps_*.json in the conan home (or the whole file after a full
+  clean). --force_deps deletes the file for you: conan is then asked about every package, and builds what is missing.
 - **oiSH extension bits are append-only and Count-sized tables live in sh_binaries.c**: adding a bit means
   bumping ESHExtension_Count and BOTH the names and defines tables, in bit order; a merge that lands two
   new bits needs them renumbered sequentially (this collided once already: SubgroupQuad and DynamicSamplers

@@ -428,6 +428,7 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 
 	block = (DeviceMemoryBlock) {
 		.isActive = true,
+		.isVideoMemory = !!(prop & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
 		.priority = (U8) blockPriority,
 		.typeExt = memoryId,
 		.allocationTypeExt = (U16) prop,

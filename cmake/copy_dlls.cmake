@@ -1,4 +1,8 @@
 
+# Several executables share one output folder, and Windows refuses to write a file that another copy still has open.
+
+file(LOCK "${LOCKFILE}" GUARD PROCESS)
+
 foreach(LIBDIR ${LIBDIRS})
 	if(IS_DIRECTORY "${LIBDIR}")
 		file(COPY "${LIBDIR}/./" DESTINATION "${DESTDIR}" FILES_MATCHING PATTERN *.dll)

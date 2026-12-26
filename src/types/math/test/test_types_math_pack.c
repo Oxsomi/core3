@@ -278,6 +278,13 @@ void Test_pack(Test *test) {
 	Test_assert(test, "Oct18 ties round to even", U32_packOct18(F32x4_create3(1, 509, 0)) == (256 | (510u << 9)));
 	Test_assert(test, "Oct32 ties round to even", U32_packOct32(F32x4_create3(1, 65533, 0)) == (32768 | (65534u << 16)));
 
+	const U32 oct18Zero = U32_packOct18(F32x4_create3(0, 0, 0));
+	Test_assert(test, "Oct18 zero vector is the centre", oct18Zero == (256 | (256u << 9)));
+
+	const F32 nan = F32_fromU32Bits(0x7FC00000);
+	const U32 oct18NaNnegz = U32_packOct18(F32x4_create3(nan, 0, -1));
+	Test_assert(test, "Oct18 NaN with negative z is the centre", oct18NaNnegz == (256 | (256u << 9)));
+
 	const U32 floatBits[] = { 0, 0x80000000, 0x2B000000, 0x30800000, 0x3F800000, 0x4F800000, 0x7F800000, 0x7FC00000 };
 	const U32 uf21Bits[] = { 0, 0, 16, 0x8000, 0xF8000, 0x1F8000, 0x1F8000, 0x1FC000 };
 

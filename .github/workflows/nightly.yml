@@ -1,6 +1,7 @@
 name: Nightly
 
-# Starts every sanitizer workflow and the dependency watch together, at 05:00 Amsterdam time.
+# Starts every sanitizer workflow, a full run on the local GPU runners and the dependency watch together, at 05:00
+# Amsterdam time.
 #
 # GitHub's own schedule runs hours late, so the start comes from an outside clock.
 # It needs a fine grained token with Actions: write on this repository, and makes one call:
@@ -48,12 +49,14 @@ jobs:
           # Try every workflow, so one refused dispatch doesn't stop the rest.
           # The round has started once any of them went out, so only a round that sent nothing fails.
           sent=0
-          for workflow in \
+          for entry in \
             linux_clang_sanitizers windows_clang_sanitizers osx_arm_sanitizers linux_arm_clang_sanitizers \
-            osx_clang_sanitizers linux_gcc_sanitizers android_sanitizers web_sanitizers deps_watch
+            osx_clang_sanitizers linux_gcc_sanitizers android_sanitizers web_sanitizers deps_watch \
+            "linux_gpu -f full=true" "windows_gpu -f full=true"
           do
+            read -r workflow options <<< "$entry"
             for attempt in 1 2 3; do
-              if gh workflow run "$workflow.yml" --ref "$REF_NAME"; then
+              if gh workflow run "$workflow.yml" --ref "$REF_NAME" $options; then
                 sent=$((sent + 1))
                 continue 2
               fi
