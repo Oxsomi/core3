@@ -539,6 +539,24 @@ clean:
 	return s_uccess;
 }
 
+//The smallest index above prev, where U64_MAX as prev returns the smallest of all
+
+static U64 GenericList_nextIndex(const ListU64 *indices, U64 prev) {
+
+	U64 next = U64_MAX;
+
+	for(U64 i = 0; i < indices->length; ++i) {
+		const U64 index = indices->ptr[i];
+
+		if((prev == U64_MAX || index > prev) && index < next)
+			next = index;
+	}
+
+	return next;
+}
+
+//indices belongs to the caller, so unsorted indices are searched rather than sorted
+
 Bool GenericList_eraseAllIndices(GenericList *list, const ListU64 *indices, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -549,43 +567,46 @@ Bool GenericList_eraseAllIndices(GenericList *list, const ListU64 *indices, Erro
 	if(GenericList_isRef(*list))
 		retError(clean, Error_constData(0, 0, "GenericList_eraseAllIndices()::list is only allowed on managed memory"));
 
-	if (!indices || !indices->length || !list->length)
+	if(!indices || !indices->length || !list->length)
 		goto clean;
-
-	GenericList indicesAsGenericList = ListU64_toList(*indices);
-
-	if(!GenericList_sortU64(indicesAsGenericList))
-		retError(clean, Error_invalidParameter(1, 0, "GenericList_eraseAllIndices()::indices sort failed"));
 
 	//Ensure none of them reference out of bounds or are duplicate
 
-	U64 last = U64_MAX;
 	const U64 *indicesPtr = indices->ptr;
-	const U64 *indicesEnd = ListU64_endConst(*indices);
+	Bool sorted = true;
 
-	for(const U64 *ptr = indicesPtr, *end = indicesEnd; ptr < end; ++ptr) {
+	for(U64 i = 0; i < indices->length; ++i) {
 
-		if(last == *ptr)
-			retError(clean, Error_alreadyDefined(0, "GenericList_eraseAllIndices()::indices had a duplicate"));
-
-		if(*ptr >= list->length)
+		if(indicesPtr[i] >= list->length)
 			retError(clean, Error_outOfBounds(
-				0, ptr - indicesPtr, list->length, "GenericList_eraseAllIndices()::indices[i] out of bounds"
+				0, i, list->length, "GenericList_eraseAllIndices()::indices[i] out of bounds"
 			));
 
-		last = *ptr;
+		if(i && indicesPtr[i] <= indicesPtr[i - 1])
+			sorted = false;
 	}
 
-	//Since we're sorted from small to big,
+	for(U64 i = 0; !sorted && i < indices->length; ++i)
+		for(U64 j = i + 1; j < indices->length; ++j)
+			if(indicesPtr[i] == indicesPtr[j])
+				retError(clean, Error_alreadyDefined(0, "GenericList_eraseAllIndices()::indices had a duplicate"));
+
+	//Since we go from small to big,
 	// we can just easily fetch where our next block of memory should go and move it backwards
 
-	U64 curr = indicesPtr[0];
+	U64 index = sorted ? indicesPtr[0] : GenericList_nextIndex(indices, U64_MAX);
+	U64 curr = index;
 	const U64 stride = list->stride;
 
-	for (const U64 *ptr = indicesPtr, *end = indicesEnd; ptr < end; ++ptr) {
+	for(U64 i = 0; i < indices->length; ++i) {
 
-		const U64 me = *ptr + 1;
-		const U64 neighbor = ptr + 1 != end ? *(ptr + 1) : list->length;
+		const U64 me = index + 1;
+		U64 neighbor = list->length;
+
+		if(i + 1 < indices->length)
+			neighbor = sorted ? indicesPtr[i + 1] : GenericList_nextIndex(indices, index);
+
+		index = neighbor;
 
 		if(me == neighbor)
 			continue;
