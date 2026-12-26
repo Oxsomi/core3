@@ -27,6 +27,7 @@
 #include "types/base/platform_types.h"
 #include "types/base/lock.h"
 #include "types/base/constants.h"
+#include "types/base/time.h"
 #include "types/base/thread.h"
 
 #if _ARCH == ARCH_ARM64
@@ -43,7 +44,6 @@
 	#define THREAD_YIELD() SwitchToThread()
 #else
 	#include <sched.h>
-	#include <time.h>
 	#define THREAD_YIELD() sched_yield()
 	#if _ARCH == ARCH_ARM64
 		#if _COMPILER == COMPILER_CLANG
@@ -71,33 +71,6 @@
 	#endif
 #endif
 
-static Ns SpinLock_monotonicTime(U64 frequency) {
-
-	#if _PLATFORM_TYPE == PLATFORM_WINDOWS
-
-		LARGE_INTEGER counter;
-
-		if(!QueryPerformanceCounter(&counter))
-			return U64_MAX;
-
-		const U64 ticks = (U64) counter.QuadPart;
-
-		return ticks / frequency * SECOND + (Ns) ((F64) (ticks % frequency) * SECOND / frequency);
-
-	#else
-
-		(void) frequency;
-
-		struct timespec now;
-
-		if(clock_gettime(CLOCK_MONOTONIC, &now))
-			return U64_MAX;
-
-		return (Ns) now.tv_sec * SECOND + (Ns) now.tv_nsec;
-
-	#endif
-}
-
 ELockAcquire SpinLock_lock(SpinLock *l, Ns maxTime) {
 
 	if(!l)
@@ -121,16 +94,7 @@ ELockAcquire SpinLock_lock(SpinLock *l, Ns maxTime) {
 
 	if(bounded) {
 
-		#if _PLATFORM_TYPE == PLATFORM_WINDOWS
-			LARGE_INTEGER nativeFrequency;
-
-			if(!QueryPerformanceFrequency(&nativeFrequency) || nativeFrequency.QuadPart <= 0)
-				return ELockAcquire_Invalid;
-
-			frequency = (U64) nativeFrequency.QuadPart;
-		#endif
-
-		startTime = SpinLock_monotonicTime(frequency);
+		startTime = Time_monotonic(&frequency);
 
 		if(startTime == U64_MAX)
 			return ELockAcquire_Invalid;
@@ -154,7 +118,7 @@ ELockAcquire SpinLock_lock(SpinLock *l, Ns maxTime) {
 
 		if(bounded) {
 
-			const Ns now = SpinLock_monotonicTime(frequency);
+			const Ns now = Time_monotonic(&frequency);
 
 			if(now == U64_MAX)
 				return ELockAcquire_Invalid;

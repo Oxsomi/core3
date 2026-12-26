@@ -30,6 +30,7 @@ instead of copying flags into the consumer; project warnings and optimization po
   OS X, iOS, Android, web), `_ARCH` (x64, arm64), `_SIMD` (SSE, NEON, wasm, or none, the scalar fallback) and
   `_COMPILER` (MSVC, clang-cl, clang, gcc, emscripten). Code compares against `_COMPILER` rather than the compilers'
   own predefines, which overlap: clang-cl defines `_MSC_VER` and emscripten defines `__GNUC__`.
+  `EPlatform_names` and `EArch_names` hold the name of each platform and architecture.
   `_FORCE_FLOAT_FALLBACK` simulates every float conversion in software.
 
 ## Errors
@@ -77,6 +78,7 @@ Local parsing uses the system timezone and daylight saving rules; a repeated loc
   Background priority. `Thread_setPriority` and `Thread_setAffinity` are the per thread calls underneath, and
   `Platform_instance->cpuInfo.performance` and `.efficiency` say where a hybrid CPU's cores are and how many.
 - **AllocationBuffer**: a ring buffer that falls back to a block allocator when it cannot allocate in order.
+  Debug builds expose `AllocationBuffer_validate` to check block boundaries, alignment and free ranges.
 - **Cryptography**: AES-256-GCM, SHA-256, CRC32C and a CSPRNG, on the CPU's instructions where it has them (a
   scalar fallback where not), and routed to the host's crypto on the web, where wasm has no AES or SHA. Many
   messages under one AES key share a keyed context: `Buffer_aesExpertCreate` expands the key once, then
@@ -139,6 +141,8 @@ The test framework every suite uses: modules, named asserts, a summary with coun
 as its own executable on desktop and inside the bundled test app on Android and the web.
 Every package carries the library, so a consumer writes its own suites against it through `oxc3_add_test`.
 A suite that cannot run on the machine returns `Test_skip`, which ctest reports as skipped rather than passed.
+A suite that needs a graphics device passes `GPU`, which labels it `gpu` in ctest, so a machine with a device can
+run just those (`ctest -L gpu`) and one without can leave them out (`ctest -LE gpu`).
 
 ## Nytodecimal
 

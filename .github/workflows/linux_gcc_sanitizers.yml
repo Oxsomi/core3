@@ -3,7 +3,7 @@ name: Linux x64 Vulkan static (gcc, ASan + UBSan)
 # Nightly rather than per push for the same reason as the other sanitizer jobs, see linux_clang_sanitizers.yml.
 #
 # gcc is what Linux builds with by default and clang is the alternate that exists to catch what the default
-# misses (see the toolchain table in README.md), yet every other sanitized job runs clang.
+# misses (see the toolchain table in docs/ci.md), yet every other sanitized job runs clang.
 # Sanitizer coverage therefore exercised the alternate toolchain and skipped the default one, which inverts
 # the reason for having an alternate at all.
 #

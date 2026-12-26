@@ -39,6 +39,28 @@ def main():
 		     "after it is built, and only when one of its inputs changed. CI turns this on to always run everything."
 	)
 	parser.add_argument(
+		"-ctest_stage", type=str, default="all", choices=["all", "build", "run"],
+		help="Which half of -ctest True to do. 'all' builds and then runs ctest. 'build' stops once the tree is "
+		     "built, with every suite compiled and none run. 'run' runs ctest on a tree an earlier call built with "
+		     "the same flags and does nothing else: no conan, no configure, no build. That is how CI builds once "
+		     "and runs the GPU suites on each card"
+	)
+	parser.add_argument(
+		"-ctest_labels", type=str, default=None,
+		help="Run only the suites whose ctest label matches this regex (ctest -L), such as gpu for the ones that "
+		     "need a graphics device. Selecting none fails the run"
+	)
+	parser.add_argument(
+		"-ctest_exclude_labels", type=str, default=None,
+		help="Leave out the suites whose ctest label matches this regex (ctest -LE). Selecting none fails the run"
+	)
+	parser.add_argument(
+		"-handoff", type=str, default=None,
+		help="A folder that carries the built tree to another machine. After building, what ctest runs is written "
+		     "there; with -ctest_stage run it is unpacked from there first. The receiving checkout has to be of the "
+		     "same commit at the same path, since ctest names every test by absolute path"
+	)
+	parser.add_argument(
 		"-setup_only", type=str, default="False", choices=["True", "False"],
 		help="Stop after conan has written the toolchain and dependency files, without building OxC3 itself. "
 		     "This is what an IDE needs to configure a tree it has never seen, and it is what CMakeLists runs "
@@ -81,7 +103,7 @@ def main():
 		     "handler rather than using UBSan's own reporting runtime"
 	)
 
-	parser.add_argument("--force_deps", action="store_true", help="Ignore hash cache and rebuild all dependencies")
+	parser.add_argument("--force_deps", action="store_true", help="Ask conan about every dependency again, instead of trusting the hashes")
 
 	parser.add_argument(
 		"-mesa", type=str, default=None,
@@ -128,6 +150,32 @@ def main():
 		print("-- Error: -mode is required on non-Windows platforms", file=sys.stderr)
 		sys.exit(1)
 
+	# The stages, the label filters and the hand off all shape a ctest run, so each needs one to be asked for.
+	# A tree that is only set up has nothing to run or hand off, and a run of an existing tree builds nothing to deploy.
+
+	shapesCtest = args.ctest_stage != "all" or args.ctest_labels or args.ctest_exclude_labels or args.handoff
+
+	if shapesCtest and (args.tests != "True" or args.ctest != "True"):
+		print(
+			"-- Error: -ctest_stage, -ctest_labels, -ctest_exclude_labels and -handoff need -tests True -ctest True",
+			file=sys.stderr
+		)
+		sys.exit(1)
+
+	if args.setup_only == "True" and (args.ctest_stage != "all" or args.handoff):
+		print("-- Error: -setup_only builds nothing, so it has no stage to pick and nothing to hand off", file=sys.stderr)
+		sys.exit(1)
+
+	if args.ctest_stage == "run" and args.deploy:
+		print("-- Error: -ctest_stage run builds nothing, so there is nothing to deploy", file=sys.stderr)
+		sys.exit(1)
+
+	# writeHandoff refuses an existing folder as well; asking here first spares a build that could not be handed off.
+
+	if args.handoff and args.ctest_stage != "run" and os.path.exists(args.handoff):
+		print(f"-- Error: {args.handoff} already exists, and a hand off is never replaced", file=sys.stderr)
+		sys.exit(1)
+
 	# MSVC's own sanitizers are deliberately unused here (see windows_clang_sanitizers.yml), and asking for
 	# them anyway doesn't fail cleanly: cl ignores -fsanitize=undefined with a D9002 warning and carries on
 	# unsanitized, while its ASan pulls in a runtime the clang flags don't match, which surfaces as unresolved
@@ -167,12 +215,53 @@ def main():
 		generatorConf = f'-c tools.cmake.cmaketoolchain:generator="{ninjaGenerator}" '
 		generatorConf += common.visualStudioNinjaConf(compiler)
 
+	else:
+		generatorConf = common.msbuildConf()
+
 	if system == "Windows":
 		dep_modes = common.ALL_MODES if args.mode is None else [ args.mode ]
 		build_dir = f"build/{platform_name}/{arch}{suffix}"
 	else:
 		dep_modes = [ args.mode ]
 		build_dir = f"build/{args.mode}/{platform_name}/{arch}{suffix}"
+
+	# Where ctest finds the suites: a single config tree nests its mode, the Visual Studio tree holds every config.
+
+	test_mode = args.mode if args.mode is not None else "Release"
+	test_dir  = f"{build_dir}/build/{test_mode}" if system != "Windows" else f"{build_dir}/build"
+
+	# The flags that select this tree and decide how its suites run.
+	# A hand off records them and a run from it has to repeat them, so one configuration's suites can't run under
+	# another's name or timeout. Release and its SIMD fallback share a tree, so -simd is one of them.
+
+	tree_flags = " ".join(flag for flag in [
+		f"-mode {args.mode}" if args.mode is not None else "",
+		f"-simd {args.simd}",
+		f"-compiler {compiler}",
+		f"-generator {args.generator}" if args.generator is not None else "",
+		f"-dynamic_linking {args.dynamic_linking}",
+		f"-dynamic_linking_shader_compiler {args.dynamic_linking_shader_compiler}",
+		f"-debug_shader_compiler {args.debug_shader_compiler}",
+		f"-asan {args.asan}",
+		f"-ubsan {args.ubsan}",
+		"-tests True -ctest True"
+	] if flag)
+
+	# -ctest_stage run is the second half on its own: the tree already exists, here or unpacked from a hand off,
+	# so conan, the configure and the build are all skipped and ctest runs exactly as it would after building.
+	# ctest itself reports success on a folder without tests, so a missing tree is caught here instead.
+
+	if args.ctest_stage == "run":
+
+		if args.handoff:
+			common.readHandoff(args.handoff, tree_flags)
+
+		if not os.path.isfile(os.path.join(test_dir, "CTestTestfile.cmake")):
+			print(f"-- Error: -ctest_stage run found no built tree at {test_dir}", file=sys.stderr)
+			sys.exit(1)
+
+		runCtest(args, test_dir, test_mode)
+		return
 
 	# Build dependencies (skipped when hash unchanged)
 
@@ -248,15 +337,7 @@ def main():
 			filter(None, [ os.environ.get("LSAN_OPTIONS"), f"suppressions={suppressions}" ])
 		)
 
-	# MSBuild keeps its worker nodes alive after a build so the next one can reuse them, and they hold
-	# handles on the .tlog files of every project they touched.
-	# A build that aborts leaves them behind, and the next build then cannot delete a tlog it owns
-	# (MSB3061: being used by another process) until they time out on their own.
-	# Each build here configures and builds afresh, so reuse saves nothing worth that.
-
-	if system == "Windows":
-		buildEnv = dict(os.environ) if buildEnv is None else buildEnv
-		buildEnv["MSBUILDDISABLENODEREUSE"] = "1"
+	buildEnv = common.msbuildEnv(buildEnv)
 
 	# A previous install's generator files for other build types are still globbed in by CMakeDeps, and
 	# they outlive the packages they name.
@@ -305,6 +386,13 @@ def main():
 				f"--deployer-folder=\"{args.deploy}/{mode}\""
 			)
 
+	# Handed off before ctest runs anything in this tree, so what travels is the build and nothing a suite wrote.
+	# It has to happen now rather than after every configuration is built: the SIMD fallback rebuilds into the
+	# tree Release just used.
+
+	if args.handoff:
+		common.writeHandoff(args.handoff, test_dir, test_mode, tree_flags)
+
 	# Run tests.
 	#
 	# Normally there is nothing to do here: each suite runs behind a stamp file that depends on everything the
@@ -313,31 +401,67 @@ def main():
 	# CI passes -ctest to run the whole suite through ctest regardless, which always runs everything and
 	# reports per test rather than as a single build failure.
 
-	if args.tests == "True" and args.ctest == "True":
+	if args.tests == "True" and args.ctest == "True" and args.ctest_stage == "all":
+		runCtest(args, test_dir, test_mode)
 
-		test_mode = args.mode if args.mode is not None else "Release"
+def runCtest(args, testDir, testMode):
+	"""Runs a tree's suites, and keeps what they reported even if one of them failed."""
 
-		# Per-test wall clock cap.
-		# It used to be sized around the shader compiler corpus, which lands well under a minute, but the
-		# graphics suite now reaches a real device on CI: lavapipe on linux, WARP on windows.
-		# Both are CPU rasterizers on a four vCPU runner, and that suite goes on to create a device, buffers,
-		# command lists and load prebuilt oiSH, so it is now the slowest thing here by some margin.
-		# Anything reaching the cap is still wedged rather than slow, which is the point: without it a
-		# deadlocked JobQueue burns the whole job's time budget before anyone finds out.
+	try:
+		common.run(ctestCommand(args, testDir, testMode), cwd=os.getcwd())
+	finally:
+		collectDeviceReports(testDir)
 
-		# A sanitized run is a different workload against that cap: the device half of a suite that used to
-		# fail fast now actually executes, under two sanitizers, on a real GPU rather than on a rasterizer.
-		# Measured on a 3070: the CLI suite passes in 1413s where it fits well under 900 without them.
-		# Raised only for that case, so an unsanitized wedge is still caught in fifteen minutes.
+def collectDeviceReports(testDir):
+	"""Adds the device reports the graphics suite printed to $TEST_REPORT_DIR/devices.jsonl, which CI uploads."""
 
-		test_timeout = 2400 if args.asan == "True" or args.ubsan == "True" else 900
+	reportDir = os.environ.get("TEST_REPORT_DIR")
+	log = os.path.join(testDir, "Testing", "Temporary", "LastTest.log")
 
-		flags = f"-C {test_mode} --output-on-failure --timeout {test_timeout}"
+	if not reportDir or not os.path.isfile(log):
+		return
 
-		if system != "Windows":
-			common.run(f"ctest --test-dir {build_dir}/build/{test_mode} {flags}", cwd=os.getcwd())
-		else:
-			common.run(f"ctest --test-dir {build_dir}/build {flags}", cwd=os.getcwd())
+	marker = ": DeviceReport {"
+
+	with open(log, encoding="utf-8", errors="replace") as f:
+		reports = [ line[line.index(marker) + len(marker) - 1:] for line in f if line.startswith("-- ") and marker in line ]
+
+	if reports:
+		with open(os.path.join(reportDir, "devices.jsonl"), "a", encoding="utf-8", newline="\n") as f:
+			f.writelines(reports)
+
+def ctestCommand(args, testDir, testMode):
+	"""The ctest run of a tree's suites, the same whether this call just built the tree or an earlier one did."""
+
+	# Per-test wall clock cap, sized for the slowest suite.
+	# That is the graphics suite, which creates a device, buffers and command lists and loads prebuilt oiSH,
+	# on a CPU rasterizer where a CI runner has no GPU (lavapipe on linux, WARP on windows) and on four cores either way.
+	# Anything reaching the cap is still wedged rather than slow, which is the point: without it a
+	# deadlocked JobQueue burns the whole job's time budget before anyone finds out.
+
+	# A sanitized run is a different workload against that cap: the device half of a suite executes under two
+	# sanitizers, which a real GPU does not make up for.
+	# Measured on a 3070: the CLI suite passes in 1413s where it fits well under 900 without them.
+	# Raised only for that case, so an unsanitized wedge is still caught in fifteen minutes.
+
+	test_timeout = 2400 if args.asan == "True" or args.ubsan == "True" else 900
+
+	command = [
+		"ctest", "--test-dir", testDir, "-C", testMode, "--output-on-failure", "--timeout", str(test_timeout)
+	]
+
+	if args.ctest_labels:
+		command += [ "-L", args.ctest_labels ]
+
+	if args.ctest_exclude_labels:
+		command += [ "-LE", args.ctest_exclude_labels ]
+
+	# A filter that selects nothing means a label went missing, which ctest would otherwise report as a pass.
+
+	if args.ctest_labels or args.ctest_exclude_labels:
+		command.append("--no-tests=error")
+
+	return command
 
 if __name__ == "__main__":
 	main()

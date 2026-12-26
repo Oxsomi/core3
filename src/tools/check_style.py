@@ -98,6 +98,7 @@ import re
 import sys
 import argparse
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from style_spacing import check_spacing, spacing_tokens
 from style_limits import load_layers, source_issues
 
@@ -1420,6 +1421,9 @@ def scan(
         print()
 
     # ── Per-file checks ───────────────────────────────────────────────────
+    # Spread over every core, since a build waits for this. map keeps the order, so the report does too.
+    # 61 is the most processes a pool can wait for on Windows.
+    jobs: list[tuple] = []
     for path in sorted(all_files):
         fname_lower     = os.path.basename(path).lower()
         ext             = os.path.splitext(path)[1].lower()
@@ -1428,9 +1432,12 @@ def scan(
         is_inc_fragment = any(fname_lower.endswith(m) for m in INC_FRAGMENT_MARKERS)
         is_header       = (ext in HEADER_EXTENSIONS) and not is_inc_fragment
         rel             = _norm(os.path.relpath(path, root))
-        viols, counts, todos = check_file(
-            path, rel, max_line_len, max_warn, is_header, collect_todos, config
-        )
+        jobs.append((path, rel, max_line_len, max_warn, is_header, collect_todos, config))
+
+    with ProcessPoolExecutor(min(os.cpu_count() or 1, 61)) as pool:
+        results = list(pool.map(check_file, *zip(*jobs), chunksize=16)) if jobs else []
+
+    for (_, rel, *_), (viols, counts, todos) in zip(jobs, results):
         if counts:
             failed = any(is_error(rule) for rule in counts)
             bad_files += int(failed)

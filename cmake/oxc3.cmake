@@ -176,8 +176,9 @@ function(oxc3_add_bundled_test)
 
 	# platforms/test/interface/<platform>/ holds the rows for one platform each, picked by the module's own CMakeLists.
 	# A bundle compiles every interface suite on every bundling platform, so it keeps the unix folder (android and web
-	#  are unix-like) and never the Windows one, which needs Windows.h.
+	#  are unix-like) and never the Windows or Linux one, which need Windows.h and Wayland.
 	list(FILTER bundledSources EXCLUDE REGEX "/platforms/test/interface/windows/")
+	list(FILTER bundledSources EXCLUDE REGEX "/platforms/test/interface/linux/")
 
 	# CMakeLists.txt is a source so the bundle stays editable from the IDE, like every other test target.
 
@@ -296,6 +297,7 @@ function(apply_dependencies target)
 		COMMAND ${CMAKE_COMMAND}
 			-D "DESTDIR=$<TARGET_FILE_DIR:${target}>"
 			-D "LIBDIRS=\"${CONAN_RUNTIME_LIB_DIRS}\""
+			-D "LOCKFILE=${CMAKE_BINARY_DIR}/copy_dlls.lock"
 			-P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/copy_dlls.cmake"
 	)
 	
@@ -800,6 +802,7 @@ endmacro()
 #       [DEPS       <targets/files...>]   # e.g. a DLL the exe loads but does not relink against, or a
 #                                         # package built by another target
 #       [NO_AUTORUN]                     # register with ctest but don't run it after building
+#       [GPU]                            # it needs a graphics device, see oxc3_add_test_run
 #       [EXPECT     <regex>]             # see oxc3_add_test_run
 #       [FAIL_ON    <regex>]             # see oxc3_add_test_run
 #       [NO_EXPECT]                      # judge by the exit code alone: for a test that does not print its result line
@@ -812,7 +815,7 @@ endmacro()
 
 function(oxc3_add_test)
 
-	set(options NO_AUTORUN NO_EXPECT)
+	set(options NO_AUTORUN NO_EXPECT GPU)
 	set(oneValue NAME FOLDER DIR WORKING_DIR EXPECT FAIL_ON)
 	set(multiValue LIBS INCLUDES DATA DEPS SOURCES)
 	cmake_parse_arguments(T "${options}" "${oneValue}" "${multiValue}" ${ARGN})
@@ -878,6 +881,10 @@ function(oxc3_add_test)
 		list(APPEND runArgs NO_EXPECT)
 	endif()
 
+	if(T_GPU)
+		list(APPEND runArgs GPU)
+	endif()
+
 	if(T_EXPECT)
 		list(APPEND runArgs EXPECT "${T_EXPECT}")
 	endif()
@@ -916,10 +923,14 @@ set(OXC3_TEST_SKIPPED 77)
 # The build step applies both, ctest only FAIL_ON (FAIL_REGULAR_EXPRESSION).
 # A run that exits with OXC3_TEST_SKIPPED is a skip, which EXPECT does not apply to.
 # FAIL_ON still fails a skip in the build step, while ctest marks it skipped whatever it printed.
+#
+# GPU labels the test gpu in ctest, for one that needs a graphics device.
+# Every other suite gives the same result on any device, so a machine with one can run just these (ctest -L gpu),
+# and a machine without one everything else (-LE gpu).
 
 function(oxc3_add_test_run)
 
-	set(options NO_AUTORUN NO_EXPECT)
+	set(options NO_AUTORUN NO_EXPECT GPU)
 	set(oneValue NAME FOLDER WORKING_DIR EXPECT FAIL_ON)
 	set(multiValue DATA DEPS)
 	cmake_parse_arguments(T "${options}" "${oneValue}" "${multiValue}" ${ARGN})
@@ -957,6 +968,10 @@ function(oxc3_add_test_run)
 
 	if(T_FAIL_ON)
 		set_tests_properties(${T_NAME} PROPERTIES FAIL_REGULAR_EXPRESSION "${T_FAIL_ON}")
+	endif()
+
+	if(T_GPU)
+		set_tests_properties(${T_NAME} PROPERTIES LABELS gpu)
 	endif()
 
 	if(NOT OxC3TestAutoRun OR T_NO_AUTORUN OR CMAKE_CROSSCOMPILING)
@@ -1070,11 +1085,11 @@ endfunction()
 
 # A test that is not an executable of its own (the CLI suite drives a python script against a built binary).
 # It hangs off the target it exercises, so it re-runs when that binary changes.
-# EXPECT and FAIL_ON judge its output as for oxc3_add_test_run, without defaults.
+# EXPECT and FAIL_ON judge its output as for oxc3_add_test_run, without defaults, and GPU labels it the same way.
 
 function(oxc3_add_test_command)
 
-	set(options NO_AUTORUN)
+	set(options NO_AUTORUN GPU)
 	set(oneValue NAME TARGET WORKING_DIR FOLDER EXPECT FAIL_ON)
 	set(multiValue COMMAND DATA DEPS)
 	cmake_parse_arguments(T "${options}" "${oneValue}" "${multiValue}" ${ARGN})
@@ -1100,6 +1115,10 @@ function(oxc3_add_test_command)
 
 	if(T_FAIL_ON)
 		set_tests_properties(${T_NAME} PROPERTIES FAIL_REGULAR_EXPRESSION "${T_FAIL_ON}")
+	endif()
+
+	if(T_GPU)
+		set_tests_properties(${T_NAME} PROPERTIES LABELS gpu)
 	endif()
 
 	set(judgeArgs "")
