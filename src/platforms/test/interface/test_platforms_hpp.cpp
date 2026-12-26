@@ -49,26 +49,28 @@ namespace oxc { namespace c {
 	#include "types/base/time.h"
 }}
 
+using namespace oxc::c;
+
 //Member function form of the window callbacks, handling every callback the wrapper knows.
 
 struct TypeCheckApp {
 
-	oxc::c::U64 frames;
+	U64 frames;
 
-	oxc::c::Bool onCreate(oxc::win::Window, oxc::c::Error*) { return true; }
-	oxc::c::Bool onResize(oxc::win::Window, oxc::c::Error*) { return true; }
+	Bool onCreate(oxc::win::Window, Error*) { return true; }
+	Bool onResize(oxc::win::Window, Error*) { return true; }
 
 	void onDestroy(oxc::win::Window) {}
 	void onDraw(oxc::win::Window) { ++frames; }
-	void onUpdate(oxc::win::Window, oxc::c::F64) {}
+	void onUpdate(oxc::win::Window, F64) {}
 	void onCursorMove(oxc::win::Window) {}
 
-	void onDeviceAdd(oxc::win::Window, oxc::c::InputDevice*) {}
-	void onDeviceRemove(oxc::win::Window, oxc::c::InputDevice*) {}
+	void onDeviceAdd(oxc::win::Window, InputDevice*) {}
+	void onDeviceRemove(oxc::win::Window, InputDevice*) {}
 
-	void onButton(oxc::win::Window, oxc::c::InputDevice*, oxc::c::InputHandle, oxc::c::Bool) {}
-	void onAxis(oxc::win::Window, oxc::c::InputDevice*, oxc::c::InputHandle, oxc::c::F32) {}
-	void onTypeChar(oxc::win::Window, oxc::c::CharString) {}
+	void onButton(oxc::win::Window, InputDevice*, InputHandle, Bool) {}
+	void onAxis(oxc::win::Window, InputDevice*, InputHandle, F32) {}
+	void onTypeChar(oxc::win::Window, CharString) {}
 };
 
 //An app that handles a single callback.
@@ -82,11 +84,11 @@ struct TypeCheckMinimalApp {
 //Never invoked.
 //See the file comment: this is a compile time check, not a test module.
 
-extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const oxc::c::C8 *path) {
+extern "C" void Test_platformsHppTypeCheck(const Allocator *alloc, const C8 *path) {
 
 	using namespace oxc;
 
-	c::Error *e_rr = nullptr;
+	Error *e_rr = nullptr;
 
 	//---------------------------------------------------------------- platforms/file.hpp
 
@@ -96,7 +98,7 @@ extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const
 	const file::Types types(alloc);
 	const StringView loc(path);
 
-	Buffer data(*alloc);
+	oxc::Buffer data(*alloc);
 
 	//Virtual sections, existence and metadata.
 
@@ -104,35 +106,35 @@ extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const
 	(void) file::isVirtualLoaded(loc, alloc, e_rr);
 	(void) file::has(loc, alloc);
 
-	c::FileInfo info{};
+	FileInfo info{};
 	(void) file::getInfo(loc, info, alloc, e_rr);
 
-	//Whole file IO, including both write overloads (owning Buffer and borrowed c::Buffer).
+	//Whole file IO, including both write overloads (owning Buffer and borrowed C Buffer).
 
-	(void) file::read(loc, types, data, 0, 0, c::U64_MAX, e_rr);
-	(void) file::write(data, loc, types, 0, 0, c::U64_MAX, true, e_rr);
-	(void) file::write(data.handle(), loc, types, 0, 0, c::U64_MAX, true, e_rr);
+	(void) file::read(loc, types, data, 0, 0, U64_MAX, e_rr);
+	(void) file::write(data, loc, types, 0, 0, U64_MAX, true, e_rr);
+	(void) file::write(data.handle(), loc, types, 0, 0, U64_MAX, true, e_rr);
 
 	//Directory queries.
 
-	c::U64 fileCount = 0;
-	(void) file::count(loc, c::EFileType_File, true, fileCount, alloc, e_rr);
+	U64 fileCount = 0;
+	(void) file::count(loc, EFileType_File, true, fileCount, alloc, e_rr);
 	(void) file::countAll(loc, true, fileCount, alloc, e_rr);
-	(void) file::foreach(loc, [](const c::FileInfo&) { return true; }, true, alloc, e_rr, false);
+	(void) file::foreach(loc, [](const FileInfo&) { return true; }, true, alloc, e_rr, false);
 
 	//Mutating the filesystem.
 	//rename takes a NAME, move takes the destination directory.
 
-	(void) file::add(loc, c::EFileType_Folder, alloc, e_rr, false);
-	(void) file::rename(loc, "renamed.txt", alloc, e_rr, c::U64_MAX);
-	(void) file::move(loc, "destination", alloc, e_rr, c::U64_MAX);
-	(void) file::remove(loc, alloc, e_rr, c::U64_MAX);
+	(void) file::add(loc, EFileType_Folder, alloc, e_rr, false);
+	(void) file::rename(loc, "renamed.txt", alloc, e_rr, U64_MAX);
+	(void) file::move(loc, "destination", alloc, e_rr, U64_MAX);
+	(void) file::remove(loc, alloc, e_rr, U64_MAX);
 	(void) file::unloadVirtual(loc, alloc, e_rr);
 
 	//Handles: the factory, both IO directions and every accessor.
 
-	FileHandle handle;
-	(void) FileHandle::open(loc, types, handle, c::EFileOpenType_ReadWrite, true, e_rr, c::U64_MAX);
+	oxc::FileHandle handle;
+	(void) oxc::FileHandle::open(loc, types, handle, EFileOpenType_ReadWrite, true, e_rr, U64_MAX);
 	(void) handle.read(data, 0, 0, e_rr);
 	(void) handle.write(data.handle(), 0, 0, e_rr);
 	(void) handle.valid();
@@ -142,9 +144,9 @@ extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const
 
 	//Streams: the two factories, the second of which takes the handle over, and every accessor.
 
-	FileStream stream;
-	(void) FileStream::open(loc, types, stream, c::EFileOpenType_Read, false, e_rr, c::U64_MAX);
-	(void) FileStream::adopt(handle, types, stream, e_rr);
+	oxc::FileStream stream;
+	(void) oxc::FileStream::open(loc, types, stream, EFileOpenType_Read, false, e_rr, U64_MAX);
+	(void) oxc::FileStream::adopt(handle, types, stream, e_rr);
 	(void) stream.valid();
 	(void) (bool) stream;
 	(void) stream.handle();
@@ -160,28 +162,28 @@ extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const
 	win::Manager manager;
 	(void) manager.create(e_rr);
 
-	c::WindowManagerCallbacks managerCallbacks{};
-	(void) manager.create(managerCallbacks, sizeof(c::U64), e_rr);
-	(void) manager.data<c::U64>();
+	WindowManagerCallbacks managerCallbacks{};
+	(void) manager.create(managerCallbacks, sizeof(U64), e_rr);
+	(void) manager.data<U64>();
 	(void) manager.handle();
 
 	//Plain function form.
 	//Captureless lambdas convert to the table's function pointers.
 
 	win::Callbacks callbacks{};
-	callbacks.onCreate = [](win::Window, c::Error*) -> c::Bool { return true; };
-	callbacks.onResize = [](win::Window, c::Error*) -> c::Bool { return true; };
+	callbacks.onCreate = [](win::Window, Error*) -> Bool { return true; };
+	callbacks.onResize = [](win::Window, Error*) -> Bool { return true; };
 	callbacks.onDestroy = [](win::Window) {};
 	callbacks.onDraw = [](win::Window) {};
-	callbacks.onUpdate = [](win::Window, c::F64) {};
+	callbacks.onUpdate = [](win::Window, F64) {};
 	callbacks.onCursorMove = [](win::Window) {};
-	callbacks.onButton = [](win::Window, c::InputDevice*, c::InputHandle, c::Bool) {};
-	callbacks.onAxis = [](win::Window, c::InputDevice*, c::InputHandle, c::F32) {};
-	callbacks.onTypeChar = [](win::Window, c::CharString) {};
+	callbacks.onButton = [](win::Window, InputDevice*, InputHandle, Bool) {};
+	callbacks.onAxis = [](win::Window, InputDevice*, InputHandle, F32) {};
+	callbacks.onTypeChar = [](win::Window, CharString) {};
 
-	const c::I32x2 size = c::I32x2_create2(1280, 720);
+	const I32x2 size = I32x2_create2(1280, 720);
 
-	(void) manager.createWindow(callbacks, size, "type check", sizeof(c::U32), e_rr);
+	(void) manager.createWindow(callbacks, size, "type check", sizeof(U32), e_rr);
 
 	//Member function form, once with every callback and once with a single one.
 	//The second one also names every remaining default argument.
@@ -189,12 +191,12 @@ extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const
 	TypeCheckApp app{};
 	TypeCheckMinimalApp minimal{};
 
-	(void) manager.createWindow(app, size, "type check members", sizeof(c::U32), e_rr);
+	(void) manager.createWindow(app, size, "type check members", sizeof(U32), e_rr);
 
 	(void) manager.createWindow(
 		minimal, size, "type check minimal", 0, e_rr,
-		c::EWindowType_Virtual, c::EWindowFormat_RGBA8, c::EWindowHint_None,
-		c::I32x2_zero, c::I32x2_zero, c::I32x2_zero
+		EWindowType_Virtual, EWindowFormat_RGBA8, EWindowHint_None,
+		I32x2_zero, I32x2_zero, I32x2_zero
 	);
 
 	//The dispatch state the manager keeps in its extendedData.
@@ -226,15 +228,15 @@ extern "C" void Test_platformsHppTypeCheck(const oxc::c::Allocator *alloc, const
 	(void) window.toggleFullScreen(e_rr);
 	(void) window.setTitle("type check", e_rr);
 	(void) window.terminate();
-	(void) window.data<c::U32>();
+	(void) window.data<U32>();
 
 	//Input decodes.
 
-	const c::InputDevice *device = nullptr;
+	const InputDevice *device = nullptr;
 	(void) win::isKeyboard(device);
 	(void) win::isMouse(device);
-	(void) win::key(c::EKey_W);
-	(void) win::mouse(c::EMouseButton_Left);
+	(void) win::key(EKey_W);
+	(void) win::mouse(EMouseButton_Left);
 
 	//Pumping events and teardown.
 
@@ -336,14 +338,14 @@ extern "C" void Test_platformsWindowSaveHpp(oxc::c::Test *t) {
 //The environment layer is the exception: reading variables touches nothing, so it is run, not just compiled.
 //Variables are set through the C suite's Test_setEnv, which writes them the way each OS stores them.
 
-extern "C" oxc::c::Bool Test_setEnv(const oxc::c::Test *t, const oxc::c::C8 *name, const oxc::c::C8 *value);
+extern "C" Bool Test_setEnv(const Test *t, const C8 *name, const C8 *value);
 
-extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
+extern "C" void Test_platformsEnvHpp(Test *t) {
 
 	using namespace oxc;
 
-	const c::Allocator &alloc = *t->alloc;
-	const c::C8 *name = "OXC3_TEST_ENV_HPP";
+	const Allocator &alloc = *t->alloc;
+	const C8 *name = "OXC3_TEST_ENV_HPP";
 
 	Test_setModule(t, "Environment (C++)");
 
@@ -356,44 +358,44 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	Test_setEnv(t, name, "hello");
 	Test_assert(
 		t, "get",
-		env::get(name, str, alloc) && str.handle().ptr && c::CharString_equalsCStringSensitive(&str.handle(), "hello")
+		env::get(name, str, alloc) && str.handle().ptr && CharString_equalsCStringSensitive(&str.handle(), "hello")
 	);
 
 	Test_assert(t, "has", env::has(name, alloc));
 
 	//readOr: the value, the default when unset, the default when it doesn't fit the type.
 
-	struct Case { const c::C8 *value; c::Bool ok; };
+	struct Case { const C8 *value; Bool ok; };
 
 	Test_setEnv(t, name, NULL);
-	Test_assert(t, "unset reads the default", env::readOr<c::U32>(name, 7, alloc) == 7);
+	Test_assert(t, "unset reads the default", env::readOr<U32>(name, 7, alloc) == 7);
 
 	Test_setEnv(t, name, "42");
-	Test_assert(t, "u32", env::readOr<c::U32>(name, 7, alloc) == 42);
+	Test_assert(t, "u32", env::readOr<U32>(name, 7, alloc) == 42);
 
 	Test_setEnv(t, name, "0x10");
-	Test_assert(t, "u32 hex", env::readOr<c::U32>(name, 7, alloc) == 16);
+	Test_assert(t, "u32 hex", env::readOr<U32>(name, 7, alloc) == 16);
 
 	Test_setEnv(t, name, "4294967296");
-	Test_assert(t, "u32 out of range", env::readOr<c::U32>(name, 7, alloc) == 7);
+	Test_assert(t, "u32 out of range", env::readOr<U32>(name, 7, alloc) == 7);
 
 	Test_setEnv(t, name, "256");
-	Test_assert(t, "u8 out of range", env::readOr<c::U8>(name, 7, alloc) == 7);
+	Test_assert(t, "u8 out of range", env::readOr<U8>(name, 7, alloc) == 7);
 
 	Test_setEnv(t, name, "-1");
-	Test_assert(t, "unsigned refuses a sign", env::readOr<c::U32>(name, 7, alloc) == 7);
-	Test_assert(t, "i32", env::readOr<c::I32>(name, 7, alloc) == -1);
+	Test_assert(t, "unsigned refuses a sign", env::readOr<U32>(name, 7, alloc) == 7);
+	Test_assert(t, "i32", env::readOr<I32>(name, 7, alloc) == -1);
 
 	Test_setEnv(t, name, "-3000000000");
-	Test_assert(t, "i32 out of range", env::readOr<c::I32>(name, 7, alloc) == 7);
-	Test_assert(t, "i64", env::readOr<c::I64>(name, 7, alloc) == -3000000000ll);
+	Test_assert(t, "i32 out of range", env::readOr<I32>(name, 7, alloc) == 7);
+	Test_assert(t, "i64", env::readOr<I64>(name, 7, alloc) == -3000000000ll);
 
 	Test_setEnv(t, name, "1.5");
-	Test_assert(t, "f32", env::readOr<c::F32>(name, 7, alloc) == 1.5f);
+	Test_assert(t, "f32", env::readOr<F32>(name, 7, alloc) == 1.5f);
 
 	Test_setEnv(t, name, "1e39");
-	Test_assert(t, "f32 out of range", env::readOr<c::F32>(name, 7, alloc) == 7);
-	Test_assert(t, "f64", env::readOr<c::F64>(name, 7, alloc) == 1e39);
+	Test_assert(t, "f32 out of range", env::readOr<F32>(name, 7, alloc) == 7);
+	Test_assert(t, "f64", env::readOr<F64>(name, 7, alloc) == 1e39);
 
 	Test_setEnv(t, name, "true");
 	Test_assert(t, "bool", env::readOr<bool>(name, false, alloc));
@@ -401,13 +403,13 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	//read: a malformed value fails through e_rr and leaves the value alone.
 
 	Test_setEnv(t, name, "12a");
-	c::U32 u = 7;
-	c::Error err = c::Error_none();
+	U32 u = 7;
+	Error err = Error_none();
 	Test_assert(t, "read refuses", !env::read(name, u, alloc, &err) && u == 7 && err.genericError);
 
 	//Lists: exactly count values, or nothing written.
 
-	c::F32 v[3] = { 9, 9, 9 };
+	F32 v[3] = { 9, 9, 9 };
 
 	Test_setEnv(t, name, NULL);
 	Test_assert(t, "unset list", env::readList(name, v, 3, alloc) && v[0] == 9 && !env::readListOr(name, v, 3, alloc));
@@ -418,10 +420,10 @@ extern "C" void Test_platformsEnvHpp(oxc::c::Test *t) {
 	);
 
 	static const Case lists[] = { { "1,2", false }, { "1,2,3,4", false }, { "1,,3", false }, { "1,2,x", false } };
-	c::Bool allRefused = true;
+	Bool allRefused = true;
 
 	for(const Case &l : lists) {
-		c::F32 w[3] = { 9, 9, 9 };
+		F32 w[3] = { 9, 9, 9 };
 		Test_setEnv(t, name, l.value);
 		allRefused &= !env::readList(name, w, 3, alloc) && w[0] == 9 && w[1] == 9 && w[2] == 9;
 	}
@@ -654,7 +656,7 @@ namespace {
 
 //Calls the window's C device callbacks from C
 
-extern "C" void Test_windowDevice(oxc::c::Window *w, oxc::c::InputDevice *device, oxc::c::Bool added);
+extern "C" void Test_windowDevice(Window *w, InputDevice *device, Bool added);
 
 extern "C" void Test_platformsWindowDeviceHpp(oxc::c::Test *t) {
 
@@ -670,7 +672,7 @@ extern "C" void Test_platformsWindowDeviceHpp(oxc::c::Test *t) {
 	plain.onDeviceRemove = [](win::Window w, InputDevice *d) { w.data<DeviceApp>()->removed = d; };
 
 	win::Manager manager;
-	const c::I32x2 size = I32x2_create2(64, 64);
+	const I32x2 size = I32x2_create2(64, 64);
 
 	const Bool created =
 		manager.create(&t->err) &&
@@ -683,7 +685,7 @@ extern "C" void Test_platformsWindowDeviceHpp(oxc::c::Test *t) {
 	const DeviceApp *received[] = { &app, manager.window(1).data<DeviceApp>() };
 
 	for(U32 i = 0; i < 2; ++i) {
-		c::Window *w = manager.window(i).handle();
+		Window *w = manager.window(i).handle();
 		Test_windowDevice(w, &device, true);
 		Test_assert(t, "device added", received[i]->added == &device && !received[i]->removed);
 		Test_windowDevice(w, &device, false);

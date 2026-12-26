@@ -40,6 +40,7 @@ namespace oxc { namespace c {
 
 using namespace oxc;
 using namespace oxc::c;
+using namespace oxc::gfx;
 
 namespace {
 
@@ -54,17 +55,17 @@ namespace {
 
 	//The block a resource's memory lives in
 
-	const DeviceMemoryBlock &demoteBlockId(gfx::Device &dev, U32 blockId) {
+	const DeviceMemoryBlock &demoteBlockId(Device &dev, U32 blockId) {
 		return deviceOf(dev.handle())->allocator.blocks.ptr[blockId];
 	}
 
-	const DeviceMemoryBlock &demoteBlock(gfx::Device &dev, const gfx::DeviceBuffer &buffer) {
+	const DeviceMemoryBlock &demoteBlock(Device &dev, const gfx::DeviceBuffer &buffer) {
 		return demoteBlockId(dev, buffer.data()->resource.blockId);
 	}
 
 	//A buffer of data with these flags is refused with the DemoteFirst refusal, and nothing was made
 
-	void demoteRefusedData(Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
+	void demoteRefusedData(Test *t, Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
 
 		static const U32 words[64] = {};
 		auto data = Buffer_createRefConst(words, sizeof(words));
@@ -77,7 +78,7 @@ namespace {
 
 	//A buffer without data with these flags is refused with the DemoteFirst refusal
 
-	void demoteRefused(Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
+	void demoteRefused(Test *t, Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
 
 		gfx::DeviceBuffer refused;
 		Error err = Error_none();
@@ -89,7 +90,7 @@ namespace {
 
 	//A 4x4 texture of data with these flags is refused with the texture DemoteFirst CPU refusal
 
-	void demoteTextureRefused(Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
+	void demoteTextureRefused(Test *t, Device &dev, const C8 *name, EGraphicsResourceFlag flags) {
 
 		static const U32 texels[16] = {};
 		auto texelRef = Buffer_createRefConst(texels, sizeof(texels));
@@ -117,10 +118,10 @@ namespace {
 	}
 
 	void internalRenderRefused(
-		Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags, U32 paramId, U32 subId
+		Test *t, oxc::gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags, U32 paramId, U32 subId
 	) {
 
-		gfx::RenderTexture refused;
+		oxc::gfx::RenderTexture refused;
 		Error err = Error_none();
 		const Bool created = dev.createRenderTexture(
 			8, 8, ETextureFormatId_RGBA8, flags, name, refused, EMSAASamples_Off, nullptr, &err
@@ -132,12 +133,12 @@ namespace {
 	}
 
 	void internalTextureRefused(
-		Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags, U32 paramId, U32 subId
+		Test *t, oxc::gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags, U32 paramId, U32 subId
 	) {
 
 		static const U32 texels[16] = {};
 		auto texelRef = Buffer_createRefConst(texels, sizeof(texels));
-		gfx::DeviceTexture refused;
+		oxc::gfx::DeviceTexture refused;
 		Error err = Error_none();
 		const Bool created = dev.createTexture(
 			ETextureType_2D, ETextureFormatId_RGBA8, flags, 4, 4, 1, name, &texelRef, refused, nullptr, &err
@@ -149,10 +150,10 @@ namespace {
 	}
 
 	void internalBufferRefused(
-		Test *t, gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags, U32 paramId, U32 subId
+		Test *t, oxc::gfx::Device &dev, const C8 *name, EGraphicsResourceFlag flags, U32 paramId, U32 subId
 	) {
 
-		gfx::DeviceBuffer refused;
+		oxc::gfx::DeviceBuffer refused;
 		Error err = Error_none();
 		const Bool created = dev.createBuffer(EDeviceBufferUsage_None, flags, name, 4096, refused, nullptr, &err);
 
@@ -167,7 +168,7 @@ namespace {
 
 		Test_setModule(t, "GraphicsDevice/internalResourceFlags");
 
-		gfx::Device dev = gfx::Device::share(deviceRef);
+		oxc::gfx::Device dev = oxc::gfx::Device::share(deviceRef);
 		const I64 refCountBefore = AtomicI64_load(&dev.handle()->refCount);
 		internalRenderRefused(t, dev, "internalRenderWeak", EGraphicsResourceFlag_InternalWeakDeviceRef, 6, 1);
 		const I64 refCountAfter = AtomicI64_load(&dev.handle()->refCount);
@@ -186,7 +187,7 @@ extern "C" void Test_graphicsDemoteFirst(Test *t, GraphicsDeviceRef *deviceRef) 
 
 	Test_setModule(t, "GraphicsDevice/demoteFirst");
 
-	gfx::Device dev = gfx::Device::share(deviceRef);
+	Device dev = Device::share(deviceRef);
 	Error *e_rr = &t->err;
 	const Bool dedicatedDevice = dev.info().type == EGraphicsDeviceType_Dedicated;
 	const EGraphicsResourceFlag shaderRead = EGraphicsResourceFlag_ShaderRead;

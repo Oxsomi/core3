@@ -33,55 +33,55 @@ namespace oxc { namespace c {
 	#include "graphics/generic/device_buffer.h"
 }}
 
+using namespace oxc::c;
+using namespace oxc::gfxtest;
+
 namespace {
 	struct TestPredicationPushData {
-		oxc::c::U32 scale, bias, xorMask, offset;
+		U32 scale, bias, xorMask, offset;
 	};
 }
 
 // -- 33. Predicated scopes -------------------------------------------------------
 
-extern "C" void Test_graphicsPredication(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+extern "C" void Test_graphicsPredication(Test *t, GraphicsDeviceRef *deviceRef) {
 
-	using namespace oxc;
 	using namespace oxc::gfx;
-	using namespace oxc::gfxtest;
+	Error *e_rr = &t->err;
 
-	c::Error *e_rr = &t->err;
-
-	c::Test_setModule(t, "GraphicsDevice/predication");
+	Test_setModule(t, "GraphicsDevice/predication");
 
 	Device dev = Device::share(deviceRef);
 
 	//Without the capability the CONTRACT is refusal, not degradation: the predicate usage bit at buffer
 	// creation is the first gate, so that is what a capability-less device has to reject.
 
-	if(!(dev.info().capabilities.flags.features2 & c::EGraphicsFeatures2_Predication)) {
+	if(!(dev.info().capabilities.flags.features2 & EGraphicsFeatures2_Predication)) {
 
-		const c::U64 zero = 0;
-		c::Buffer zeroData = c::Buffer_createRefConst(&zero, sizeof(zero));
+		const U64 zero = 0;
+		Buffer zeroData = Buffer_createRefConst(&zero, sizeof(zero));
 
-		DeviceBuffer refused;
+		oxc::gfx::DeviceBuffer refused;
 
-		c::Test_assert(t, "predicateUsageRefused", !dev.createBufferData(
-			c::EDeviceBufferUsage_Predicate, c::EGraphicsResourceFlag_None,
+		Test_assert(t, "predicateUsageRefused", !dev.createBufferData(
+			EDeviceBufferUsage_Predicate, EGraphicsResourceFlag_None,
 			"Refused predicate", &zeroData, refused, nullptr, nullptr
 		));
 
-		c::Test_print(t, "Device has no Predication capability, refusal verified, skipping the rest");
+		Test_print(t, "Device has no Predication capability, refusal verified, skipping the rest");
 		return;
 	}
 
 	//Slot 0 reads zero, so its scope is skipped; slot 1 reads nonzero, so its scope runs. Written as full
 	// U64s, since D3D12 evaluates all 64 bits where Vulkan reads the low word.
 
-	const c::U64 values[2] = { 0, 1 };
-	c::Buffer valueData = c::Buffer_createRefConst(values, sizeof(values));
+	const U64 values[2] = { 0, 1 };
+	Buffer valueData = Buffer_createRefConst(values, sizeof(values));
 
-	DeviceBuffer predicate;
+	oxc::gfx::DeviceBuffer predicate;
 
-	if(!c::Test_assert(t, "createPredicate", dev.createBufferData(
-		c::EDeviceBufferUsage_Predicate, c::EGraphicsResourceFlag_None,
+	if(!Test_assert(t, "createPredicate", dev.createBufferData(
+		EDeviceBufferUsage_Predicate, EGraphicsResourceFlag_None,
 		"Predicate values", &valueData, predicate, nullptr, e_rr
 	)))
 		return;
@@ -90,138 +90,138 @@ extern "C" void Test_graphicsPredication(oxc::c::Test *t, oxc::c::GraphicsDevice
 	// predicated one, on a list that is never submitted. The refusal hides the scope rather than
 	// poisoning the list, so the list still ends cleanly and the offender never reaches activeScopes.
 
-	RenderTexture clearTarget;
+	oxc::gfx::RenderTexture clearTarget;
 
-	if(!c::Test_assert(t, "createClearTarget", dev.createRenderTexture(
-		32, 16, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None, "Refusal clear target", clearTarget,
-		c::EMSAASamples_Off, nullptr, e_rr
+	if(!Test_assert(t, "createClearTarget", dev.createRenderTexture(
+		32, 16, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Refusal clear target", clearTarget,
+		EMSAASamples_Off, nullptr, e_rr
 	)))
 		return;
 
-	CommandList negList;
+	oxc::gfx::CommandList negList;
 
-	if(!c::Test_assert(t, "createNegList", dev.createCommandList(c::KIBI, 16, 8, negList, true, e_rr)))
+	if(!Test_assert(t, "createNegList", dev.createCommandList(KIBI, 16, 8, negList, true, e_rr)))
 		return;
 
-	const c::ImageRange all = {};
+	const ImageRange all = {};
 
-	c::Test_assert(t, "negBegin", negList.begin(true, e_rr));
+	Test_assert(t, "negBegin", negList.begin(true, e_rr));
 
 	{
-		CommandScope scope = negList.scope({}, 60, {}, e_rr);
-		c::Test_assert(t, "plainScope", (c::Bool) scope);
-		c::Test_assert(t, "plainClearAllowed", scope.clearImagef(c::F32x4_zero(), all, clearTarget.handle(), e_rr));
-		c::Test_assert(t, "plainEnd", scope.end(e_rr));
+		oxc::gfx::CommandScope scope = negList.scope({}, 60, {}, e_rr);
+		Test_assert(t, "plainScope", (Bool) scope);
+		Test_assert(t, "plainClearAllowed", scope.clearImagef(F32x4_zero(), all, clearTarget.handle(), e_rr));
+		Test_assert(t, "plainEnd", scope.end(e_rr));
 	}
 
 	{
-		CommandScope scope = negList.scope(
+		oxc::gfx::CommandScope scope = negList.scope(
 			{ .id = 61, .name = "Refused clear", .predicate = &predicate, .predicateOffset = 8 }, e_rr
 		);
 
-		c::Test_assert(t, "refusalScope", (c::Bool) scope);
-		c::Test_assert(t, "clearRefused", !scope.clearImagef(c::F32x4_zero(), all, clearTarget.handle(), nullptr));
+		Test_assert(t, "refusalScope", (Bool) scope);
+		Test_assert(t, "clearRefused", !scope.clearImagef(F32x4_zero(), all, clearTarget.handle(), nullptr));
 	}
 
-	c::Test_assert(t, "negEnd", negList.end(e_rr));
-	c::Test_assert(t, "refusedHidden", negList.data()->activeScopes.list.length == 1);
+	Test_assert(t, "negEnd", negList.end(e_rr));
+	Test_assert(t, "refusedHidden", negList.data()->activeScopes.list.length == 1);
 
 	OwnedSHFile writeFile(dev.alloc());
 
 	if(!loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_pushconst.oiSH", writeFile.list)) {
-		c::Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
+		Test_print(t, "Test shaders unavailable (built without shader compiler), skipping");
 		return;
 	}
 
-	const c::U32 entryId = gfxtest::entry(t, dev, writeFile.list, "main");
+	const U32 entryId = entry(t, dev, writeFile.list, "main");
 
-	if(entryId == c::U32_MAX)
+	if(entryId == U32_MAX)
 		return;
 
-	gfxtest::OwnedLayoutInfo layoutInfo(dev.alloc());
-	c::DescriptorBinding pushConstants{};
+	OwnedLayoutInfo layoutInfo(dev.alloc());
+	DescriptorBinding pushConstants{};
 
-	if(!c::Test_assert(t, "detectLayout", dev.detectLayout(
+	if(!Test_assert(t, "detectLayout", dev.detectLayout(
 		writeFile.list, entryId, layoutInfo.list, nullptr, &pushConstants, {}, nullptr,
-		c::EDescriptorLayoutFlags_None, c::EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr
+		EDescriptorLayoutFlags_None, EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr
 	)))
 		return;
 
-	DescriptorLayout layout;
+	oxc::gfx::DescriptorLayout layout;
 
-	if(!c::Test_assert(t, "layoutCreate", dev.createDescriptorLayout(
+	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(
 		layoutInfo.list, "Predication layout", layout, e_rr
 	)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo{};
+	DescriptorHeapInfo heapInfo{};
 	heapInfo.maxBuffersRW = 1;
 	heapInfo.maxDescriptorTables = 1;
 
-	DescriptorHeap heap;
+	oxc::gfx::DescriptorHeap heap;
 
-	if(!c::Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Predication heap", heap, e_rr)))
+	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Predication heap", heap, e_rr)))
 		return;
 
-	DescriptorTable table;
+	oxc::gfx::DescriptorTable table;
 
-	if(!c::Test_assert(t, "tableCreate", heap.createTable(
-		layout, "Predication table", table, (c::EDescriptorTableFlags) 0, e_rr
+	if(!Test_assert(t, "tableCreate", heap.createTable(
+		layout, "Predication table", table, (EDescriptorTableFlags) 0, e_rr
 	)))
 		return;
 
-	DeviceBuffer output;
+	oxc::gfx::DeviceBuffer output;
 
-	if(!c::Test_assert(t, "createOutput", dev.createBuffer(
-		c::EDeviceBufferUsage_None,
-		(c::EGraphicsResourceFlag) (c::EGraphicsResourceFlag_ShaderWrite | c::EGraphicsResourceFlag_CPUBacked),
-		"Predication output", 64 * sizeof(c::U32), output, nullptr, e_rr
+	if(!Test_assert(t, "createOutput", dev.createBuffer(
+		EDeviceBufferUsage_None,
+		(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderWrite | EGraphicsResourceFlag_CPUBacked),
+		"Predication output", 64 * sizeof(U32), output, nullptr, e_rr
 	)))
 		return;
 
 	//The table holds no reference of its own, so the descriptor goes back before the buffer does.
 
 	struct TableGuard {
-		DescriptorTable &table;
+		oxc::gfx::DescriptorTable &table;
 		~TableGuard() { (void) table.unset(0, 0, 1, nullptr); }
 	} tableGuard{ table };
 
-	const c::Descriptor outputDesc = c::Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
+	const Descriptor outputDesc = Descriptor_buffer(output.handle(), 0, 0, nullptr, 0);
 
-	if(!c::Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr)))
+	if(!Test_assert(t, "setOutput", table.setByName("output", outputDesc, 0, false, e_rr)))
 		return;
 
-	c::PipelineLayoutInfo pipelineLayoutInfo{};
+	PipelineLayoutInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.bindings = layout.handle();
 	pipelineLayoutInfo.pushConstants = pushConstants;
 
-	PipelineLayout writeLayout;
+	oxc::gfx::PipelineLayout writeLayout;
 
-	if(!c::Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
+	if(!Test_assert(t, "pipelineLayoutCreate", dev.createPipelineLayout(
 		pipelineLayoutInfo, "Predication pipeline layout", writeLayout, e_rr
 	)))
 		return;
 
-	Pipeline pipelineWrite;
+	oxc::gfx::Pipeline pipelineWrite;
 
-	if(!c::Test_assert(t, "pipelineCreate", dev.createComputePipeline(
+	if(!Test_assert(t, "pipelineCreate", dev.createComputePipeline(
 		writeFile.list, "main", "Predication pipeline", pipelineWrite, {}, &writeLayout, e_rr
 	)))
 		return;
 
-	CommandList commandList, emptyList;
+	oxc::gfx::CommandList commandList, emptyList;
 
-	if(!c::Test_assert(t, "createList", dev.createCommandList(4 * c::KIBI, 64, 16, commandList, true, e_rr)))
+	if(!Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)))
 		return;
 
-	if(!c::Test_assert(t, "createEmptyList", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "createEmptyList", dev.createCommandList(KIBI, 16, 8, emptyList, true, e_rr)))
 		return;
 
-	c::Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
-	c::Test_assert(t, "endEmptyList", emptyList.end(e_rr));
+	Test_assert(t, "beginEmptyList", emptyList.begin(true, e_rr));
+	Test_assert(t, "endEmptyList", emptyList.end(e_rr));
 
-	const c::Transition outputWrite = {
-		.resource = output.handle(), .stage = c::EPipelineStage_Compute, .isWrite = true
+	const Transition outputWrite = {
+		.resource = output.handle(), .stage = EPipelineStage_Compute, .isWrite = true
 	};
 
 	//Scale 0 makes all 64 threads write bias itself, so the whole buffer says which dispatch landed last.
@@ -229,57 +229,57 @@ extern "C" void Test_graphicsPredication(oxc::c::Test *t, oxc::c::GraphicsDevice
 	const TestPredicationPushData pushSkipped = { 0, 0xDEADDEADu, 0, 0 };
 	const TestPredicationPushData pushRan = { 0, 0xC0DE0000u, 0, 0 };
 
-	c::Test_assert(t, "begin", commandList.begin(true, e_rr));
+	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
 	//The ran scope goes FIRST and the skipped one last: a skip that wrongly executes then clobbers the
 	// pattern the assertion checks, so a backend that silently never predicates cannot pass.
 
 	{
-		CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{ .transitions = { outputWrite }, .id = 50, .name = "Ran", .predicate = &predicate, .predicateOffset = 8 },
 			e_rr
 		);
 
-		c::Test_assert(t, "ranScope", (c::Bool) scope);
-		c::Test_assert(t, "ranHeap", scope.bindDescriptorHeap(heap, e_rr));
-		c::Test_assert(t, "ranTable", scope.bindDescriptorTable(table, e_rr));
-		c::Test_assert(t, "ranBind", scope.setComputePipeline(pipelineWrite, e_rr));
-		c::Test_assert(t, "ranPush", scope.setPushConstants(pushRan, e_rr));
-		c::Test_assert(t, "ranDispatch", scope.dispatch1D(1, e_rr));
-		c::Test_assert(t, "ranEnd", scope.end(e_rr));
+		Test_assert(t, "ranScope", (Bool) scope);
+		Test_assert(t, "ranHeap", scope.bindDescriptorHeap(heap, e_rr));
+		Test_assert(t, "ranTable", scope.bindDescriptorTable(table, e_rr));
+		Test_assert(t, "ranBind", scope.setComputePipeline(pipelineWrite, e_rr));
+		Test_assert(t, "ranPush", scope.setPushConstants(pushRan, e_rr));
+		Test_assert(t, "ranDispatch", scope.dispatch1D(1, e_rr));
+		Test_assert(t, "ranEnd", scope.end(e_rr));
 	}
 
 	{
-		CommandScope scope = commandList.scope(
+		oxc::gfx::CommandScope scope = commandList.scope(
 			{
-				.transitions = { outputWrite }, .deps = { { c::ECommandScopeDependencyType_Unconditional, 50 } },
+				.transitions = { outputWrite }, .deps = { { ECommandScopeDependencyType_Unconditional, 50 } },
 				.id = 51, .name = "Skipped", .predicate = &predicate
 			},
 			e_rr
 		);
 
-		c::Test_assert(t, "skippedScope", (c::Bool) scope);
-		c::Test_assert(t, "skippedHeap", scope.bindDescriptorHeap(heap, e_rr));
-		c::Test_assert(t, "skippedTable", scope.bindDescriptorTable(table, e_rr));
-		c::Test_assert(t, "skippedBind", scope.setComputePipeline(pipelineWrite, e_rr));
-		c::Test_assert(t, "skippedPush", scope.setPushConstants(pushSkipped, e_rr));
-		c::Test_assert(t, "skippedDispatch", scope.dispatch1D(1, e_rr));
-		c::Test_assert(t, "skippedEnd", scope.end(e_rr));
+		Test_assert(t, "skippedScope", (Bool) scope);
+		Test_assert(t, "skippedHeap", scope.bindDescriptorHeap(heap, e_rr));
+		Test_assert(t, "skippedTable", scope.bindDescriptorTable(table, e_rr));
+		Test_assert(t, "skippedBind", scope.setComputePipeline(pipelineWrite, e_rr));
+		Test_assert(t, "skippedPush", scope.setPushConstants(pushSkipped, e_rr));
+		Test_assert(t, "skippedDispatch", scope.dispatch1D(1, e_rr));
+		Test_assert(t, "skippedEnd", scope.end(e_rr));
 	}
 
-	c::Test_assert(t, "end", commandList.end(e_rr));
+	Test_assert(t, "end", commandList.end(e_rr));
 
 	if(!submitAndWait(t, dev, commandList))
 		return;
 
-	if(gfxtest::pullBuffer(t, dev, emptyList, output)) {
+	if(pullBuffer(t, dev, emptyList, output)) {
 
-		const c::U32 *v = (const c::U32*) output.data()->cpuData.ptr;
+		const U32 *v = (const U32*) output.data()->cpuData.ptr;
 
 		//The ran scope's pattern must SURVIVE the skipped scope that recorded after it: 0xDEAD here means
 		// the zero predicate executed anyway, and anything else means the ran scope never landed.
 
-		c::Test_assert(t, "ranLandedAndSkipHeld", v[0] == 0xC0DE0000u);
+		Test_assert(t, "ranLandedAndSkipHeld", v[0] == 0xC0DE0000u);
 	}
 
 }

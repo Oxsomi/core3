@@ -37,42 +37,42 @@
 
 #include "formats/oiSH.hpp"
 
+using namespace oxc::c;
+
 //Never invoked.
 //See the file comment: this is a compile time check, not a test module.
 
-extern "C" void Test_oiSHHppTypeCheck(const oxc::c::Allocator *alloc) {
+extern "C" void Test_oiSHHppTypeCheck(const Allocator *alloc) {
 
-	using namespace oxc;
-
-	c::Error *e_rr = nullptr;
+	Error *e_rr = nullptr;
 
 	//The stream side comes first.
 	//oiSH.hpp pulls memory_stream.hpp rather than the file API precisely because a shader binary can come from
 	// anywhere that produces a stream, so the stream wrapper is part of what this header commits to.
 
-	const MemoryStreamType streamType(alloc);
+	const oxc::MemoryStreamType streamType(alloc);
 
-	Buffer bytes(*alloc);
+	oxc::Buffer bytes(*alloc);
 	(void) bytes.createEmptyBytes(64, e_rr);
 
-	MemoryStream stream;
-	(void) MemoryStream::fromBufferRegion(bytes, streamType, stream, 0, 0, e_rr);
+	oxc::MemoryStream stream;
+	(void) oxc::MemoryStream::fromBufferRegion(bytes, streamType, stream, 0, 0, e_rr);
 
 	//Construction and the two read forms, the second leaning on both default arguments.
 
-	SHFile file(*alloc);
+	oxc::SHFile file(*alloc);
 
-	c::U64 off = 0;
+	U64 off = 0;
 	(void) file.read(stream, &off, false, e_rr);
 	(void) file.read(stream, &off);
 
 	//Both handle() overloads, since C consumers take the mutable one and const callers the other.
 
-	c::SHFile &mutableHandle = file.handle();
+	SHFile &mutableHandle = file.handle();
 	(void) mutableHandle;
 
-	const SHFile &constFile = file;
-	const c::SHFile &constHandle = constFile.handle();
+	const oxc::SHFile &constFile = file;
+	const SHFile &constHandle = constFile.handle();
 	(void) constHandle;
 
 	//release() is public because a hot reload refills an SHFile rather than rebuilding one.
@@ -82,7 +82,7 @@ extern "C" void Test_oiSHHppTypeCheck(const oxc::c::Allocator *alloc) {
 	//Move only, by design.
 	//static_cast rather than a standard library move, this layer does not pull the STL in.
 
-	SHFile moved(static_cast<SHFile&&>(file));
-	SHFile target(*alloc);
-	target = static_cast<SHFile&&>(moved);
+	oxc::SHFile moved(static_cast<oxc::SHFile&&>(file));
+	oxc::SHFile target(*alloc);
+	target = static_cast<oxc::SHFile&&>(moved);
 }

@@ -46,57 +46,61 @@
 //The C test framework carries an extern "C" guard, so include it inside oxc::c (after the wrappers,
 // which already pulled its C-header deps into oxc::c).
 //Its declarations then live in oxc::c with C linkage, matching the C-compiled framework,
-// and share the same oxc::c::Allocator / Error types, so t->alloc is already an oxc::c::Allocator* (no cast, no shim).
+// and share the same C Allocator / Error types, so t->alloc is already a C Allocator* (no cast, no shim).
 namespace oxc { namespace c {
 	#include "types/test/test.h"
 }}
+
+using namespace oxc::c;
 
 //Bind the wrapper to the C ListU32 (declared inside oxc::c by list.hpp), at global scope.
 OXC_BIND_LIST(ListU32)
 
 //Descending comparator for sortCustom, defined in C in test_types_container_list.c rather than here.
-//A definition in this TU would return oxc::c::ECompareResult, since the C headers are included inside that
+//A definition in this TU would return the C ECompareResult, since the C headers are included inside that
 // namespace above, and the C sort that calls it expects the plain C enum.
 //The two are the same type to the linker but not to -fsanitize=function, which reads that as a call through
 // an incorrect function type; declaring it here and defining it in C keeps both sides honest.
-extern "C" oxc::c::ECompareResult cmpU32Desc(const void *a, const void *b, void *context);
+extern "C" ECompareResult cmpU32Desc(const void *a, const void *b, void *context);
 
 struct alignas(256) AlignedJob {
 
-	oxc::c::AtomicI64 *ran;
-	oxc::c::U8 padding[256 - sizeof(ran)];
-	oxc::c::Bool operator()(oxc::c::U64) const {
+	AtomicI64 *ran;
+	U8 padding[256 - sizeof(ran)];
+	Bool operator()(U64) const {
 
 		if((uintptr_t) this % alignof(AlignedJob))
 			return false;
 
-		oxc::c::AtomicI64_inc(ran);
+		AtomicI64_inc(ran);
 		return true;
 	}
 };
 
-extern "C" void Test_hpp(oxc::c::Test *t) {
+extern "C" void Test_hpp(Test *t) {
 
 	using namespace oxc;
 
-	const c::Allocator &alloc = *t->alloc;
-	c::Error *e_rr = &t->err;
+	const Allocator &alloc = *t->alloc;
+	Error *e_rr = &t->err;
 
 	Test_setModule(t, "hpp");
 
 	//========================= oxc::List<ListU32> =========================
 
 	{
-		List<c::ListU32> list(alloc);
+		List<ListU32> list(alloc);
 
-		c::Bool ok = true;
-		for (c::U32 i = 0; i < 16; ++i)
+		Bool ok = true;
+
+		for (U32 i = 0; i < 16; ++i)
 			ok &= list.pushBack(i * 3, e_rr);
 		Test_assert(t, "List: pushBack", ok);
 		Test_assert(t, "List: size", list.size() == 16);
 
-		c::Bool values = true;
-		for (c::U32 i = 0; i < 16; ++i)
+		Bool values = true;
+
+		for (U32 i = 0; i < 16; ++i)
 			values &= list[i] == i * 3;
 		Test_assert(t, "List: indexing", values);
 
@@ -104,7 +108,7 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		Test_assert(t, "List: insert", list.insert(2, 777, e_rr) && list[2] == 777);
 
 		Test_assert(t, "List: findFirst", list.findFirst(777) == 2);
-		Test_assert(t, "List: findFirst missing", list.findFirst(0xDEAD) == (c::U64) -1);   //U64_MAX
+		Test_assert(t, "List: findFirst missing", list.findFirst(0xDEAD) == (U64) -1);   //U64_MAX
 		Test_assert(t, "List: contains", list.contains(999) && !list.contains(0xDEAD));
 
 		Test_assert(t, "List: erase", list.erase(2, e_rr) && !list.contains(777));
@@ -112,7 +116,7 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		Test_assert(t, "List: pushBack duplicate", list.pushBack(999, e_rr));
 		Test_assert(t, "List: eraseAll", list.eraseAll(999, e_rr) && !list.contains(999));
 
-		c::U32 popped = 0;
+		U32 popped = 0;
 		Test_assert(t, "List: popBack", list.popBack(popped, e_rr) && popped == 45);
 		Test_assert(t, "List: popFront", list.popFront(popped, e_rr) && popped == 0);
 
@@ -121,7 +125,7 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		Test_assert(t, "List: resizeUninitialized", list.resizeUninitialized(9, e_rr) && list.size() == 9);
 		Test_assert(t, "List: resizeUninitialized shrink", list.resizeUninitialized(4, e_rr) && list.size() == 4);
 
-		List<c::ListU32> raw(alloc);
+		List<ListU32> raw(alloc);
 		Test_assert(t, "List: createUninitialized", raw.createUninitialized(64, e_rr) && raw.size() == 64);
 		Test_assert(t, "List: createUninitialized again", raw.createUninitialized(8, e_rr) && raw.size() == 8);
 		list.clear();
@@ -129,8 +133,9 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 
 		//sortCustom (descending) + reverse + swap
 
-		c::Bool ok2 = true;
-		const c::U32 vals[5] = { 5, 1, 4, 2, 3 };
+		Bool ok2 = true;
+		const U32 vals[5] = { 5, 1, 4, 2, 3 };
+
 		for (int i = 0; i < 5; ++i)
 			ok2 &= list.pushBack(vals[i], e_rr);
 		Test_assert(t, "List: pushBack for sort", ok2);
@@ -144,13 +149,13 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 		//It ranks by a table that lives outside the elements, so the capture is the only thing that can
 		// express the order: values 1..5 rank 30, 10, 50, 20, 40, which sorts them 2, 4, 1, 5, 3.
 
-		const c::U32 rank[6] = { 0, 30, 10, 50, 20, 40 };
+		const U32 rank[6] = { 0, 30, 10, 50, 20, 40 };
 
 		Test_assert(t, "List: sortCustom (callable)", list.sortCustom(
-			[&rank](const c::U32 &a, const c::U32 &b) {
+			[&rank](const U32 &a, const U32 &b) {
 				return rank[a] < rank[b]
-					? c::ECompareResult_Lt
-					: (rank[a] > rank[b] ? c::ECompareResult_Gt : c::ECompareResult_Eq);
+					? ECompareResult_Lt
+					: (rank[a] > rank[b] ? ECompareResult_Gt : ECompareResult_Eq);
 			}
 		));
 
@@ -161,14 +166,15 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 
 		//range-for over begin()/end()
 
-		c::U64 sum = 0;
-		for (c::U32 v : list)
+		U64 sum = 0;
+
+		for (U32 v : list)
 			sum += v;
 		Test_assert(t, "List: range-for", sum == 15);
 
 		//createRepeated + operator== / operator!=
 
-		List<c::ListU32> rep(alloc), rep2(alloc);
+		List<ListU32> rep(alloc), rep2(alloc);
 		Test_assert(t, "List: createRepeated", rep.createRepeated(4, 7, e_rr));
 		Test_assert(t, "List: createRepeated values", rep.size() == 4 && rep[0] == 7 && rep[3] == 7);
 		Test_assert(t, "List: createRepeated 2", rep2.createRepeated(4, 7, e_rr));
@@ -182,18 +188,19 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 	//Multi threaded: N C++ callables each increment a shared atomic exactly once.
 
 	{
-		JobQueue queue;
+		oxc::JobQueue queue;
 		Test_assert(t, "JobQueue: init", queue.init(JOBQUEUE_TEST_THREADS, alloc));
 		Test_assert(t, "JobQueue: threadCount", queue.threadCount() == JOBQUEUE_TEST_THREADS);
 
-		c::AtomicI64 counter{};
-		c::Bool pushed = true;
+		AtomicI64 counter{};
+		Bool pushed = true;
+
 		for (int i = 0; i < 500; ++i)
-			pushed &= queue.push([&counter](c::U64) { c::AtomicI64_inc(&counter); return true; });
+			pushed &= queue.push([&counter](U64) { AtomicI64_inc(&counter); return true; });
 
 		Test_assert(t, "JobQueue: push callables", pushed);
 		Test_assert(t, "JobQueue: wait", queue.wait());
-		Test_assert(t, "JobQueue: every callable ran once", c::AtomicI64_load(&counter) == 500);
+		Test_assert(t, "JobQueue: every callable ran once", AtomicI64_load(&counter) == 500);
 		Test_assert(t, "JobQueue: success", queue.isSuccess());
 	}
 
@@ -201,61 +208,63 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 
 	{
 
-		JobQueue queue;
+		oxc::JobQueue queue;
 
 		Test_assert(t, "JobQueue: init for callable storage", queue.init(1, alloc));
 
-		c::AtomicI64 ran{};
-		auto callable = [&ran](c::U64) { c::AtomicI64_inc(&ran); return true; };
+		AtomicI64 ran{};
+		auto callable = [&ran](U64) { AtomicI64_inc(&ran); return true; };
 		const auto constCallable = callable;
 		AlignedJob aligned{ &ran, {} };
 
 		Test_assert(t, "JobQueue: copy lvalue callable", queue.push(callable));
 		Test_assert(t, "JobQueue: copy const callable", queue.push(constCallable));
 		Test_assert(t, "JobQueue: over-aligned callable", queue.push(aligned));
-		Test_assert(t, "JobQueue: move-only callable", queue.push([value = std::make_unique<int>(42)](c::U64) {
+		Test_assert(t, "JobQueue: move-only callable", queue.push([value = std::make_unique<int>(42)](U64) {
 			return *value == 42;
 		}));
 
 		Test_assert(t, "JobQueue: callable storage wait", queue.wait());
-		Test_assert(t, "JobQueue: copied callables ran", c::AtomicI64_load(&ran) == 3);
+		Test_assert(t, "JobQueue: copied callables ran", AtomicI64_load(&ran) == 3);
 		Test_assert(t, "JobQueue: callable alignment", queue.isSuccess());
 	}
 
 	{
-		JobQueue queue;
+		oxc::JobQueue queue;
 		Test_assert(t, "JobQueue: init for failure", queue.init(JOBQUEUE_TEST_THREADS, alloc));
 
-		c::AtomicI64 ran{};
-		c::Bool ok = true;
+		AtomicI64 ran{};
+		Bool ok = true;
+
 		for (int i = 0; i < 50; ++i)
-			ok &= queue.push([&ran](c::U64) { c::AtomicI64_inc(&ran); return true; });
-		ok &= queue.push([&ran](c::U64) { c::AtomicI64_inc(&ran); return false; });
+			ok &= queue.push([&ran](U64) { AtomicI64_inc(&ran); return true; });
+		ok &= queue.push([&ran](U64) { AtomicI64_inc(&ran); return false; });
 		for (int i = 0; i < 50; ++i)
-			ok &= queue.push([&ran](c::U64) { c::AtomicI64_inc(&ran); return true; });
+			ok &= queue.push([&ran](U64) { AtomicI64_inc(&ran); return true; });
 
 		Test_assert(t, "JobQueue: pushed mixed", ok);
 		Test_assert(t, "JobQueue: wait despite failure", queue.wait());
-		Test_assert(t, "JobQueue: all 101 ran", c::AtomicI64_load(&ran) == 101);
+		Test_assert(t, "JobQueue: all 101 ran", AtomicI64_load(&ran) == 101);
 		Test_assert(t, "JobQueue: isSuccess false", !queue.isSuccess());
 	}
 
 	//Fan-out: a callable pushes more callables; wait must drain the whole tree.
 
 	{
-		JobQueue queue;
+		oxc::JobQueue queue;
 		Test_assert(t, "JobQueue: init for fan-out", queue.init(JOBQUEUE_TEST_THREADS, alloc));
 
-		c::AtomicI64 counter{};
-		Test_assert(t, "JobQueue: push parent", queue.push([&counter, &queue](c::U64) {
-			c::Bool ok = true;
+		AtomicI64 counter{};
+		Test_assert(t, "JobQueue: push parent", queue.push([&counter, &queue](U64) {
+			Bool ok = true;
+
 			for (int i = 0; i < 200; ++i)
-				ok &= queue.push([&counter](c::U64) { c::AtomicI64_inc(&counter); return true; });
+				ok &= queue.push([&counter](U64) { AtomicI64_inc(&counter); return true; });
 			return (bool) ok;
 		}));
 
 		Test_assert(t, "JobQueue: fan-out wait", queue.wait());
-		Test_assert(t, "JobQueue: fan-out children ran", c::AtomicI64_load(&counter) == 200);
+		Test_assert(t, "JobQueue: fan-out children ran", AtomicI64_load(&counter) == 200);
 		Test_assert(t, "JobQueue: fan-out success", queue.isSuccess());
 	}
 
@@ -263,10 +272,10 @@ extern "C" void Test_hpp(oxc::c::Test *t) {
 	//(the suite's leak detector is the real check).
 
 	{
-		JobQueue queue;
+		oxc::JobQueue queue;
 		Test_assert(t, "JobQueue: init for discard", queue.init(1, alloc));
 		for (int i = 0; i < 20; ++i)
-			(void) queue.push([](c::U64) { return true; });
+			(void) queue.push([](U64) { return true; });
 	}
 	Test_assert(t, "JobQueue: discard path frees storage (see leak check)", true);
 }
