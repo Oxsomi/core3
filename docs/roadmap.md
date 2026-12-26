@@ -327,8 +327,8 @@ Roughly ordered by how often the gap bites.
   second and a push waits up to 100 us for one to notice. Blocking needs a wait primitive the platform layer doesn't
   have yet (a futex on Linux, `WaitOnAddress` on Windows, `__ulock_wait` or a condition variable on Apple): idle
   workers wait on a counter `JobQueue_push` bumps and wakes, and the waiter on `pending` the same way.
-- **D3D12 / Vulkan surface loss:** `VK_ERROR_OUT_OF_DATE_KHR` and monitor reconnects have no recreate logic
-  (vulkan.c ~71 maps it to Error_invalidState; GitHub #167). Vulkan flicker when dragging a window on Windows (#168).
+- **Surface loss:** monitor reconnects (D3D12 and Vulkan) have no recreate logic (GitHub #167). Vulkan flicker when
+  dragging a window on Windows (#168).
   #171: wwindow_manager.c ~123 still sets CS_HREDRAW | CS_VREDRAW.
 
 ### Tracked upstream, not yet local (Oxsomi/core3)
