@@ -189,10 +189,7 @@ namespace oxc {
 			if(!c::HDR_read(in.handle(), &off, flags, &info, sink.handle(), 0, alloc, e_rr))
 				return false;
 
-			//MemoryStream_move CONSUMES the reference, so ownership leaves the RefPtr rather than being released twice.
-
-			c::MemoryStreamRef *moved = (c::MemoryStreamRef*) sink.steal();
-			return c::MemoryStream_move(&moved, &result.handle(), e_rr);
+			return detail::moveSink(sink, result, e_rr);
 		}
 
 		[[nodiscard]] inline c::Bool read(
