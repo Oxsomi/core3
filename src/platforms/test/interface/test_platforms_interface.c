@@ -2058,6 +2058,10 @@ void Test_platformsWindowDeviceHpp(Test *t);
 
 void Test_platformsWindowStoreHpp(Test *t);
 
+#if _PLATFORM_TYPE == PLATFORM_LINUX
+	void Test_platformsKbFocusRows(Test *t);
+#endif
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2083,6 +2087,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 
 	#if _PLATFORM_TYPE == PLATFORM_LINUX
 		Test_platformKeyboardPlatformRows(&t);
+		Test_platformsKbFocusRows(&t);
 	#endif
 
 	Test_platformsMouse(&t);
