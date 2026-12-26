@@ -29,6 +29,8 @@
 #include "types/container/ref_ptr.h"
 #include "types/base/mathi.h"
 
+#include <stddef.h>
+
 Bool DLFile_combine(const DLFile *a, const DLFile *b, const Allocator *alloc, DLFile *combined, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -41,12 +43,12 @@ Bool DLFile_combine(const DLFile *a, const DLFile *b, const Allocator *alloc, DL
 	if(!a || !b)
 		retError(clean, Error_nullPointer(!a ? 0 : 1, "DLFile_combine()::a and b are required"));
 
-	//DLSettings only guarantees U32 alignment, so comparing it in place as U64s can be a misaligned load;
-	// a byte compare over the same span avoids that.
+	//Compared as bytes, since DLSettings only guarantees U32 alignment.
+	//iv is left out, since every write uses a new one.
 
 	if(Buffer_neq(
-		Buffer_createRefConst(&a->settings, sizeof(U64) * 7),
-		Buffer_createRefConst(&b->settings, sizeof(U64) * 7)
+		Buffer_createRefConst(&a->settings, offsetof(DLSettings, iv)),
+		Buffer_createRefConst(&b->settings, offsetof(DLSettings, iv))
 	))
 		retError(clean, Error_invalidParameter(1, 0, "DLFile_combine()::a is incompatible with b"));
 
