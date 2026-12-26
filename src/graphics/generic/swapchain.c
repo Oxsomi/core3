@@ -35,39 +35,28 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	Bool s_uccess = true;
 
 	Swapchain *swapchain = NULL;
+	GraphicsDevice *device = NULL;
+	ELockAcquire acqDevice = ELockAcquire_Invalid;
 	ELockAcquire acqSwapchain = ELockAcquire_Invalid;
 
 	if(!swapchainRef || swapchainRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_Swapchain)
 		retError(clean, Error_nullPointer(0, "Swapchain_resize()::swapchain is required"));
 
 	swapchain = SwapchainRef_ptr(swapchainRef);
-	GraphicsDevice *device = GraphicsDeviceRef_ptr(swapchain->base.resource.device);
+	device = GraphicsDeviceRef_ptr(swapchain->base.resource.device);
+
+	//The device lock first, as a submit takes it before this swapchain's lock. Held until the swapchain lock goes;
+	// GraphicsDeviceRef_wait below passes through on it and unlocks only what it acquired.
+
+	acqDevice = SpinLock_lock(&device->lock, U64_MAX);
+
+	if(acqDevice < ELockAcquire_Success)
+		retError(clean, Error_invalidState(0, "Swapchain_resize() can't be called while recording commands"));
 
 	acqSwapchain = SpinLock_lock(&swapchain->lock, U64_MAX);
 
 	if(acqSwapchain != ELockAcquire_Acquired)
 		retError(clean, Error_invalidState(0, "Swapchain_resize() couldn't lock swapchain"));
-
-	//A resize tears down the per image views, and on a swapchain that owns its images the images and their
-	// memory with them, all from here where no fence is reachable. So a swapchain still in flight is waited out
-	// rather than refused: the device is the only thing that can check whether it is in flight, so the rule
-	// lives here rather than in every caller's onResize.
-	//The wait is device wide for that reason and is skipped entirely when this swapchain is in no slot, which
-	// is the common case. The backends narrow it further where they can, and the Vulkan path additionally
-	// retires the swapchain handle, since the presentation engine can hold images past any fence.
-
-	const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
-
-	if(acq < ELockAcquire_Success)
-		retError(clean, Error_invalidState(0, "Swapchain_resize() can't be called while recording commands"));
-
-	const Bool any = GraphicsDevice_isInAnyFlight(device, swapchainRef);
-
-	if(acq == ELockAcquire_Acquired)
-		SpinLock_unlock(&device->lock);
-
-	if (any)
-		gotoIfError3(clean, GraphicsDeviceRef_wait(swapchain->base.resource.device, e_rr));
 
 	//Resize with same format and same size is a NOP
 
@@ -99,7 +88,18 @@ Bool SwapchainRef_resize(SwapchainRef *swapchainRef, Error *e_rr) {
 	)
 		goto clean;
 
-	//Otherwise, we properly resize
+	//A resize tears down the per image views, and on a swapchain that owns its images the images and their
+	// memory with them, all from here where no fence is reachable. So a swapchain still in flight is waited out
+	// rather than refused: the device is the only thing that can check whether it is in flight, so the rule
+	// lives here rather than in every caller's onResize.
+	//The wait is device wide for that reason and is skipped entirely when this swapchain is in no slot, which
+	// is the common case. The backends narrow it further where they can, and the Vulkan path additionally
+	// retires the swapchain handle, since the presentation engine can hold images past any fence.
+
+	const Bool any = GraphicsDevice_isInAnyFlight(device, swapchainRef);
+
+	if(any)
+		gotoIfError3(clean, GraphicsDeviceRef_wait(swapchain->base.resource.device, e_rr));
 
 	if(swapchain->base.resource.flags & EGraphicsResourceFlag_InternalOwnsImages) {
 
@@ -136,6 +136,9 @@ clean:
 
 	if(acqSwapchain == ELockAcquire_Acquired)
 		SpinLock_unlock(&swapchain->lock);
+
+	if(acqDevice == ELockAcquire_Acquired)
+		SpinLock_unlock(&device->lock);
 
 	return s_uccess;
 }
