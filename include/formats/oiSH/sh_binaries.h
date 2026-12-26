@@ -245,13 +245,25 @@ typedef enum ESHExtension2 {
 
 	ESHExtension2_IntegerDot4x8              = 1 << 2,
 
+	//8 bit integer types: the SPIR-V Int8 capability, which inline SPIR-V emits for an int8 cooperative matrix's component.
+	//The device needs EGraphicsDataTypes_I8.
+	//DXIL has no 8 bit scalar type (its int8 data is packed in 32 bit words), so only a SPIR-V binary can carry it
+	// (ESHExtension2_NoDxilCompile).
+	//Annotation driven; in neither Native set, so a binary never has it dormant.
+
+	ESHExtension2_I8                         = 1 << 3,
+
 	//What reflection detects, as ESHExtension_DxilNative and ESHExtension_SpirvNative are for the first mask.
 	//SPIR-V detects IntegerDot4x8, so a SPIR-V binary that declares it without using it has it dormant; DXIL detects none.
 
 	ESHExtension2_DxilNative                 = ESHExtension2_None,
 	ESHExtension2_SpirvNative                = ESHExtension2_IntegerDot4x8,
 
-	ESHExtension2_Count                      = 3,
+	//The ESHExtension2 twin of ESHExtension_NoDxilCompile: SPIR-V only to compile
+
+	ESHExtension2_NoDxilCompile              = ESHExtension2_I8,
+
+	ESHExtension2_Count                      = 4,
 
 	ESHExtension2_All                        = (1 << ESHExtension2_Count) - 1
 
