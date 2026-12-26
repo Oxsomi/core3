@@ -171,6 +171,7 @@ Bool DX_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 			managedImage->lastSync = D3D12_BARRIER_SYNC_NONE;
 
 			ID3D12Resource *img = managedImage->image;
+			managedImage->image = NULL;
 
 			if(img)
 				img->lpVtbl->Release(img);

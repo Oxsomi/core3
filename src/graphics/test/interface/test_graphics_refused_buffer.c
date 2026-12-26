@@ -42,43 +42,6 @@
 #include "types/base/constants.h"
 #include "platforms/platform.h"
 
-//Forwards to the platform allocator, except that while armed the Nth allocation of the arming thread fails.
-//Only that thread counts: the device's workers allocate on their own schedule.
-
-typedef struct FailingAllocator {
-
-	Allocator alloc;
-	const Allocator *inner;
-
-	U64 thread;
-	U64 failAt;        //1 based; 0 is disarmed
-	U64 count;
-	Bool hit;
-	U8 padding[7];
-
-} FailingAllocator;
-
-static Bool FailingAllocator_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
-
-	Bool s_uccess = true;
-	FailingAllocator *failing = (FailingAllocator*) allocator;
-
-	if(failing->failAt && Thread_getId() == failing->thread && ++failing->count == failing->failAt) {
-		failing->hit = true;
-		retError(clean, Error_outOfMemory(0, "FailingAllocator_alloc() fails this allocation on purpose"));
-	}
-
-	gotoIfError3(clean, failing->inner->alloc(failing->inner->ptr, length, output, e_rr));
-
-clean:
-	return s_uccess;
-}
-
-static void FailingAllocator_free(void *allocator, Buffer buf) {
-	const FailingAllocator *failing = (const FailingAllocator*) allocator;
-	failing->inner->free(failing->inner->ptr, buf);
-}
-
 //The blocks the device's allocator holds and how many of them are active
 // (a dedicated block that nothing owns stays active, and a block freed from the end of the list is gone)
 
@@ -91,13 +54,6 @@ static void TestGraphics_blocks(GraphicsDeviceRef *deviceRef, U64 *length, U64 *
 
 	for(U64 i = 0; i < device->allocator.blocks.length; ++i)
 		*active += !!device->allocator.blocks.ptr[i].isActive;
-}
-
-static void FailingAllocator_arm(FailingAllocator *failing, U64 failAt) {
-	failing->thread = Thread_getId();
-	failing->failAt = failAt;
-	failing->count = 0;
-	failing->hit = false;
 }
 
 //A device on the same adapter as the suite's, whose instance allocates through failing
@@ -115,8 +71,7 @@ static Bool TestGraphics_failingDevice(
 	const GraphicsInstance *suiteInstance = GraphicsInstanceRef_ptr(suite->instance);
 	Bool created = false;
 
-	failing->inner = Platform_instance->alloc;
-	failing->alloc = (Allocator) { .ptr = failing, .alloc = FailingAllocator_alloc, .free = FailingAllocator_free };
+	FailingAllocator_init(failing, Platform_instance->alloc);
 
 	const GraphicsApplicationInfo appInfo = (GraphicsApplicationInfo) {
 		.name = CharString_createRefCStrConst("OxC3 refused buffer test"),
@@ -395,6 +350,7 @@ void Test_graphicsRefusedBuffer(Test *t, GraphicsDeviceRef *deviceRef) {
 	TestGraphics_sweepCreate(t, &failing, failingDevice, false);
 	TestGraphics_sweepCreate(t, &failing, failingDevice, true);
 	TestGraphics_refusedReadback(t, failingDevice);
+	Test_graphicsSwapchainResizeVersion(t, failingDevice, &failing);
 
 	RefPtr_dec(&failingDevice);
 	RefPtr_dec(&instanceRef);

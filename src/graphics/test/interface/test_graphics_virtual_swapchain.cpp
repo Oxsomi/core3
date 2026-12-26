@@ -34,6 +34,7 @@
 #include "test_graphics_shared.hpp"
 
 namespace oxc { namespace c {
+	#include "types/base/error.h"
 	#include "types/base/string_base.h"
 	#include "types/container/buffer.h"
 	#include "types/container/texture_format.h"
@@ -446,3 +447,154 @@ clean:
 
 	c::WindowManager_free(&manager);
 }
+
+//Only the private device sees the allocation refusal during resize.
+
+namespace oxc { namespace c {
+	namespace {
+
+		Bool resizeErrorIs(const Error &err, EGenericError kind, U32 paramId, U32 subId) noexcept {
+			return err.genericError == kind && err.paramId == paramId && err.errorSubId == subId;
+		}
+
+		Bool resizeRecord(Test *t, gfx::CommandList &commandList, const gfx::Swapchain &swapchain) {
+
+			Error *e_rr = &t->err;
+
+			const AttachmentInfo color = { .image = swapchain.handle(), .load = ELoadAttachmentType_Clear };
+
+			if(!Test_assert(t, "begin", commandList.begin(true, e_rr)))
+				return false;
+
+			gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+
+			if(!Test_assert(t, "scope", (Bool) scope))
+				return false;
+
+			auto render = scope.render(I32x2_zero, I32x2_zero, { color }, NULL, e_rr);
+
+			if(!Test_assert(t, "render", (Bool) render))
+				return false;
+
+			return Test_assert(t, "renderEnd", render.end(e_rr)) && Test_assert(t, "scopeEnd", scope.end(e_rr)) &&
+				Test_assert(t, "end", commandList.end(e_rr));
+		}
+	}
+
+	extern "C" void Test_graphicsSwapchainResizeVersion(Test *t, GraphicsDeviceRef *deviceRef, FailingAllocator *failing) {
+
+		using namespace oxc::gfx;
+
+		Error *e_rr = &t->err;
+
+		Test_setModule(t, "GraphicsDevice/swapchainResizeVersion");
+
+		Device dev = Device::share(deviceRef);
+		WindowManager manager = {};
+		WindowRef *windowRef = NULL;
+
+		if(!Test_assert(t, "createManager", WindowManager_create({}, 0, &manager, e_rr)))
+			return;
+
+		const CharString title = name("Swapchain resize test");
+
+		const I32x2 size = EResolution_get(EResolution_SD);
+
+		//Request a fresh block so the first allocation can be refused.
+
+		const I32x2 otherSize = I32x2_create2(4096, 2048);
+		const I32x2 maxSize = I32x2_create2(4096, 4096);
+
+		if(!Test_assert(t, "createVirtualWindow", WindowManager_createWindow(
+			&manager, EWindowType_Virtual, I32x2_zero, size, size, maxSize,
+			EWindowHint_None, title, {}, EWindowFormat_AutoRGBA8, 0, &windowRef, e_rr
+		))) {
+			WindowManager_free(&manager);
+			return;
+		}
+
+		auto window = oxc::RefPtr<Window>::adopt(windowRef);
+
+		gfx::Swapchain swapchain;
+		gfx::CommandList commandList;
+
+		const Bool recorded =
+			Test_assert(t, "createSwapchain", dev.createSwapchain(window.data(), false, swapchain, {}, e_rr)) &&
+			Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr)) &&
+			resizeRecord(t, commandList, swapchain);
+
+		if(recorded) {
+
+			const U64 versionBefore = swapchain.data()->versionId;
+			const ListDeviceResourceVersion &pins = commandList.data()->activeSwapchains;
+
+			if(Test_assert(t, "oneSwapchain", pins.length == 1)) {
+				const DeviceResourceVersion pin = pins.ptr[0];
+				Test_assert(t, "pinnedSwapchain", pin.resource == swapchain.handle());
+				Test_assert(t, "pinnedVersion", pin.version == versionBefore);
+			}
+
+			for(const Bool restoreOriginal : { true, false }) {
+
+				Test_setModule(t, restoreOriginal ? "Swapchain/restoreSize" : "Swapchain/retrySize");
+				window->size = otherSize;
+				const U64 before = swapchain.data()->versionId;
+
+				FailingAllocator_arm(failing, 1);
+				Error refusal = Error_none();
+				const Bool resized = swapchain.resize(&refusal);
+				const Bool refused = failing->hit;
+				FailingAllocator_arm(failing, 0);
+
+				const U64 failedVersion = swapchain.data()->versionId;
+				const Bool allocated = swapchain.data()->base.resource.allocated;
+				Test_assert(t, "allocationRefused", refused);
+				Test_assert(t, "resizeRefused", !resized);
+				Test_assert(t, "outOfMemory", resizeErrorIs(refusal, EGenericError_OutOfMemory, 0, 0));
+				Test_assert(t, "viewsRetired", !allocated);
+				Test_assert(t, "versionInvalidated", failedVersion == before + 1);
+
+				Error pending = Error_none();
+				const Bool submitted = dev.submit({}, { &swapchain }, 0, 0, &pending);
+				Test_assert(t, "unfinishedSubmitRefused", !submitted);
+				Test_assert(t, "unfinishedError", resizeErrorIs(pending, EGenericError_InvalidState, 0, 3));
+
+				if(restoreOriginal)
+					window->size = size;
+
+				const Bool retried = swapchain.resize(e_rr);
+
+				if(!Test_assert(t, "resizeSucceeded", retried))
+					break;
+
+				const UnifiedTexture tex = TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
+				const U64 version = swapchain.data()->versionId;
+				Test_assert(t, "viewsAllocated", tex.resource.allocated);
+				Test_assert(t, "versionAdvanced", version == failedVersion + 1);
+				Test_assert(t, "width", tex.width == (U16) I32x2_x(window->size));
+				Test_assert(t, "height", tex.height == (U16) I32x2_y(window->size));
+			}
+
+			Test_setModule(t, "Swapchain/afterRetry");
+			const U64 version = swapchain.data()->versionId;
+
+			if(version != versionBefore && swapchain.data()->base.resource.allocated) {
+				Error err = Error_none();
+				const Bool submitted = dev.submit({ &commandList }, { &swapchain }, 0, 0, &err);
+				Test_assert(t, "staleSubmitRefused", !submitted);
+				Test_assert(t, "staleError", resizeErrorIs(err, EGenericError_InvalidState, 0, 0));
+			}
+
+			const Bool noop = swapchain.resize(e_rr);
+			Test_assert(t, "noopSucceeded", noop);
+			Test_assert(t, "noopKeepsVersion", swapchain.data()->versionId == version);
+		}
+
+		//The swapchain before the window it holds weakly, and before the device that owns its images
+
+		swapchain.release();
+		commandList.release();
+		window.release();
+		WindowManager_free(&manager);
+	}
+}}
