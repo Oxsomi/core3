@@ -24,6 +24,10 @@
 #include "types/base/platform_types.h"
 #include "types/container/string.h"
 
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
 typedef void *DynamicLibrary;
 
 //These functions are optional on systems that don't support dynamic linking,
@@ -46,6 +50,10 @@ impl Bool DynamicLibrary_isValidPath(CharString str);
 
 	impl Bool DynamicLibrary_loadSymbol(DynamicLibrary dynamicLib, CharString str, void **ptr, Error *e_rr);
 	impl void DynamicLibrary_free(DynamicLibrary dynamicLib);
+#endif
+
+#ifdef __cplusplus
+	}
 #endif
 
 #if _COMPILER == COMPILER_MSVC || _COMPILER == COMPILER_CLANG_CL
