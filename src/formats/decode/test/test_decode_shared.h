@@ -1,0 +1,67 @@
+/* OxC3(Oxsomi core 3), a general framework and toolset for cross-platform applications.
+*  Copyright (C) 2023 - 2026 Oxsomi / Nielsbishere (Niels Brunekreef)
+*
+*  This program is free software: you can redistribute it and/or modify
+*  it under the terms of the GNU General Public License as published by
+*  the Free Software Foundation, either version 3 of the License, or
+*  (at your option) any later version.
+*
+*  This program is distributed in the hope that it will be useful,
+*  but WITHOUT ANY WARRANTY; without even the implied warranty of
+*  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+*  GNU General Public License for more details.
+*
+*  You should have received a copy of the GNU General Public License
+*  along with this program. If not, see https://github.com/Oxsomi/core3/blob/main/LICENSE.
+*  Be aware that GPL3 requires closed source products to be GPL3 too if released to the public.
+*  To prevent this a separate license will have to be requested at contact@osomi.net for a premium;
+*  This is called dual licensing.
+*/
+
+//formats/decode/test/test_decode_shared.h
+
+#pragma once
+#include "types/test/test.h"
+#include "types/base/allocator.h"
+#include "types/container/stream.h"
+
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
+void Test_DecodeProbeMagics(Test *t);
+void Test_DecodeProbeId3(Test *t);
+void Test_DecodeProbeStream(Test *t);
+void Test_DecodeFormatTables(Test *t);
+
+void Test_DecodeFindBackend(Test *t);
+void Test_DecodeWavFormats(Test *t);
+void Test_DecodeWavReadSeek(Test *t);
+void Test_DecodeWavOffsetAndErrors(Test *t);
+void Test_DecodeWavCrafted(Test *t);
+void Test_DecodeWavLargeRead(Test *t);
+void Test_DecodeWavAllocFailures(Test *t);
+void Test_DecodeWavAdversarial(Test *t);
+
+typedef struct TestDecodeCounter {
+	OxStream parent;
+	OxStream *source;
+	U64 bytes;
+} TestDecodeCounter;
+
+typedef struct RecordingAllocator {
+	Allocator alloc;
+	const Allocator *inner;
+	U64 sizes[16];
+	U64 sizeCount;
+	U64 failAt;
+	U64 calls;
+} RecordingAllocator;
+
+void TestDecode_recordingInit(RecordingAllocator *rec, const Allocator *inner);
+
+Bool TestDecode_countingRead(OxStream *stream, U64 offset, U64 length, Buffer buf, const Allocator *alloc, Error *e_rr);
+
+#ifdef __cplusplus
+	}
+#endif
