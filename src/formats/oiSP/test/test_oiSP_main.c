@@ -1813,6 +1813,8 @@ clean:
 	ListSHEntry_free(&sh.entries, t->alloc);
 }
 
+void Test_oiSP_supplyBounds(Test *t);
+
 //The reader refuses longer names, so the writer has to as well
 
 static void Test_SPWriteLongName(Test *t) {
@@ -1861,6 +1863,7 @@ OXC3_TEST_MAIN(formats_oiSP) {
 	Test_SPReadTamperRecords(&t);
 	Test_SPDeriveRefusals(&t);
 	Test_SPSupplyAndPaths(&t);
+	Test_oiSP_supplyBounds(&t);
 	Test_SPValidateAndPrint(&t);
 	Test_SPFieldNames(&t);
 	Test_SPLayoutDeriveSupplyRoundTrip(&t);
