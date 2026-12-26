@@ -389,11 +389,28 @@ typedef enum EGraphicsFeatures2 {
 
 	EGraphicsFeatures2_IntegerDot4x8            = 1 << 15,
 
+	//Subgroup 16 x 16 x 16 multiply with F16 inputs and F32 accumulation and result.
+//Vulkan lists every shape a device runs and the bit says this one is among them; D3D12 marks it experimental.
+//A device with CoopMat and without this bit runs the F16 accumulator shape only.
+
+	EGraphicsFeatures2_CoopMatF32Acc            = 1 << 16,
+
+	//Subgroup 16 x 16 x 32 multiply with signed I8 inputs and non-saturating I32 accumulation and result.
+//Vulkan also needs EGraphicsDataTypes_I8. D3D12 never sets it.
+
+	EGraphicsFeatures2_CoopMatI8                = 1 << 17,
+
+	//Eight-row variants of the two multiplies, independent of the sixteen-row shapes (Intel Xe2 lists these).
+//CoopMatI8M8 also needs EGraphicsDataTypes_I8.
+
+	EGraphicsFeatures2_CoopMatF32AccM8          = 1 << 18,
+	EGraphicsFeatures2_CoopMatI8M8              = 1 << 19,
+
 	EGraphicsFeatures2_RaytracingFeats           =
 		EGraphicsFeatures2_RayReorderActual | EGraphicsFeatures2_RayClusterAS | EGraphicsFeatures2_RayPartitionedTLAS |
 		EGraphicsFeatures2_RayIndirectASBuild | EGraphicsFeatures2_RayMicromapOpacityActual | EGraphicsFeatures2_RaySoftware,
 
-	EGraphicsFeatures2_Count                    = 16
+	EGraphicsFeatures2_Count                    = 20
 
 } EGraphicsFeatures2;
 
@@ -458,7 +475,11 @@ typedef enum EGraphicsDataTypes {
 
 	EGraphicsDataTypes_WriteRGB9E5              = 1 << 19,
 
-	EGraphicsDataTypes_Count                    = 20
+	//8 bit integer arithmetic in shaders. D3D12 never reports it (DXIL has no 8 bit scalar type).
+
+	EGraphicsDataTypes_I8                       = 1 << 20,
+
+	EGraphicsDataTypes_Count                    = 21
 
 } EGraphicsDataTypes;
 

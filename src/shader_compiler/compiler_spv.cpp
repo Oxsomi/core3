@@ -109,6 +109,20 @@ clean:
 	return s_uccess;
 }
 
+//Whether a reflected binding is a (RW)ByteAddressBuffer, which DXC names type.ByteAddressBuffer or type.RWByteAddressBuffer
+
+static Bool Compiler_isByteAddressBufferSPIRV(const SpvReflectDescriptorBinding *binding) {
+
+	if(!binding || !binding->type_description || !binding->type_description->type_name)
+		return false;
+
+	const CharString name = CharString_createRefCStrConst(binding->type_description->type_name);
+
+	return
+		CharString_equalsCStringSensitive(&name, "type.ByteAddressBuffer") ||
+		CharString_equalsCStringSensitive(&name, "type.RWByteAddressBuffer");
+}
+
 extern "C" Bool Compiler_processSPIRV(
 	Buffer *result,
 	ListSHRegisterRuntime *registers,
@@ -559,6 +573,36 @@ extern "C" Bool Compiler_processSPIRV(
 				SpvReflectDescriptorBinding *binding = descriptorSet.bindings[k];
 
 				if(!binding)
+					continue;
+
+				//A typed view of a byte address buffer on the same binding, type and count adds no register;
+				// the writable one is kept.
+
+				Bool alias = false;
+
+				if(binding->descriptor_type == SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
+
+					const Bool bindingIsRaw = Compiler_isByteAddressBufferSPIRV(binding);
+					const Bool bindingIsWrite = !(binding->block.decoration_flags & SPV_REFLECT_DECORATION_NON_WRITABLE);
+
+					for(U64 l = 0; l < descriptorSet.binding_count && !alias; ++l) {
+
+						const SpvReflectDescriptorBinding *other = descriptorSet.bindings[l];
+
+						if (
+							!other || other == binding || other->binding != binding->binding ||
+							other->descriptor_type != binding->descriptor_type || other->count != binding->count ||
+							Compiler_isByteAddressBufferSPIRV(other) == bindingIsRaw
+						)
+							continue;
+
+						const Bool otherIsWrite = !(other->block.decoration_flags & SPV_REFLECT_DECORATION_NON_WRITABLE);
+						alias = (otherIsWrite && !bindingIsWrite) ||
+							(!bindingIsRaw && otherIsWrite == bindingIsWrite);
+					}
+				}
+
+				if(alias)
 					continue;
 
 				gotoIfError3(clean, Compiler_convertRegisterSPIRV(registers, binding, descriptorSet.set, alloc, e_rr));
