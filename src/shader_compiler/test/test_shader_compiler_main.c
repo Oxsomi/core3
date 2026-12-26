@@ -57,6 +57,7 @@ OXC3_TEST_ENTRY(shader_compiler) {
 	#endif
 
 	Test_shaderCompilerParse(&t);
+	Test_shaderCompilerIncludePaths(&t);
 	Test_shaderCompilerReflectSR(&t);
 	Test_shaderCompilerBuiltInIncludes(&t);
 	Test_shaderCompilerAnnotations(&t);
