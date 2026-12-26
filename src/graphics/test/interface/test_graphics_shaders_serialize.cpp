@@ -512,19 +512,15 @@ extern "C" void Test_graphicsShaderPipelineIsa(oxc::c::Test *t, oxc::c::Graphics
 		Test_assert(t, "usedOutputKept", used == layout.handle());
 	}
 
-	//CaptureISA is what makes the driver keep the introspection below, and creating the pipeline at all is
+	//captureDriverData is what makes the driver keep the introspection below, and creating the pipeline at all is
 	//what a layout missing the runtime's descriptors fails.
 
-	const c::CharString name = c::CharString_createRefCStrConst("Live ISA pipeline");
-	c::PipelineRef *pipelineRaw = NULL;
+	gfx::Pipeline pipeline;
 
-	if(!Test_assert(t, "createPipeline", c::GraphicsDeviceRef_createPipelineCompute(
-		(c::GraphicsDeviceRef*) dev.handle(), &shader.list, &name, entryId, NULL,
-		c::EPipelineFlags_CaptureISA, layout.handle(), &pipelineRaw, e_rr
+	if(!Test_assert(t, "createPipeline", dev.createComputePipeline(
+		shader.list, "main", "Live ISA pipeline", pipeline, {}, &layout, e_rr, true
 	)))
 		return;
-
-	gfx::Pipeline pipeline(oxc::RefPtr<c::Pipeline>::adopt(pipelineRaw));
 
 	if (!(dev.info().capabilities.flags.features2 & c::EGraphicsFeatures2_PipelineExecutableInfo)) {
 		c::Test_print(t, "Device exposes no pipeline introspection, so only the pipeline itself was covered");

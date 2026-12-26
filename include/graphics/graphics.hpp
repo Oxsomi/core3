@@ -1992,10 +1992,12 @@ namespace oxc {
 			//A bindful pipeline passes the PipelineLayout it was built against; the work ops then validate the
 			//bound table/push state against it.
 
+			//captureDriverData (EPipelineFlags_CaptureISA) is needed for GraphicsDeviceRef_getPipelineExecutables.
+
 			[[nodiscard]] c::Bool createComputePipeline(
 				const c::SHFile &shFile, const c::C8 *entryName, const c::C8 *debugName,
 				Pipeline &result, const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
+				c::Error *e_rr = nullptr, BoolArg captureDriverData = false
 			) noexcept {
 
 				const c::U32 entryId = resolveEntry(shFile, entryName, variant);
@@ -2016,7 +2018,8 @@ namespace oxc {
 				c::PipelineRef *raw = nullptr;
 
 				if(!c::GraphicsDeviceRef_createPipelineCompute(
-					handle(), &shFile, &n, entryId, &entry, c::EPipelineFlags_None,
+					handle(), &shFile, &n, entryId, &entry,
+					captureDriverData ? c::EPipelineFlags_CaptureISA : c::EPipelineFlags_None,
 					layout ? layout->handle() : nullptr, &raw, e_rr
 				))
 					return false;
@@ -2058,7 +2061,8 @@ namespace oxc {
 				c::U8 maxRecursionDepth = 1,
 				c::EPipelineRaytracingFlags flags = c::EPipelineRaytracingFlags_Default,
 				const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
+				c::Error *e_rr = nullptr,
+				BoolArg captureDriverData = false
 			) noexcept {
 
 				if(!closestHitEntries.size()) {
@@ -2141,7 +2145,8 @@ namespace oxc {
 
 				if(!c::GraphicsDeviceRef_createPipelineRaytracingExt(
 					handle(), &stages.list, &fileList, &groups.list, &info, &nm,
-					c::EPipelineFlags_None, layout ? layout->handle() : nullptr, &raw, e_rr
+					captureDriverData ? c::EPipelineFlags_CaptureISA : c::EPipelineFlags_None,
+					layout ? layout->handle() : nullptr, &raw, e_rr
 				))
 					return false;
 
@@ -2477,10 +2482,11 @@ namespace oxc {
 				const StageEntry *stageEntries, c::U64 stageCount,
 				const c::C8 *debugName, Pipeline &result,
 				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
+				c::Error *e_rr = nullptr, BoolArg captureDriverData = false
 			) noexcept {
 				return createGraphicsPipelineStages(
-					info, shFiles, fileCount, stageEntries, stageCount, debugName, result, variant, layout, e_rr
+					info, shFiles, fileCount, stageEntries, stageCount, debugName, result,
+					variant, layout, e_rr, captureDriverData
 				);
 			}
 
@@ -2492,11 +2498,11 @@ namespace oxc {
 				std::initializer_list<StageEntry> stageEntries,
 				const c::C8 *debugName, Pipeline &result,
 				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
+				c::Error *e_rr = nullptr, BoolArg captureDriverData = false
 			) noexcept {
 				return createGraphicsPipelineSpan(
 					info, shFiles, fileCount, stageEntries.begin(), stageEntries.size(),
-					debugName, result, variant, layout, e_rr
+					debugName, result, variant, layout, e_rr, captureDriverData
 				);
 			}
 
@@ -2508,10 +2514,11 @@ namespace oxc {
 				std::initializer_list<const c::C8*> stageEntries,
 				const c::C8 *debugName, Pipeline &result,
 				const ShaderVariant &variant = {}, const PipelineLayout *layout = nullptr,
-				c::Error *e_rr = nullptr
+				c::Error *e_rr = nullptr, BoolArg captureDriverData = false
 			) noexcept {
 				return createGraphicsPipelineStages(
-					info, &shFile, 1, stageEntries.begin(), stageEntries.size(), debugName, result, variant, layout, e_rr
+					info, &shFile, 1, stageEntries.begin(), stageEntries.size(), debugName, result,
+					variant, layout, e_rr, captureDriverData
 				);
 			}
 
@@ -2530,7 +2537,8 @@ namespace oxc {
 				Pipeline &result,
 				const ShaderVariant &variant,
 				const PipelineLayout *layout,
-				c::Error *e_rr
+				c::Error *e_rr,
+				BoolArg captureDriverData
 			) noexcept {
 
 				const c::Allocator *alloc = c::GraphicsDeviceRef_getAlloc(handle());
@@ -2579,7 +2587,8 @@ namespace oxc {
 				// so OwnedList's free is a no-op afterwards and still correct on the early-exit paths above.
 
 				if(!c::GraphicsDeviceRef_createPipelineGraphics(
-					handle(), &fileList, &stages.list, &info, &nm, c::EPipelineFlags_None,
+					handle(), &fileList, &stages.list, &info, &nm,
+					captureDriverData ? c::EPipelineFlags_CaptureISA : c::EPipelineFlags_None,
 					layout ? layout->handle() : nullptr, &raw, e_rr
 				))
 					return false;
