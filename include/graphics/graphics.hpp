@@ -46,11 +46,8 @@
 //   calls keep compiling. RAII destructors that must call an end*() swallow its error; call
 //   end(e_rr) explicitly when it matters.
 //
-//NOT wrapped:
-// the explicit-binding descriptor path (descriptor layouts/heaps/tables, pipeline layouts,
-// bindless descriptor allocation), descriptor_table.h cannot enter a C++ namespace as it stands,
-// see the include block below; MSAA attachments (both texture factories pin EMSAASamples_Off); render passes,
-// which have no C creator either.
+//NOT wrapped: render passes and BLAS/TLAS from a cache (no C creator); pipeline serialization (SPFile);
+// pipeline executables; shader targets; reading a Swapchain back.
 
 #pragma once
 
@@ -137,20 +134,6 @@ namespace oxc {
 		#include "graphics/generic/device_texture.h"
 		#include "graphics/generic/depth_stencil.h"
 		#include "graphics/generic/sampler.h"
-
-		//TODO:
-		// NOT included:
-		// descriptor_layout/heap/table, pipeline_layout, bindless_descriptor,
-		// the explicit-binding path. descriptor_table.h cannot enter a C++ namespace as it stands:
-		// TList(DescriptorTableBinding) expands _at/_atConst returning the element BY VALUE,
-		// and DescriptorTableBinding embeds a SpinLock whose AtomicI64 is a std::atomic in C++, copy ctor deleted,
-		// so those bodies are ill-formed even unused,
-		// since they are concrete static inline functions rather than templates.
-		//Upstream fix is one of:
-		// guard _at/_atConst on std::is_copy_constructible in C++ mode,
-		// make them templates so the body only instantiates when called,
-		// or keep ListDescriptorTableBinding out of TList.
-		//Bindless is the shipped path and needs none of this.
 	}
 
 	namespace gfx {
@@ -176,6 +159,43 @@ namespace oxc {
 			c::GraphicsDeviceInfo &info, c::EGraphicsApi api, const c::C8 *capability
 		) noexcept {
 			return c::GraphicsDeviceInfo_disableCapability(&info, api, name(capability));
+		}
+
+		//Answer from a device info alone, so a device can be chosen by them before it exists.
+
+		[[nodiscard]] inline c::Bool supportsFormat(const c::GraphicsDeviceInfo &info, c::ETextureFormat format) noexcept {
+			return c::GraphicsDeviceInfo_supportsFormat(&info, format);
+		}
+
+		[[nodiscard]] inline c::Bool supportsRenderTextureFormat(
+			const c::GraphicsDeviceInfo &info, c::ETextureFormat format
+		) noexcept {
+			return c::GraphicsDeviceInfo_supportsRenderTextureFormat(&info, format);
+		}
+
+		[[nodiscard]] inline c::Bool supportsFormatLinearFilter(
+			const c::GraphicsDeviceInfo &info, c::ETextureFormat format
+		) noexcept {
+			return c::GraphicsDeviceInfo_supportsFormatLinearFilter(&info, format);
+		}
+
+		[[nodiscard]] inline c::Bool supportsDepthStencilFormat(
+			const c::GraphicsDeviceInfo &info, c::EDepthStencilFormat format
+		) noexcept {
+			return c::GraphicsDeviceInfo_supportsDepthStencilFormat(&info, format);
+		}
+
+		[[nodiscard]] inline c::Bool supportsFormatVertexAttribute(c::ETextureFormat format) noexcept {
+			return c::GraphicsDeviceInfo_supportsFormatVertexAttribute(format);
+		}
+
+		//result has to be empty and is freed with c::DescriptorLayoutInfo_free.
+
+		[[nodiscard]] inline c::Bool defaultBindlessLayout(
+			const c::GraphicsDeviceInfo &info, c::EGfxBinaryType binaryType, c::EGraphicsDeviceFlags flags,
+			c::DescriptorLayoutInfo &result, const c::Allocator *alloc, c::Error *e_rr = nullptr
+		) noexcept {
+			return c::GraphicsDevice_defaultBindlessLayout(&info, binaryType, flags, &result, alloc, e_rr);
 		}
 
 		//---------------------------------------------------------------- handles
@@ -359,6 +379,17 @@ namespace oxc {
 			) noexcept {
 				return c::DeviceBufferRef_pullRegion(handle(), offset, len, callback, context, e_rr);
 			}
+
+			//As pullRegion, but written to stream at streamOffset; needs no CPUBacked.
+
+			[[nodiscard]] c::Bool pullRegionStream(
+				c::U64 offset, c::U64 len, c::StreamRef *stream, c::U64 streamOffset,
+				c::DeviceStreamPullCallback callback, void *context, c::Error *e_rr = nullptr
+			) noexcept {
+				return c::DeviceBufferRef_pullRegionStream(
+					handle(), offset, len, stream, streamOffset, callback, context, e_rr
+				);
+			}
 		};
 
 		//Everything a TextureRef answers regardless of which kind of texture is behind it.
@@ -447,6 +478,18 @@ namespace oxc {
 			) noexcept {
 				return c::TextureRef_pullRegion(handle(), x, y, z, w, h, l, 0, callback, context, e_rr);
 			}
+
+			//As pullRegion, but written to stream at streamOffset as tight rows.
+
+			[[nodiscard]] c::Bool pullRegionStream(
+				c::U16 x, c::U16 y, c::U16 z, c::U16 w, c::U16 h, c::U16 l,
+				c::StreamRef *stream, c::U64 streamOffset,
+				c::DeviceStreamPullCallback callback, void *context, c::Error *e_rr = nullptr
+			) noexcept {
+				return c::TextureRef_pullRegionStream(
+					handle(), x, y, z, w, h, l, 0, stream, streamOffset, callback, context, e_rr
+				);
+			}
 		};
 
 		class DeviceTexture : public TextureHandleOps<DeviceTexture>, public Handle<c::DeviceTexture> {
@@ -475,6 +518,18 @@ namespace oxc {
 			) noexcept {
 				return c::DeviceTextureRef_pullRegion(handle(), x, y, z, w, h, l, callback, context, e_rr);
 			}
+
+			//As pullRegion, but written to stream at streamOffset; needs no CPUBacked.
+
+			[[nodiscard]] c::Bool pullRegionStream(
+				c::U16 x, c::U16 y, c::U16 z, c::U16 w, c::U16 h, c::U16 l,
+				c::StreamRef *stream, c::U64 streamOffset,
+				c::DeviceStreamPullCallback callback, void *context, c::Error *e_rr = nullptr
+			) noexcept {
+				return c::DeviceTextureRef_pullRegionStream(
+					handle(), x, y, z, w, h, l, stream, streamOffset, callback, context, e_rr
+				);
+			}
 		};
 
 		class DepthStencil : public TextureHandleOps<DepthStencil>, public Handle<c::DepthStencil> {
@@ -493,6 +548,18 @@ namespace oxc {
 				c::TexturePullCallback callback, void *context, c::Error *e_rr = nullptr
 			) noexcept {
 				return c::TextureRef_pullRegion(handle(), x, y, z, w, h, l, plane, callback, context, e_rr);
+			}
+
+			//As pullRegion, but written to stream at streamOffset as tight rows.
+
+			[[nodiscard]] c::Bool pullRegionStream(
+				c::U16 x, c::U16 y, c::U16 z, c::U16 w, c::U16 h, c::U16 l, c::U8 plane,
+				c::StreamRef *stream, c::U64 streamOffset,
+				c::DeviceStreamPullCallback callback, void *context, c::Error *e_rr = nullptr
+			) noexcept {
+				return c::TextureRef_pullRegionStream(
+					handle(), x, y, z, w, h, l, plane, stream, streamOffset, callback, context, e_rr
+				);
 			}
 		};
 
@@ -527,6 +594,22 @@ namespace oxc {
 
 		[[nodiscard]] inline c::Bool sameXy(c::I32x2 a, c::I32x2 b) noexcept {
 			return a.v[0] == b.v[0] && a.v[1] == b.v[1];
+		}
+
+		//Bake a sampler into a descriptor layout, by ref or by value.
+
+		[[nodiscard]] inline c::Bool addImmutableSampler(
+			c::DescriptorLayoutInfo &info, const Sampler &sampler, c::U32 &id,
+			const c::Allocator *alloc, c::Error *e_rr = nullptr
+		) noexcept {
+			return c::DescriptorLayoutInfo_addImmutableSampler(&info, sampler.handle(), &id, alloc, e_rr);
+		}
+
+		[[nodiscard]] inline c::Bool addStaticSampler(
+			c::DescriptorLayoutInfo &info, const c::SamplerInfo &sampler, c::U32 &id,
+			const c::Allocator *alloc, c::Error *e_rr = nullptr
+		) noexcept {
+			return c::DescriptorLayoutInfo_addStaticSampler(&info, sampler, &id, alloc, e_rr);
 		}
 
 		class DescriptorLayout : public Handle<c::DescriptorLayout> { public: using Handle::Handle; };
@@ -2156,6 +2239,14 @@ namespace oxc {
 				const c::SHBinaryInfo &binary, const c::SHEntry &entry, c::Error *e_rr = nullptr
 			) const noexcept {
 				return c::GraphicsDeviceRef_checkShaderFeatures(handle(), &binary, &entry, e_rr);
+			}
+
+			//The resource is returned without a reference.
+
+			[[nodiscard]] c::Bool findResourceByAddress(
+				c::U64 address, c::WeakRefPtr *&resource, c::U64 &offset
+			) const noexcept {
+				return c::GraphicsDeviceRef_findResourceByAddress(handle(), address, &resource, &offset);
 			}
 
 			//Bytes in use; returns U64_MAX on error instead of Bool + e_rr (see GraphicsDeviceRef_getMemoryBudget).

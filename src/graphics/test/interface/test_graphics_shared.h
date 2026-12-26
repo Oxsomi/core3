@@ -43,6 +43,7 @@ void Test_descriptorPacking(Test *t);
 void Test_textureRange(Test *t);
 void Test_graphicsDefaultBindlessLayout(Test *t);
 void Test_graphicsPciAddresses(Test *t);    //Defined in the C++ TU test_graphics_pci.cpp
+void Test_graphicsHppQueries(Test *t);
 
 //Prints the report of an adapter that CI makes its device matrix from (test_graphics_report.cpp)
 void Test_graphicsReportDevice(Test *t, EGraphicsApi api, const GraphicsDeviceInfo *info);
@@ -147,6 +148,7 @@ void Test_graphicsGpuExecute(Test *t, GraphicsDeviceRef *deviceRef);
 //A buffer whose upload source is a stream rather than a host buffer.
 
 void Test_graphicsBufferStream(Test *t, GraphicsDeviceRef *deviceRef);
+void Test_graphicsHppResources(Test *t, GraphicsDeviceRef *deviceRef);
 void Test_graphicsAccelerationStructures(Test *t, GraphicsDeviceRef *deviceRef);
 
 void Test_graphicsShaderCompute(Test *t, GraphicsDeviceRef *deviceRef);
