@@ -28,28 +28,23 @@ Bool CharString_createFromUTF16(const U16 *ptr, U64 limit, const Allocator *allo
 	Bool s_uccess = true;
 	Bool alloc = false;
 
-	gotoIfError3(clean, CharString_reserve(result, limit == U64_MAX ? 16 : (limit * 4 + 1), allocator, e_rr));
+	U64 units = 0;
+
+	while(units < limit && ptr[units])
+		++units;
+
+	//3 bytes is the most one UTF-16 unit ever becomes, so one reserve covers the string and its terminator.
+
+	gotoIfError3(clean, CharString_reserve(result, units * 3 + 1, allocator, e_rr));
 	alloc = true;
 
 	UnicodeCodePointInfo codepoint = { 0 };
 	U64 j = 0;
 
-	const Buffer buf = Buffer_createRefConst(ptr, limit == U64_MAX ? ((U64) 1 << 48) - 1 : limit * sizeof(U16));
+	const Buffer buf = Buffer_createRefConst(ptr, units * sizeof(U16));
 	Buffer buf0 = CharString_allocatedBuffer(*result);
 
-	for(U64 i = 0; i < limit * 2; ) {
-
-		U16 c = ptr[i >> 1];
-
-		if (!c) {
-			result->lenAndNullTerminated = j | ((U64) 1 << 63);
-			break;
-		}
-
-		if(limit == U64_MAX) {
-			gotoIfError3(clean, CharString_reserve(result, j + 5, allocator, e_rr));
-			buf0 = CharString_allocatedBuffer(*result);
-		}
+	for(U64 i = 0; i < units * 2; ) {
 
 		//Read as UTF16 encoding
 
@@ -60,9 +55,9 @@ Bool CharString_createFromUTF16(const U16 *ptr, U64 limit, const Allocator *allo
 
 		gotoIfError3(clean, Buffer_writeAsUTF8(buf0, j, codepoint.index, &codepoint.bytes, e_rr));
 		j += codepoint.bytes;
-		result->lenAndNullTerminated = j | ((U64) 1 << 63);
 	}
 
+	result->lenAndNullTerminated = j | ((U64) 1 << 63);
 	result->ptrNonConst[j] = '\0';
 
 clean:
@@ -78,7 +73,14 @@ Bool CharString_createFromUTF32(const U32 *ptr, U64 limit, const Allocator *allo
 	Bool s_uccess = true;
 	Bool alloc = false;
 
-	gotoIfError3(clean, CharString_reserve(result, limit == U64_MAX ? 16 : (limit * 4 + 1), allocator, e_rr));
+	U64 units = 0;
+
+	while(units < limit && ptr[units])
+		++units;
+
+	//4 bytes is the most one UTF-32 unit ever becomes, so one reserve covers the string and its terminator.
+
+	gotoIfError3(clean, CharString_reserve(result, units * 4 + 1, allocator, e_rr));
 	alloc = true;
 
 	UnicodeCodePointInfo codepoint = { 0 };
@@ -86,27 +88,17 @@ Bool CharString_createFromUTF32(const U32 *ptr, U64 limit, const Allocator *allo
 
 	Buffer buf0 = CharString_allocatedBuffer(*result);
 
-	for(U64 i = 0; i < limit; ++i) {
+	for(U64 i = 0; i < units; ++i) {
 
 		U32 c = ptr[i];
-
-		if (!c) {
-			result->lenAndNullTerminated = j | ((U64) 1 << 63);
-			break;
-		}
-
-		if(limit == U64_MAX) {
-			gotoIfError3(clean, CharString_reserve(result, j + 5, allocator, e_rr));
-			buf0 = CharString_allocatedBuffer(*result);
-		}
 
 		//Write as UTF8 encoding
 
 		gotoIfError3(clean, Buffer_writeAsUTF8(buf0, j, c, &codepoint.bytes, e_rr));
 		j += codepoint.bytes;
-		result->lenAndNullTerminated = j | ((U64) 1 << 63);
 	}
 
+	result->lenAndNullTerminated = j | ((U64) 1 << 63);
 	result->ptrNonConst[j] = '\0';
 
 clean:
