@@ -35,6 +35,35 @@ A stream and a source each keep a reference to the device, and a source keeps on
 reference to its interface, so the interface lives until everything made from it is released. The device also tracks
 its streams and pending sources, but only weakly.
 
+## Audio ring stream
+
+An audio ring stream lets one consumer read decoded bytes while a worker fills a buffer ahead of it.
+The consumer can read more than the ring holds in one call. Each piece it consumes frees room for the next.
+
+### Creating and releasing a stream
+
+Use `AudioRingStream_makeType` with the same allocator passed to `AudioRingStream_create`.
+Supply a decoder, its context, the total decoded byte count and an empty stream output.
+A zero chunk size selects 64 KiB. A zero capacity selects four chunks. An explicit capacity must hold
+at least two chunks, and a chunk above `U32_MAX / 4` bytes needs one. Reads beyond the decoded length
+fail before touching the ring.
+
+The caller owns the decoder context and must keep it alive until the last reference is released.
+Releasing that reference stops and joins the worker, including when a decode has failed.
+
+### Decoding and seeking
+
+The worker calls the decoder with a byte offset and a writable span. It may request any position,
+so the decoder must be able to start at that offset. Report how many bytes were written, up to the
+span length. Returning zero bytes before the declared end fails reads that need further data.
+If the decoder returns false, the consumer can still read bytes that were already produced.
+Reads that need missing bytes receive the stored error.
+
+A read outside the buffered range starts a new range at the requested offset and clears any stored error.
+The worker discards a pending result from the previous range. Use one reader at a time.
+When it needs data the reader releases the lock, sleeps for one millisecond and checks again.
+Reads have no timeout, so the decoder must return.
+
 ## How a WAV file gets played
 
 `AudioDeviceRef_createFromFile` reads the file's magic from the input stream, then calls `WAV_read`, which walks the
@@ -86,6 +115,10 @@ reports neither. `flattenSound` on a stream folds stereo to mono.
   they refuse, a source released before an update, a sound from another device, stream creation and seeking at the
   edges, a stereo spatial source being rejected, and a WAV opened at an offset inside a larger stream. It is automatic.
   With no audio device it checks what it can and skips the device dependent modules.
+- [test_audio_ring_stream.cpp](../src/audio/test/interface/test_audio_ring_stream.cpp) is the ring stream's own module
+  inside `OxC3_audio_interface_test`: create refusals, frontier, gap, wrap and tail reads, out-of-bounds reads,
+  oversize reads served in pieces, the worker running on its own thread, an injected decode failure and its retry, a
+  seek discarding the in-flight decode, a deterministic ring-wrap read and close landing mid-decode. It needs no device.
 - [test_audio_functional_main.c](../src/audio/test/functional/test_audio_functional_main.c) is
   `OxC3_audio_functional_test` and needs a person listening. It plays the WAV files next to it in every bit depth,
   looped and once, then sweeps gain, source and listener position and orientation, a Doppler pass, several sources at
