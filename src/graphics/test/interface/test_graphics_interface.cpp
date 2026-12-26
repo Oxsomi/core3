@@ -197,6 +197,8 @@ static void Test_noteAdapter(
 
 static void Test_graphicsInterface(c::Test *t) {
 
+	using namespace oxc::gfx;
+
 	c::Test_setModule(t, "GraphicsInterface");
 
 	Test_assert(t, "create", c::GraphicsInterface_create(&t->err));
@@ -208,6 +210,10 @@ static void Test_graphicsInterface(c::Test *t) {
 	Test_assert(t, "resolveDefault", def < c::EGraphicsApi_Count);
 	Test_assert(t, "defaultSupported", c::GraphicsInterface_supportsApi(def));
 	Test_assert(t, "resolveIdentity", c::EGraphicsApi_resolve(def) == def);
+	Test_assert(t, "defaultSelectorSupported", GraphicsInterface_supportsApi(EGraphicsApi_Count));
+
+	const Bool outsideSupported = GraphicsInterface_supportsApi((EGraphicsApi) (EGraphicsApi_Count + 1));
+	Test_assert(t, "outsideEnumRefused", !outsideSupported);
 }
 
 // -- 2. GraphicsInstance_makeType ----------------------------------------------
