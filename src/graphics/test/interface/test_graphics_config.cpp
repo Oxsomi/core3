@@ -107,6 +107,88 @@ namespace {
 	}
 }
 
+extern "C" void Test_graphicsDeviceEarlyRefusal(
+	oxc::c::Test *t,
+	oxc::c::EGraphicsApi api,
+	const oxc::c::GraphicsDeviceInfo *suiteInfo,
+	const oxc::c::Allocator *alloc,
+	oxc::c::FailingAllocator *failing
+) {
+
+	using namespace oxc::gfx;
+	using namespace oxc::c;
+
+	GraphicsApplicationInfo app{};
+	app.name = name("Device refusal");
+	app.version = 1;
+
+	Instance instance;
+
+	if(!Test_assert(t, "configRefusalInstance", Instance::create(
+		app, api, EGraphicsInstanceFlags_DisableDebug, alloc, instance, &t->err
+	)))
+		return;
+
+	ListGraphicsDeviceInfo infos{};
+	GraphicsDeviceInfo selected{};
+	Bool found = false;
+
+	if(instance.getDeviceInfos(infos, nullptr, &t->err))
+		for(U64 i = 0; i < infos.length; ++i)
+			if(infos.ptr[i].id == suiteInfo->id && !infos.ptr[i].ignored) {
+				selected = infos.ptr[i];
+				found = true;
+				break;
+			}
+
+	ListGraphicsDeviceInfo_free(&infos, alloc);
+
+	if(!Test_assert(t, "configRefusalAdapter", found))
+		return;
+
+	//A debug request on this instance stops after pendingResources is reserved, before backend setup.
+	//Sweep only the allocations up to that refusal, including an optional environment lookup.
+
+	U64 refusals = 0;
+	Bool reachedDebugCheck = false;
+
+	for(U64 failAt = 1; failAt <= 8; ++failAt) {
+
+		Device refused;
+		Error err{};
+
+		FailingAllocator_arm(failing, failAt);
+		const Bool created = Device::create(
+			instance, selected, EGraphicsDeviceFlags_IsDebug, refused, EGraphicsBufferingMode_Default, nullptr, nullptr, &err
+		);
+
+		FailingAllocator_arm(failing, 0);
+
+		if(!Test_assert(t, "configRefusalEmpty", !created && !refused))
+			return;
+
+		if(err.genericError != EGenericError_OutOfMemory) {
+			reachedDebugCheck = err.genericError == EGenericError_InvalidState && !err.paramId && !err.errorSubId;
+			break;
+		}
+
+		Test_assert(t, "configReserveError", !err.paramId && !err.errorSubId);
+		++refusals;
+	}
+
+	Test_assert(t, "configReserveSwept", refusals >= 2);
+
+	if(!Test_assert(t, "configDebugRefusedError", reachedDebugCheck))
+		return;
+
+	Device after;
+
+	if(Test_assert(t, "configAfterDebugRefusal", Device::create(
+		instance, selected, EGraphicsDeviceFlags_None, after, EGraphicsBufferingMode_Default, nullptr, nullptr, &t->err
+	)))
+		Test_assert(t, "configAfterDebugWait", after.wait(&t->err));
+}
+
 extern "C" void Test_graphicsConfigVariants(
 	oxc::c::Test *t, oxc::c::GraphicsInstanceRef *instRef, const oxc::c::GraphicsDeviceInfo *info
 ) {
