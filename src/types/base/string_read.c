@@ -856,6 +856,20 @@ clean:
 	return s_uccess;
 }
 
+//Padding doesn't count for the digit limits of the parsers, the last digit stays
+
+static CharString CharString_skipZeros(CharString s) {
+
+	const U64 strl = CharString_length(s);
+	U64 off = 0;
+
+	while(s.ptr && off + 1 < strl && s.ptr[off] == '0')
+		++off;
+
+	CharString_offsetAsRef(s, off, &s, NULL);
+	return s;
+}
+
 Bool CharString_parseNyto(CharString s, U64 *result) {
 
 	const CharString prefix = CharString_createRefCStrConst("0n");
@@ -864,6 +878,8 @@ Bool CharString_parseNyto(CharString s, U64 *result) {
 	
 	if (!CharString_offsetAsRef(s, prepend, &s, NULL))
 		return false;
+
+	s = CharString_skipZeros(s);
 
 	const U64 strl = CharString_length(s);
 
@@ -897,6 +913,8 @@ Bool CharString_parseHex(CharString s, U64 *result) {
 	if (!CharString_offsetAsRef(s, prepend, &s, NULL))
 		return false;
 
+	s = CharString_skipZeros(s);
+
 	const U64 strl = CharString_length(s);
 
 	if (!result || !s.ptr || strl > 16)
@@ -925,6 +943,8 @@ Bool CharString_parseOct(CharString s, U64 *result) {
 	
 	if (!CharString_offsetAsRef(s, prepend, &s, NULL))
 		return false;
+
+	s = CharString_skipZeros(s);
 
 	if (!result || !s.ptr || CharString_length(s) > 22)
 		return false;
@@ -956,6 +976,8 @@ Bool CharString_parseBin(CharString s, U64 *result) {
 	if (!CharString_offsetAsRef(s, prepend, &s, NULL))
 		return false;
 
+	s = CharString_skipZeros(s);
+
 	if (!result || !s.ptr || CharString_length(s) > 64)
 		return false;
 
@@ -976,7 +998,9 @@ Bool CharString_parseBin(CharString s, U64 *result) {
 	return true;
 }
 
-Bool CharString_parseDec(const CharString s, U64 *result) {
+Bool CharString_parseDec(CharString s, U64 *result) {
+
+	s = CharString_skipZeros(s);
 
 	const U64 strl = CharString_length(s);
 
