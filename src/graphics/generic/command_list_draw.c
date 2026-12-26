@@ -122,10 +122,13 @@ static Bool CommandList_validateBindState(CommandList *commandList, PipelineRef 
 			//A scope names only the FIRST stage that reaches a resource, so the earliest stage of the bound
 			// pipeline's type is the conservative answer: the backends expand it into every later stage.
 
+			const Pipeline *pipeline = PipelineRef_ptr(pipelineRef);
+
 			const EPipelineStage stage =
-				PipelineRef_ptr(pipelineRef)->type == EPipelineType_Compute ? EPipelineStage_Compute : (
-					PipelineRef_ptr(pipelineRef)->type == EPipelineType_Graphics ?
-					EPipelineStage_Vertex : EPipelineStage_RtStart
+				pipeline->type == EPipelineType_Compute ? EPipelineStage_Compute : (
+					pipeline->type != EPipelineType_Graphics ? EPipelineStage_RtStart : (
+						Pipeline_hasMeshStage(pipeline) ? EPipelineStage_TaskExt : EPipelineStage_Vertex
+					)
 				);
 
 			//Every push binding takes a descriptor, so the count is simply the binding count.
@@ -680,6 +683,14 @@ Bool CommandListRef_drawBase(CommandListRef *commandListRef, Buffer buf, EComman
 	if (!pipelineRef)
 		retError(clean, Error_invalidOperation(1, "CommandListRef_drawBase() requires bound graphics pipeline"));
 
+	const Bool isMesh = Pipeline_hasMeshStage(PipelineRef_ptr(pipelineRef));
+
+	if(isMesh != (op == ECommandOp_DispatchMesh))
+		retError(clean, Error_invalidOperation(isMesh ? 3 : 4, isMesh ?
+			"CommandListRef_drawBase() a mesh pipeline is drawn with dispatchMesh" :
+			"CommandListRef_drawBase() dispatchMesh needs a pipeline with a mesh stage"
+		));
+
 	gotoIfError3(clean, CommandList_validateBindState(commandList, pipelineRef, e_rr));
 
 	U32 flags = ECommandStateFlags_AnyScissor | ECommandStateFlags_AnyViewport;
@@ -779,6 +790,37 @@ Bool CommandListRef_drawUnindexedAdv(
 	};
 
 	return CommandListRef_draw(commandList, &draw, e_rr);
+}
+
+Bool CommandListRef_dispatchMesh(CommandListRef *commandListRef, U32 groupsX, U32 groupsY, U32 groupsZ, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!groupsX || !groupsY || !groupsZ)        //No-op
+		return s_uccess;
+
+	const U64 groupCountMax = U64_max(groupsX, U64_max(groupsY, groupsZ));
+
+	if(groupCountMax > U16_MAX)
+		retError(clean, Error_outOfBounds(
+			1, groupCountMax, U16_MAX, "CommandListRef_dispatchMesh() group count out of bounds"
+		));
+
+	const U64 totalGroups = (U64) groupsX * groupsY * groupsZ;
+
+	if(totalGroups > 4 * MIBI)
+		retError(clean, Error_outOfBounds(
+			1, totalGroups, 4 * MIBI, "CommandListRef_dispatchMesh() total group count out of bounds"
+		));
+
+	const DispatchCmd cmd = (DispatchCmd) { .groups = { groupsX, groupsY, groupsZ } };
+
+	gotoIfError3(clean, CommandListRef_drawBase(
+		commandListRef, Buffer_createRefConst(&cmd, sizeof(cmd)), ECommandOp_DispatchMesh, e_rr
+	));
+
+clean:
+	return s_uccess;
 }
 
 Bool CommandListRef_dispatch(CommandListRef *commandListRef, DispatchCmd dispatch, Error *e_rr) {

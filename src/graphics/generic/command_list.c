@@ -870,6 +870,16 @@ Bool CommandListRef_startScope(
 					1, "CommandListRef_startScope()::transitions[i].resource should be readable"
 				));
 
+			if (
+				(transition.stage == EPipelineStage_MeshExt || transition.stage == EPipelineStage_TaskExt) &&
+				!(GraphicsDeviceRef_ptr(device)->info.capabilities.flags.features & EGraphicsFeatures_MeshShader)
+			)
+				retError(clean, Error_unsupportedOperation(
+					4,
+					"CommandListRef_startScope()::transitions[i].stage is a mesh or task stage, "
+					"which needs EGraphicsFeatures_MeshShader"
+				));
+
 			transitionDst = (TransitionInternal) {
 				.resource = res,
 				.range = transition.range,

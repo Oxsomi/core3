@@ -555,6 +555,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsBindfulSpaces(t, deviceRef);
 	c::Test_graphicsBindfulIndirect(t, deviceRef);
 	c::Test_graphicsBindfulDrawFixed(t, deviceRef);
+	c::Test_graphicsMeshShader(t, deviceRef);
 	c::Test_graphicsBindfulTableUpdate(t, deviceRef);
 	c::Test_graphicsBindfulSharedRegister(t, deviceRef);
 	c::Test_graphicsBindfulHeapRecycle(t, deviceRef);

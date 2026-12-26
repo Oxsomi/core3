@@ -422,6 +422,14 @@ static VkPipelineStageFlags2 VkPipelineStage_fromMask(U32 stageMask, const Graph
 		(device->info.capabilities.flags.features & EGraphicsFeatures_GeometryShader) ?
 		VK_PIPELINE_STAGE_2_GEOMETRY_SHADER_BIT : 0;
 
+	const VkPipelineStageFlags2 mesh =
+		(device->info.capabilities.flags.features & EGraphicsFeatures_MeshShader) ?
+		VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT : 0;
+
+	const VkPipelineStageFlags2 task =
+		(device->info.capabilities.flags.features & EGraphicsFeatures_MeshShader) ?
+		VK_PIPELINE_STAGE_2_TASK_SHADER_BIT_EXT : 0;
+
 	const VkPipelineStageFlags2 tessEval =
 		VK_PIPELINE_STAGE_2_TESSELLATION_EVALUATION_SHADER_BIT | geometry |
 		VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
@@ -439,6 +447,12 @@ static VkPipelineStageFlags2 VkPipelineStage_fromMask(U32 stageMask, const Graph
 
 	if(stageMask & ((U32) 1 << EPipelineStage_GeometryExt))
 		stages |= geometry | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+
+	if(stageMask & ((U32) 1 << EPipelineStage_MeshExt))
+		stages |= mesh | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+
+	if(stageMask & ((U32) 1 << EPipelineStage_TaskExt))
+		stages |= task | mesh | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 
 	if(stageMask & ((U32) 1 << EPipelineStage_Pixel))
 		stages |= VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
@@ -1148,7 +1162,12 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 		case ECommandOp_DrawIndirect:
 		case ECommandOp_DrawIndirectCount:
-		case ECommandOp_Draw: {
+		case ECommandOp_Draw:
+		case ECommandOp_DispatchMesh: {
+
+			//A mesh dispatch draws with the pipeline's mesh stage: no vertex input, no topology
+
+			const Bool isMeshDraw = op == ECommandOp_DispatchMesh;
 
 			//Bind viewport and scissor
 
@@ -1212,6 +1231,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 			//Bind index buffer
 
 			if (
+				!isMeshDraw &&
 				temp->tempBoundBuffers.indexBuffer &&
 				(
 					temp->boundBuffers.indexBuffer != temp->tempBoundBuffers.indexBuffer ||
@@ -1234,7 +1254,7 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 			//Bind vertex buffers
 
-			{
+			if(!isMeshDraw) {
 				VkBuffer vertexBuffers[16] = { 0 };
 				VkDeviceSize vertexBufferOffsets[16] = { 0 };
 
@@ -1288,6 +1308,13 @@ void VK_WRAP_FUNC(CommandList_process)(
 					draw.count, draw.instanceCount,
 					draw.vertexOffset, draw.instanceOffset
 				);
+			}
+
+			//Mesh draws
+
+			else if(op == ECommandOp_DispatchMesh) {
+				const DispatchCmd meshCmd = *(const DispatchCmd*) data;
+				deviceExt->cmdDrawMeshTasks(buffer, meshCmd.groups[0], meshCmd.groups[1], meshCmd.groups[2]);
 			}
 
 			//Indirect draws

@@ -1051,6 +1051,9 @@ Bool VK_WRAP_FUNC(GraphicsDevice_init)(
 		getVkFunctionDevice(clean, vkCmdDrawIndirectCountKHR, deviceExt->cmdDrawIndirectCount);
 	}
 
+	if(feat & EGraphicsFeatures_MeshShader)
+		getVkFunctionDevice(clean, vkCmdDrawMeshTasksEXT, deviceExt->cmdDrawMeshTasks);
+
 	if(feat & EGraphicsFeatures_Raytracing) {
 		getVkFunctionDevice(clean, vkCmdBuildAccelerationStructuresKHR, deviceExt->cmdBuildAccelerationStructures);
 		getVkFunctionDevice(clean, vkCreateAccelerationStructureKHR, deviceExt->createAccelerationStructure);

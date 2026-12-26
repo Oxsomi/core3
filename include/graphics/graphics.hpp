@@ -810,6 +810,10 @@ namespace oxc {
 				return c::CommandListRef_drawUnindexed(list, vertexCount, instanceCount, e_rr);
 			}
 
+			[[nodiscard]] c::Bool dispatchMesh(c::U32 x, c::U32 y = 1, c::U32 z = 1, c::Error *e_rr = nullptr) noexcept {
+				return c::CommandListRef_dispatchMesh(list, x, y, z, e_rr);
+			}
+
 			[[nodiscard]] c::Bool draw(const c::DrawCmd &d, c::Error *e_rr = nullptr) noexcept {
 				return c::CommandListRef_draw(list, &d, e_rr);
 			}

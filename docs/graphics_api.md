@@ -151,7 +151,7 @@ gotoIfError3(clean, GraphicsInstance_getPreferredDevice(
 `GraphicsDeviceCapabilities.flags` is a `GraphicsDeviceCapFlags` containing `features`, `features2`, `dataTypes` and `featuresExt`. Limits, memory sizes and experimental subsets remain directly in `GraphicsDeviceCapabilities`.
 
 - flags.features: DirectRendering, VariableRateShading, MultiDrawIndirectCount, MeshShader, GeometryShader, SubgroupArithmetic, SubgroupShuffle, Multiview, Raytracing, RayPipeline, RayQuery, RayMicromapOpacity, RayReorder, RayTriPosition, RayValidation, LUID, Wireframe, LogicOp, DualSrcBlend, Barycentrics, SwapchainCompute, ComputeDeriv, MeshTaskTexDeriv, WriteMSTexture, Bindless, SubgroupOperations, CoopVec, CoopMat, CoopFP8, CoopVecTraining, SubgroupQuad.
-  - MeshShader, MeshTaskTexDeriv and VariableRateShading are capability bits only: they can read true while no runtime path uses them. Mesh and task stages compile and reflect and the Vulkan extension is enabled, but neither backend has a dispatchMesh, and VRS is exposed but no test exercises it.
+  - MeshTaskTexDeriv and VariableRateShading are capability bits only: they can read true while no runtime path uses them. No test exercises either. MeshShader is used by dispatchMesh.
 
 - experimentalFeatures and experimentalFeatures2: the subsets of `flags.features` and `flags.features2` that are experimental/preview on this device+build (not final; may change or be removed across SDK/driver updates). On D3D12 the SM6.10-gated cooperative features land here (enabled best-effort via the preview Agility SDK + D3D12ExperimentalShaderModels + Developer Mode); on Vulkan they're real extensions so these stay empty. Check them if you want to opt into preview features knowingly.
   - RayValidation: extra raytracing validation for NV cards; requires envar NV_ALLOW_RAYTRACING_VALIDATION=1 and reboot.
@@ -1293,7 +1293,7 @@ The graphics pipeline has the following properties:
 
 #### PipelineStages
 
-A pipeline stage is a `PipelineStage` struct: `stageType` is the `EPipelineStage`, `binaryId` is the offset in the SHFile that holds the shader (it contains both the binary id and the entry id) and `shFileId` is the id of the SHFile. EPipelineStage can be Vertex, Pixel, Compute, GeometryExt, Hull or Domain; GeometryExt is enabled by the GeometryShader feature. `localShaderId` and `groupId` are only filled in at runtime, for raytracing pipelines.
+A pipeline stage is a `PipelineStage` struct: `stageType` is the `EPipelineStage`, `binaryId` is the offset in the SHFile that holds the shader (it contains both the binary id and the entry id) and `shFileId` is the id of the SHFile. EPipelineStage can be Vertex, Pixel, Compute, GeometryExt, Hull, Domain, MeshExt or TaskExt; GeometryExt is enabled by the GeometryShader feature, MeshExt and TaskExt by the MeshShader feature. `localShaderId` and `groupId` are only filled in at runtime, for raytracing pipelines.
 
 ### PipelineRaytracingInfo
 
@@ -2069,6 +2069,18 @@ dispatch2D, dispatch1D and dispatch3D are the easiest implementations. You dispa
 Same thing as dispatch, except the device reads from a U32x3 into the DeviceBuffer at the offset and dispatches the groups stored there. Has to be aligned to 16-byte. For 2D dispatches please set z to 1, for 1D set y to 1 as well.
 
 dispatchIndirect transitions the input buffer to IndirectDraw. This means that the buffer can't also be bound as a Vertex/Index buffer or be used in the shader as a read/write buffer in the same scope. Buffer needs to enable Indirect usage to be usable by indirect draws.
+
+#### dispatchMesh
+
+Draws with a mesh pipeline inside a render, in groups instead of vertices. A mesh pipeline has a mesh stage, and optionally a task stage, instead of vertex, hull, domain and geometry stages. It's only drawn by dispatchMesh, and dispatchMesh needs one. Its vertex layout and primitive topology are ignored.
+
+```c
+gotoIfError3(clean, CommandListRef_dispatchMesh(commandList, groupsX, groupsY, groupsZ, e_rr));
+```
+
+Each axis can have at most 65535 groups and all of them together at most 4194304. If an axis is 0, nothing is recorded.
+
+Needs the `MeshShader` feature, as do transitions for a mesh or task stage. On D3D12 a mesh pipeline isn't stored in the pipeline cache and creating one with `EPipelineFlags_CaptureISA` is refused.
 
 ### Debug markers
 

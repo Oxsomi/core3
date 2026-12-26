@@ -57,6 +57,11 @@ typedef enum EPipelineStage {
 	EPipelineStage_RtHitStart = EPipelineStage_ClosestHitExt,
 	EPipelineStage_RtHitEnd   = EPipelineStage_IntersectionExt,
 
+	//Query graphics feature MeshShader
+
+	EPipelineStage_MeshExt,
+	EPipelineStage_TaskExt,
+
 	EPipelineStage_Count,
 
 	EPipelineStage_RTASBuild = 0x100,       //Only for use in transitions at RTAS build stage
@@ -80,7 +85,8 @@ typedef enum EPipelineStage {
 
 	EPipelineStageMask_PrePixel =
 		(1 << EPipelineStage_Vertex)        | (1 << EPipelineStage_Hull) |
-		(1 << EPipelineStage_Domain)        | (1 << EPipelineStage_GeometryExt)
+		(1 << EPipelineStage_Domain)        | (1 << EPipelineStage_GeometryExt) |
+		(1 << EPipelineStage_MeshExt)       | (1 << EPipelineStage_TaskExt)
 
 } EPipelineStage;
 

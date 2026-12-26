@@ -78,9 +78,10 @@ Roughly ordered by how often the gap bites.
   boundaries are where that can happen, and nothing can split a list there today. Wanted by anything that has to keep a submit under the OS timeout.
 - **Command scopes: more than one queue.** Async compute needs a queue per scope and dependencies across queues,
   which assumes the dependency issue above is settled first.
-- **Mesh/task shaders have no runtime path** while the feature bit reads true: stages compile and reflect,
-  the VK extension is enabled, but there is no dispatchMesh on either backend (explicit TODO in
-  graphics_pipeline.c). Widely adopted, both APIs, deprecated by nobody: a gap to fill, not weight to cut.
+- **Mesh/task shaders: what is left.** dispatchMesh works on Vulkan and hasn't run on
+  D3D12. Missing is the indirect form (dispatchMeshIndirect, and indirect count), mesh pipelines
+  in the D3D12 pipeline library (a mesh PSO goes through the pipeline state stream, which the library can't store),
+  and ISA capture of a mesh pipeline on D3D12, where the analyzer has no mesh entry point.
 - **Frame capture/replay, v1.** A debugging/replay layer on top of OxC3's own abstractions: virtual command
   lists are already API-neutral opcodes plus a resource table, scopes declare their transitions, and oiSH
   ships DXIL+SPIRV so a capture on VK replays on D3D12 (something no below-API tool can do). v1 sequence:
@@ -360,7 +361,7 @@ Roughly ordered by how often the gap bites.
 - **Sanitizers and analysis:** a ThreadSanitizer job (JobQueue, SpinLock, atomics, the graphics locking contracts),
   a coverage report, static analysis (clang-tidy / MSVC /analyze). LeakSanitizer is off (detect_leaks=0), so paths
   that bypass Platform_instance->alloc (process/argv code in uprocess.c ~54,108, wplatform.c ~221) are unchecked.
-- **Graphics tests missing:** VRS, dispatchMesh on either backend. Device loss and multi queue are
+- **Graphics tests missing:** VRS. Device loss and multi queue are
   only lightly covered. The MoltenVK pass rate has never been measured.
 - **Unit tests for the command recorder / validator** (API independent, so testable without a device).
 

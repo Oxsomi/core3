@@ -107,7 +107,11 @@ typedef enum ECommandOp {
 	ECommandOp_BindDescriptorTable,
 	ECommandOp_BindDescriptorHeap,
 	ECommandOp_SetPushConstants,
-	ECommandOp_SetPushDescriptors
+	ECommandOp_SetPushDescriptors,
+
+	//Mesh shaders (MeshShader feature)
+
+	ECommandOp_DispatchMesh
 
 } ECommandOp;
 

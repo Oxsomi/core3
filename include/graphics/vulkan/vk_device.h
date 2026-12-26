@@ -295,6 +295,7 @@ typedef struct VkGraphicsDevice {
 	PFN_vkCmdDrawIndirect cmdDrawIndirect;
 	PFN_vkCmdDispatch cmdDispatch;
 	PFN_vkCmdDispatchIndirect cmdDispatchIndirect;
+	PFN_vkCmdDrawMeshTasksEXT cmdDrawMeshTasks;
 	PFN_vkCreateComputePipelines createComputePipelines;
 	PFN_vkDestroyPipeline destroyPipeline;
 	PFN_vkDestroyShaderModule destroyShaderModule;
@@ -376,6 +377,8 @@ typedef struct VkGraphicsDevice {
 	#else
 		U64 padding2;
 	#endif
+
+	U64 padding4;
 
 } VkGraphicsDevice;
 

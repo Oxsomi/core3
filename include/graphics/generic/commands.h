@@ -203,6 +203,12 @@ Bool CommandListRef_dispatch1D(CommandListRef *commandList, U32 groupsX, Error *
 Bool CommandListRef_dispatch2D(CommandListRef *commandList, U32 groupsX, U32 groupsY, Error *e_rr);
 Bool CommandListRef_dispatch3D(CommandListRef *commandList, U32 groupsX, U32 groupsY, U32 groupsZ, Error *e_rr);
 
+//MeshShader feature: draws with the mesh stage of the bound graphics pipeline, inside a render.
+//The pipeline must have a mesh stage; its vertex layout and primitive topology are ignored.
+//Every axis is at most 65535 groups and the three together at most 4194304; a 0 count records nothing.
+
+Bool CommandListRef_dispatchMesh(CommandListRef *commandList, U32 groupsX, U32 groupsY, U32 groupsZ, Error *e_rr);
+
 Bool CommandListRef_dispatchIndirect(CommandListRef *commandList, DeviceBufferRef *buffer, U64 offset, Error *e_rr);
 
 //RayPipeline feature

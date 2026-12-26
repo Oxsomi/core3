@@ -168,6 +168,60 @@ extern "C" void Test_graphicsConfigVariants(
 		}
 	}
 
+	{
+		using namespace oxc::c;
+
+		Device meshOff = Test_createConfigDevice(
+			t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configNoMeshCreate",
+			GraphicsDeviceCapFlags { .features = EGraphicsFeatures_MeshShader }
+		);
+
+		gfx::DeviceBuffer buffer;
+		gfx::CommandList list;
+
+		const Bool created = meshOff && meshOff.createBuffer(
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, "No mesh buffer", 256, buffer, nullptr, &t->err
+		) && meshOff.createCommandList(KIBI, 16, 8, list, true, &t->err) && list.begin(true, &t->err);
+
+		if(Test_assert(t, "configNoMeshSetup", created)) {
+
+			const Transition transition = { .resource = buffer.handle(), .stage = EPipelineStage_MeshExt };
+			Error err = Error_none();
+			const gfx::CommandScope scope = list.scope({ transition }, 1, {}, &err);
+
+			Test_assert(t, "configNoMeshTransition",
+				!scope && err.genericError == EGenericError_UnsupportedOperation && err.errorSubId == 4
+			);
+
+			//A mesh pipeline is refused too, its stages are read from the compiled shaders
+
+			gfxtest::OwnedSHFile meshFile(meshOff.alloc()), pixelFile(meshOff.alloc());
+
+			if (
+				(base.flags.features & EGraphicsFeatures_DirectRendering) &&
+				gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_mesh_ms.oiSH", meshFile.list) &&
+				gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_flat_ps.oiSH", pixelFile.list)
+			) {
+
+				const SHFile files[] = { meshFile.list, pixelFile.list };
+				const gfx::StageEntry meshStages[] = { { "main", 0 }, { "main", 1 } };
+
+				const PipelineGraphicsInfo meshInfo = {
+					.attachmentFormatsExt = { ETextureFormatId_RGBA8 }, .attachmentCountExt = 1
+				};
+
+				gfx::Pipeline meshPipeline;
+				Error meshErr = Error_none();
+
+				Test_assert(t, "configNoMeshPipeline",
+					!meshOff.createGraphicsPipelineSpan(
+						meshInfo, files, 2, meshStages, 2, "No mesh pipeline", meshPipeline, {}, nullptr, &meshErr
+					) && meshErr.genericError == EGenericError_UnsupportedOperation && meshErr.errorSubId == 12
+				);
+			}
+		}
+	}
+
 	//39b. EnableDynamicSamplers puts the bindless _samplers[] array back in the default layout.
 	//It is opt in because that array costs a whole descriptor set on Vulkan (set 0, while every resource
 	// array shares set 1) and a sampler heap on both backends, and static samplers cover the ordinary case.
