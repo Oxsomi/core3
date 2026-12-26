@@ -828,6 +828,15 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 
 				SamplerRef *baked = info->immutableSamplers.ptr[samplerIndex - 1];
 
+				//The list is public, so an entry can be NULL or of another type; the compare reads it as a
+				// Sampler either way.
+
+				if(!baked || baked->refPtrType->typeId != (TypeId) EGraphicsTypeId_Sampler)
+					retError(clean, Error_invalidParameter(
+						1, 0, "GraphicsDeviceRef_createDescriptorLayout()::info.immutableSamplers[i] has to be a "
+						"Sampler"
+					));
+
 				if(SamplerRef_ptr(baked)->device != dev)
 					retError(clean, Error_unsupportedOperation(
 						0, "GraphicsDeviceRef_createDescriptorLayout()::info.immutableSamplers's device is "
