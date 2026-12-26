@@ -571,6 +571,9 @@ clean:
 #define LONG_NAME_LEN 240
  
 void Test_fileHandleHpp(Test *t);          //Defined in the C++ TU test_platforms_file_hpp.cpp
+#if _PLATFORM_TYPE != PLATFORM_WINDOWS
+	void Test_filePlatformRows(Test *t);    //Descriptor 0 rows, unix platforms only
+#endif
 void Test_fileForeachBase(Test *t);
 void Test_fileCountBases(Test *t);
 
@@ -2092,6 +2095,9 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsFilePhysical(&t);
 	Test_fileHandle(&t);
 	Test_fileHandleHpp(&t);
+	#if _PLATFORM_TYPE != PLATFORM_WINDOWS
+		Test_filePlatformRows(&t);
+	#endif
 	Test_fileForeachBase(&t);
 	Test_fileCountBases(&t);
 	Test_fileLongPath(&t);

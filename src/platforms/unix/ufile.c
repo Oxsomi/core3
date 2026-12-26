@@ -44,6 +44,15 @@ static inline Ns Ns_fromTimespec(struct timespec ts) {
 	return (Ns) ts.tv_sec * SECOND + (Ns) ts.tv_nsec;
 }
 
+//FileHandle::ext carries fd + 1 so descriptor 0 is not an empty handle.
+static inline void *FileHandle_fdToExt(int fd) {
+	return (void*) ((intptr_t) fd + 1);
+}
+
+static inline int FileHandle_extToFd(const void *ext) {
+	return (int) ((intptr_t) ext - 1);
+}
+
 //Helper: retry loop
 #define FILE_RETRY_LOOP(maxTimeout, expr)                                           \
 	{                                                                               \
@@ -357,7 +366,7 @@ Bool File_openPhysical(
 	}
  
 	*fileHandle = (FileHandle) {
-		.ext          = (void*) (intptr_t) fd,
+		.ext          = FileHandle_fdToExt(fd),
 		.fileSizeType = FileHandle_makeFileSizeType(fileSize, EFileOpenType_create(isRead, isWrite))
 	};
  
@@ -372,7 +381,7 @@ Bool FileHandle_writePhysical(FileHandle *handle, U64 offset, U64 length, const 
 	if(!handle || !buf)
 		retError(clean, Error_nullPointer(!handle ? 0 : 3, "FileHandle_writePhysical() handle and buf are required"));
  
-	int fd = (int) (intptr_t) handle->ext;
+	int fd = FileHandle_extToFd(handle->ext);
  
 	const U8 *src     = buf->ptr;
 	U64 remaining     = length;
@@ -402,7 +411,7 @@ Bool FileHandle_readPhysical(FileHandle *handle, U64 offset, U64 length, Buffer 
 	if(!handle || !buf)
 		retError(clean, Error_nullPointer(!handle ? 0 : 3, "FileHandle_readPhysical() handle and buf are required"));
  
-	int fd = (int) (intptr_t) handle->ext;
+	int fd = FileHandle_extToFd(handle->ext);
  
 	U8 *dst           = buf->ptrNonConst;
 	U64 remaining     = length;
@@ -432,7 +441,7 @@ void FileHandle_closePhysical(const void *ext, const Allocator *alloc) {
 	if(!ext)
 		return;
  
-	int fd = (int) (intptr_t) ext;
+	int fd = FileHandle_extToFd(ext);
 
 	if(fd >= 0)
 		close(fd);
