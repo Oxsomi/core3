@@ -497,7 +497,7 @@ class oxc3(ConanFile):
 				self.cpp_info.defines.append("SHADER_COMPILER_OFFLINE_ISA")
 
 		self.cpp_info.libs += [
-			"OxC3_audio", "OxC3_formats_bmp", "OxC3_formats_oiBC", "OxC3_formats_hdr",
+			"OxC3_audio", "OxC3_formats_bmp", "OxC3_formats_oiBC", "OxC3_formats_hdr", "OxC3_formats_jpeg",
 			"OxC3_formats_obj", "OxC3_formats_ply", "OxC3_types_mesh"
 		]
 
