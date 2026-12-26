@@ -573,6 +573,7 @@ clean:
 void Test_fileHandleHpp(Test *t);          //Defined in the C++ TU test_platforms_file_hpp.cpp
 void Test_fileForeachBase(Test *t);
 void Test_fileCountBases(Test *t);
+void Test_fileIdentity(Test *t);
 
 static void Test_fileLongPath(Test *t) {
  
@@ -2100,6 +2101,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_fileRepeatedOpenClose(&t);
 	Test_fileRetryPause(&t);
 	Test_filePlatformTypes(&t);
+	Test_fileIdentity(&t);
 
 	Test_platformsFileVirtual(&t);
 	Test_virtualForeachRoundTrip(&t);
