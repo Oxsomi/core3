@@ -220,6 +220,18 @@ namespace oxc {
 			return c::Buffer_sha384Impl(self, allowed, output, e_rr);
 		}
 
+		[[nodiscard]] c::U32 adler32() const noexcept {
+			return c::Buffer_adler32(self);
+		}
+
+		[[nodiscard]] static c::EHashImplFlags adler32Supported() noexcept {
+			return c::Buffer_adler32Supported();
+		}
+
+		[[nodiscard]] c::Bool adler32Impl(c::EHashImplFlags allowed, c::U32 *output, c::Error *e_rr = nullptr) const noexcept {
+			return c::Buffer_adler32Impl(self, allowed, output, e_rr);
+		}
+
 		[[nodiscard]] c::Bool csprng() const noexcept {
 			return c::Buffer_csprng(self);
 		}

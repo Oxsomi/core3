@@ -128,6 +128,25 @@ extern "C" void Test_hppVec(oxc::c::Test *t) {
 		const I32x4 a(1, 2, 3, 4);
 		const I32x4 b(2);
 
+		{
+
+			using namespace oxc::c;
+
+			const oxc::I32x4 bytes(0x03020100, 0x07060504, 0x0B0A0908, 0x0F0E0D0C);
+			const oxc::I32x4 ffs(-1);
+			const oxc::I32x4 weights(0x0D0E0F10, 0x090A0B0C, 0x05060708, 0x01020304);
+
+			Test_assert(t, "sum bytes", oxc::I32x4(I32x4_sumU8x8AsU64x2(bytes.handle())) == oxc::I32x4(28, 0, 92, 0));
+			Test_assert(t, "sum max bytes", oxc::I32x4(I32x4_sumU8x8AsU64x2(ffs.handle())) == oxc::I32x4(2040, 0, 2040, 0));
+			Test_assert(t, "dot bytes",
+				oxc::I32x4(I32x4_dotU8x4AsU32x4(bytes.handle(), weights.handle())) == oxc::I32x4(82, 226, 242, 130)
+			);
+
+			Test_assert(t, "dot max bytes",
+				oxc::I32x4(I32x4_dotU8x4AsU32x4(ffs.handle(), oxc::I32x4(0x40404040).handle())) == oxc::I32x4(65280)
+			);
+		}
+
 		Test_assert(t, "I32x4: components", a.x() == 1 && a.w() == 4);
 		Test_assert(t, "I32x4: broadcast", b == I32x4(2, 2, 2, 2));
 
