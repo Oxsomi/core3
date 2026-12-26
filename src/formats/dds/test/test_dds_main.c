@@ -58,6 +58,7 @@ OXC3_TEST_MAIN(formats_dds) {
 	Test_DDSWriteOffsetOverflow(&t);
 	Test_DDSWriteHugeExtents(&t);
 	Test_DDSReadReasons(&t);
+	Test_DDSHpp(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 
