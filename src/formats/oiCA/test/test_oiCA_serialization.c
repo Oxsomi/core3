@@ -101,6 +101,14 @@ void Test_CASerializeEmpty(Test *t) {
 		Test_assert(t, "fileCount == 0", CAFile_fileCount(&ca2, CAHandle_Root, false) == 0);
 		Test_assert(t, "dirCount == 0", CAFile_dirCount(&ca2, CAHandle_Root, false) == 0);
 
+		Error noOffset = Error_none();
+
+		Test_assert(
+			t, "write without offset names it",
+			!CAFile_write(&ca, NULL, NULL, NULL, t->alloc, &noOffset) &&
+			noOffset.paramId == 3
+		);
+
 	doneEmpty:
 		RefPtr_dec(&sr);
 		CAFile_free(&ca, t->alloc);

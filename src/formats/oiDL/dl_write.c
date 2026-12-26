@@ -59,7 +59,7 @@ Bool DLFile_write(
 		retError(clean, Error_nullPointer(0, "DLFile_write()::dlFile is required"));
 
 	if(!startOffset)
-		retError(clean, Error_nullPointer(2, "DLFile_write()::startOffset is required"));
+		retError(clean, Error_nullPointer(5, "DLFile_write()::startOffset is required"));
 
 	if(streamRef && streamRef->refPtrType->typeId != (TypeId)EContainerTypeId_Stream)
 		retError(clean, Error_nullPointer(2, "DLFile_write()::streamRef is required"));

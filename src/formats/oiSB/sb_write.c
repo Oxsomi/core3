@@ -40,7 +40,7 @@ Bool SBFile_write(const SBFile *sbFile, const Allocator *alloc, StreamRef *strea
 		retError(clean, Error_nullPointer(0, "SBFile_write()::sbFile is undefined"));
 
 	if(!startOffset)
-		retError(clean, Error_nullPointer(!streamRef ? 2 : 3, "SBFile_write()::offset is required"));
+		retError(clean, Error_nullPointer(3, "SBFile_write()::offset is required"));
 
 	offset = *startOffset;
 
