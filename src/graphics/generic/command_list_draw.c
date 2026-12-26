@@ -44,6 +44,7 @@
 #include "types/base/mathi.h"
 #include "types/base/constants.h"
 #include "graphics/generic/command_list_internal.h"
+#include "graphics/generic/descriptor_table_internal.h"
 
 //Ray triangle position fetch requires every BLAS it reads to be built with ERTASBuildFlags_AllowDataAccessExt,
 // but the shader picks its TLAS descriptor at runtime, so the exact target is unknowable at record time.
@@ -201,6 +202,11 @@ static Bool CommandList_validateBindState(CommandList *commandList, PipelineRef 
 							"CommandList_validateBindState() a texture push descriptor requires "
 							"EGraphicsResourceFlag_ShaderWrite when the binding writes and "
 							"EGraphicsResourceFlag_ShaderRead when it reads"
+						));
+
+					if(!DescriptorTable_isTextureCompatible(type, &tex))
+						retError(clean, Error_unsupportedOperation(
+							2, "CommandList_validateBindState() texture push descriptor isn't compatible with the register type"
 						));
 
 					++texturePushes;

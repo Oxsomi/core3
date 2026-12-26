@@ -552,6 +552,36 @@ extern "C" void Test_graphicsBindfulPushTexture(oxc::c::Test *t, oxc::c::Graphic
 			Test_assert(t, "scopeNegEnd", neg.end(e_rr));
 		}
 
+		//An MSAA texture pushed at the shader's 2D register refuses the dispatch
+
+		{
+			using namespace oxc::c;
+
+			gfx::RenderTexture textureMSAA;
+
+			if(!Test_assert(t, "textureMSAACreate", dev.createRenderTexture(
+				8, 8, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderRead, "Texture push MSAA", textureMSAA,
+				EMSAASamples_x4, nullptr, e_rr
+			)))
+				return;
+
+			const Descriptor inputMSAADesc = Descriptor_texture(textureMSAA.handle(), 0, 1, 0, 0, 0, 0);
+
+			gfx::CommandScope neg = commandList.scope({}, 1, {}, e_rr);
+			Test_assert(t, "scopeNegMSAA", (Bool) neg);
+			Test_assert(t, "bindPushHeapNegMSAA", neg.bindDescriptorHeap(pushHeap, e_rr));
+			Test_assert(t, "bindPipelineNegMSAA", neg.setComputePipeline(pipeline, e_rr));
+			Test_assert(t, "setPushNegMSAA", neg.setPushDescriptors({ inputMSAADesc, outputDesc }, e_rr));
+
+			Error err = Error_none();
+			Test_assert(t, "pushMSAARefused", !neg.dispatch2D(1, 1, &err));
+			Test_assert(t, "pushMSAARefusedError",
+				err.genericError == EGenericError_UnsupportedOperation && err.errorSubId == 2
+			);
+
+			Test_assert(t, "scopeNegMSAAEnd", neg.end(e_rr));
+		}
+
 		CommandScope scope = commandList.scope({}, 1, {}, e_rr);
 		Test_assert(t, "scope", (c::Bool) scope);
 		Test_assert(t, "bindPushHeap", scope.bindDescriptorHeap(pushHeap, e_rr));

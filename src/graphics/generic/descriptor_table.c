@@ -24,6 +24,7 @@
 #include "types/container/hash_set_impl.h"
 #include "graphics/generic/interface.h"
 #include "graphics/generic/descriptor_table.h"
+#include "graphics/generic/descriptor_table_internal.h"
 #include "graphics/generic/descriptor_heap.h"
 #include "graphics/generic/descriptor_layout.h"
 #include "graphics/generic/device_buffer.h"
@@ -659,6 +660,15 @@ static GraphicsDeviceRef *Descriptor_device(const Descriptor *d) {
 	return tex.resource.device;
 }
 
+Bool DescriptorTable_isTextureCompatible(EGfxRegisterType type, const UnifiedTexture *tex) {
+
+	type = (EGfxRegisterType) (type & EGfxRegisterType_TypeMask);
+
+	return
+		(type == EGfxRegisterType_Texture3D) == (tex->type == ETextureType_3D) &&
+		(type == EGfxRegisterType_Texture2DMS) == !!tex->sampleCount;
+}
+
 Bool DescriptorTableRef_setDescriptors(
 	DescriptorTableRef *table,
 	U64 bindId,
@@ -1079,6 +1089,11 @@ Bool DescriptorTableRef_setDescriptors(
 				if(tex.sampleCount && type != EGfxRegisterType_Texture2DMS)
 					retError(clean, Error_unsupportedOperation(
 						0, "DescriptorTableRef_setDescriptors() (RW)Texture2DMS can't be used as a regular texture"
+					));
+
+				if(!DescriptorTable_isTextureCompatible(type, &tex))
+					retError(clean, Error_invalidParameter(
+						3, 1, "DescriptorTableRef_setDescriptors() texture isn't compatible with the register type"
 					));
 
 				//Default the arrayCount to the right size
