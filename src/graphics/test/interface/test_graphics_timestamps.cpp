@@ -26,10 +26,113 @@
 // and getTimings proves the scope and region came back keyed by their id and name with a real span.
 
 #include "test_graphics_shared.hpp"
+#include "types/base/thread.hpp"
 
 namespace oxc { namespace c {
 	#include "graphics/generic/device_buffer.h"
+	#include "types/base/atomic.h"
+	#include "types/base/error.h"
+	#include "types/base/lock.h"
+	#include "types/base/time.h"
 }}
+
+#if _PLATFORM_TYPE != PLATFORM_WEB || defined(__EMSCRIPTEN_PTHREADS__)
+
+	namespace timingTest {
+
+		using namespace oxc::c;
+		using namespace oxc::gfx;
+
+		struct TimingReader {
+			Device *device;
+			ListGraphicsTiming *out;
+			Error err{};
+			Bool ok = false;
+			AtomicI64 reached{}, done{};
+		};
+
+		static Bool waitFor(AtomicI64 *flag, Ns duration) {
+
+			const Ns start = Time_now();
+
+			while(!AtomicI64_load(flag) && Time_now() - start < duration)
+				(void) oxc::Thread::sleep(MS);
+
+			return AtomicI64_load(flag) != 0;
+		}
+
+		static void timingReaderRun(void *ptr) {
+
+			auto &reader = *static_cast<TimingReader*>(ptr);
+
+			AtomicI64_store(&reader.reached, 1);
+			reader.ok = reader.device->timings(*reader.out, &reader.err);
+			AtomicI64_store(&reader.done, 1);
+		}
+
+		static void snapshotWaitsForLock(Test *t, Device &dev, ListGraphicsTiming &timings, Error *e_rr) {
+
+			GraphicsDevice *device = deviceOf(dev.handle());
+			const ELockAcquire acq = SpinLock_lock(&device->lock, U64_MAX);
+
+			if(Test_assert(t, "snapshotLockHeld", acq == ELockAcquire_Acquired)) {
+
+				TimingReader reader{ &dev, &timings };
+				oxc::Thread thread;
+				const Bool started = oxc::Thread::init(thread, dev.alloc(), timingReaderRun, &reader, e_rr);
+
+				if(Test_assert(t, "readerCreate", started))
+					if(Test_assert(t, "readerReached", waitFor(&reader.reached, 2 * SECOND)))
+						Test_assert(t, "readWaitsForLock", !waitFor(&reader.done, 250 * MS));
+
+				SpinLock_unlock(&device->lock);
+
+				if(started && Test_assert(t, "readerJoin", thread.join(e_rr)))
+					Test_assert(t, "reuseSnapshot", reader.ok);
+			}
+		}
+	}
+
+#endif
+
+extern "C" void Test_graphicsTimingFailure(
+	oxc::c::Test *t,
+	oxc::c::GraphicsDeviceRef *deviceRef,
+	oxc::c::FailingAllocator *failing
+) {
+
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+
+	Test_setModule(t, "GraphicsDevice/timingCopyFailure");
+
+	Device dev = Device::share(deviceRef);
+	GraphicsDevice *device = deviceOf(deviceRef);
+
+	GraphicsTiming frame[] = {
+		{ 1, 0, 10, CharString_createRefCStrConst("first") },
+		{ 2, 0, 20, CharString_createRefCStrConst("second") }
+	};
+
+	ListGraphicsTiming input{}, out{};
+	Error err{};
+
+	if(!Test_assert(t, "timingFixture", ListGraphicsTiming_createRef(frame, 2, &input, &t->err)))
+		return;
+
+	//Fail the second name copy, after the first name and the list were allocated.
+	const ListGraphicsTiming saved = device->timings;
+	device->timings = input;
+	FailingAllocator_arm(failing, 3);
+	const Bool ok = dev.timings(out, &err);
+	FailingAllocator_arm(failing, 0);
+	device->timings = saved;
+
+	Test_assert(t, "timingCopyRefused", !ok);
+	Test_assert(t, "timingCopyError", err.genericError == EGenericError_OutOfMemory && !err.paramId && !err.errorSubId);
+	Test_assert(t, "timingCopyEmpty", !out.ptr && !out.length);
+	ListGraphicsTiming_freeUnderlying(&out, dev.alloc());
+}
 
 // -- 32. GPU timestamps ----------------------------------------------------------
 
@@ -181,7 +284,32 @@ extern "C" void Test_graphicsTimestamps(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 	c::Test_assert(t, "regionWithinScope", regionNs <= scopeNs);
 	c::Test_assert(t, "optOutNotTimed", !sawOptOut);
 
-	c::ListGraphicsTiming_freeUnderlying(&timings, dev.alloc());
+	#if _PLATFORM_TYPE != PLATFORM_WEB || defined(__EMSCRIPTEN_PTHREADS__)
+		timingTest::snapshotWaitsForLock(t, dev, timings, e_rr);
+	#else
+		{
+			using namespace oxc::c;
+			Test_assert(t, "reuseSnapshot", dev.timings(timings, e_rr));
+		}
+	#endif
+
+	{
+		using namespace oxc::c;
+
+		const ListGraphicsTiming &source = deviceOf(dev.handle())->timings;
+		Bool coherent = timings.length == 2 && timings.length == source.length;
+		Bool owned = timings.ptr != source.ptr;
+
+		for(U64 i = 0; coherent && i < timings.length; ++i) {
+			const GraphicsTiming &s = timings.ptr[i], &d = source.ptr[i];
+			coherent = s.id == d.id && s.gpuNs == d.gpuNs && CharString_equalsStringSensitive(&s.name, &d.name);
+			owned = owned && s.name.ptr != d.name.ptr;
+		}
+
+		Test_assert(t, "snapshotCoherent", coherent);
+		Test_assert(t, "snapshotIndependent", owned);
+		ListGraphicsTiming_freeUnderlying(&timings, dev.alloc());
+	}
 
 	//Growth: a scope with more inserts than the initial pool holds forces the pool to grow,
 	// and getTimings still returns every one.
