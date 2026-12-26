@@ -23,6 +23,10 @@
 #pragma once
 #include "types/mesh/test/mesh_test.h"
 
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
 //What mesh owns and no reader does: the window a file is pulled through, the sink records leave by, and the
 // quantization that runs after the bounds are complete.
 
@@ -38,3 +42,24 @@ void Test_meshAttribute(Test *t);
 //What runs OVER a finished mesh rather than inside a read: normals and the per triangle word.
 
 void Test_meshDerive(Test *t);
+
+enum { DeriveMesh_vertices = 4, DeriveMesh_triangles = 2 };
+
+//A unit square in z = 0 as two triangles; its four vertices carry four different normals and uvs, so a corner
+// picked out of order shows up as a mismatched word.
+
+typedef struct DeriveMesh {
+	F32 positions[DeriveMesh_vertices * 3];
+	U32 indices[DeriveMesh_triangles * 3];
+	MeshAttribute attributes[DeriveMesh_vertices];
+	U32 words[DeriveMesh_triangles];
+	MeshInfo info;
+} DeriveMesh;
+
+void DeriveMesh_create(DeriveMesh *m);
+Bool DeriveMesh_flat(Test *t, DeriveMesh *m, MeshFlat *flat);
+void Test_meshDeriveCompare(Test *t);
+
+#ifdef __cplusplus
+	}
+#endif

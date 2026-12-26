@@ -106,7 +106,7 @@ static F32x4 MeshFlat_position(const MeshFlat *mesh, U32 vertex) {
 //Twice the area of the triangle, in the direction it faces. Unnormalized on purpose: its length is exactly the
 //weight a smooth normal wants, so a sliver contributes as little as it deserves to.
 
-static F32x4 MeshFlat_faceNormal(const MeshFlat *mesh, U64 triangle, U32 *corners) {
+F32x4 MeshFlat_faceNormal(const MeshFlat *mesh, U64 triangle, U32 *corners) {
 
 	F32x4 p[3];
 
