@@ -141,6 +141,15 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 		Test_assert(t, "String: format", s.format(e_rr, "%s-%u", "id", 42u) && s == StringView("id-42"));
 		Test_assert(t, "String: appendFormat", s.appendFormat(e_rr, "/%02u", 7u) && s == StringView("id-42/07"));
 
+		if(Test_assert(t, "reserveForSelfFormat", s.reserve(64, e_rr)))
+			Test_assert(t, "appendOwnView", s.appendFormat(e_rr, "[%s]", s.data()) && s == StringView("id-42/07[id-42/07]"));
+
+		if(Test_assert(t, "longSource", s.createRepeated('x', 512, e_rr)))
+			Test_assert(t, "appendOwnTextAcrossGrowth", s.appendFormat(e_rr, "[%s]", s.data()) &&
+				s.length() == 1026 && s[512] == '[' && s[1025] == ']' &&
+				s.view().substr(0, 512) == s.view().substr(513, 512)
+			);
+
 		Test_assert(t, "String: repeated", s.createRepeated('x', 4, e_rr) && s == StringView("xxxx"));
 
 		//Move must leave the source empty and not double free
