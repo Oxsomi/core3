@@ -26,6 +26,7 @@
 #include "types/container/string.h"
 #include "types/container/stream.h"
 #include "types/container/ref_ptr.h"
+#include "types/container/container_types.h"
 #include "types/base/allocator.h"
 #include "types/base/error.h"
 #include "types/base/mathf.h"
@@ -164,6 +165,15 @@ Bool HDR_writeExposed(
 	if(!streamRef || !inputStreamRef || !startOffset)
 		retError(clean, Error_nullPointer(0, "HDR_write() requires both streams and off"));
 
+	//A RefPtr of the wrong type would hand the writer a pointer that is not an OxStream, so the type
+	// id is checked before the data is taken.
+
+	if(streamRef->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+		retError(clean, Error_invalidParameter(0, 1, "HDR_write()::stream needs to be the right type"));
+
+	if(inputStreamRef->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+		retError(clean, Error_invalidParameter(7, 0, "HDR_write()::inputStream needs to be the right type"));
+
 	off = *startOffset;
 
 	if(!w || !h || w > HDR_MAX_DIM || h > HDR_MAX_DIM)
@@ -174,6 +184,15 @@ Bool HDR_writeExposed(
 
 	OxStream *stream = RefPtr_data(streamRef, OxStream);
 	OxStream *inputStream = RefPtr_data(inputStreamRef, OxStream);
+
+	//Both callbacks are function pointers the writer calls unconditionally below, so a stream that
+	// lacks one is refused here rather than dereferenced.
+
+	if(!stream->write)
+		retError(clean, Error_invalidParameter(0, 2, "HDR_write()::stream needs to be writable"));
+
+	if(!inputStream->read)
+		retError(clean, Error_invalidParameter(7, 1, "HDR_write()::inputStream needs to be readable"));
 
 	//Already encoded, a source row is the RGBE plane itself and goes straight to the RLE.
 
