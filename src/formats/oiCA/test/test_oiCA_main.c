@@ -50,6 +50,7 @@ OXC3_TEST_MAIN(formats_oiCA) {
 	Test_CACombine(&t);
 
 	Test_CARename(&t);
+	Test_CACombineRenameRefusal(&t);
 	Test_CAMove(&t);
 	Test_CAMoveFolders(&t);
 
