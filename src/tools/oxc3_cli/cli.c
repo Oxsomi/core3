@@ -338,6 +338,11 @@ Bool CLI_execute(ListCharString argList) {
 
 	args.format = EFormat_Invalid;
 
+	//Format presence is tracked on its own.
+	//An unknown value leaves args.format at EFormat_Invalid, so a repetition has to be rejected even then.
+
+	Bool formatPresent = false;
+
 	for(U64 i = 0; i < EOperationHasParameter_CountEnum; ++i)
 		for(U64 j = 2; j < argList.length; ++j)
 			if (CharString_equalsCStringInsensitiveAscii(&argList.ptr[j], EOperationHasParameter_names[i])) {
@@ -364,29 +369,37 @@ Bool CLI_execute(ListCharString argList) {
 
 					if (param == EOperationHasParameter_FileFormat) {
 
+						if(formatPresent) {
+							Log_errorLnx("Duplicate parameter: %.*s.", CharString_length(argList.ptr[j]), argList.ptr[j].ptr);
+							goto clean;
+						}
+
+						formatPresent = true;
+
 						for (U64 k = 0; k < EFormat_Invalid; ++k)
 							if (CharString_equalsCStringInsensitiveAscii(&argList.ptr[j + 1], Format_values[k].name)) {
 								args.format = (EFormat) k;
 								break;
 							}
-
-						break;
 					}
 
-					//Mark as present
+					else {
 
-					if (args.parameters & param) {
-						Log_errorLnx("Duplicate parameter: %.*s.", CharString_length(argList.ptr[j]), argList.ptr[j].ptr);
-						goto clean;
+						//Mark as present
+
+						if (args.parameters & param) {
+							Log_errorLnx("Duplicate parameter: %.*s.", CharString_length(argList.ptr[j]), argList.ptr[j].ptr);
+							goto clean;
+						}
+
+						args.parameters |= param;
+
+						//Store param for parsing later
+
+						gotoIfError3(clean, ListCharString_pushBack(
+							&args.args, argList.ptr[j + 1], Platform_instance->alloc, e_rr
+						));
 					}
-
-					args.parameters |= param;
-
-					//Store param for parsing later
-
-					gotoIfError3(clean, ListCharString_pushBack(
-						&args.args, argList.ptr[j + 1], Platform_instance->alloc, e_rr
-					));
 				}
 
 				++j;             //Skip next argument
