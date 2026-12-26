@@ -50,6 +50,7 @@ OXC3_TEST_MAIN(formats_obj) {
 	Test_objWriteGeometryOnly(&t);
 	Test_objWriteLocale(&t);
 	Test_objWriteNonFinite(&t);
+	Test_objMutation(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);

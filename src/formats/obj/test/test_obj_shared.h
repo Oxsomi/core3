@@ -46,3 +46,4 @@ void Test_objWriteQuantized(Test *t);
 void Test_objWriteGeometryOnly(Test *t);
 void Test_objWriteLocale(Test *t);
 void Test_objWriteNonFinite(Test *t);
+void Test_objMutation(Test *t);
