@@ -535,6 +535,12 @@ Bool MeshFlat_fromInfo(
 
 Bool MeshFlat_computeNormals(const MeshFlat *mesh, const Allocator *alloc, Error *e_rr);
 
+//Fills the tangents from the uvs, replacing what was there. They follow the u direction of the uvs and are at a
+// right angle to the normal. The bitangent is cross(normal, tangent) * tangent.w, where w is 1 or -1.
+//Needs a normal and uv0, and a tangent with four raw channels. The tangent and a raw normal need a signed format.
+
+Bool MeshFlat_computeTangents(const MeshFlat *mesh, const Allocator *alloc, Error *e_rr);
+
 //Fill the per triangle word: an oct18 of the geometric normal and the material above it, for every triangle.
 //The same relationship to a reader as MeshFlat_computeNormals: asking a reader for a triangle stream makes it
 // hold every POSITION until the last face, where this reads the positions back out of the finished mesh.

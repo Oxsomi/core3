@@ -270,6 +270,171 @@ clean:
 	return s_uccess;
 }
 
+//---------------------------------------------------------------- Tangents
+
+static void MeshFlat_attributeAt(const MeshFlat *mesh, const MeshAttributeEntry *entry, U64 vertex, F32 *result, U8 channels) {
+
+	const U8 *data = mesh->attributes.ptr + vertex * mesh->attributeLayout.stride + entry->offset;
+
+	if(entry->encoding == EMeshAttributeEncoding_Oct) {
+		U32 packed = 0;
+		Buffer_memcpy(Buffer_createRef(&packed, sizeof(packed)), Buffer_createRefConst(data, sizeof(packed)));
+		F32x4_store3(result, F32x4_unpackOct32(packed));
+		return;
+	}
+
+	ETextureFormatId_decode(data, (ETextureFormatId) entry->format, result, channels);
+}
+
+//The codec saturates values outside a format's range, so a format whose channels cannot be negative would
+// clamp the negative halves of normals and tangents; only the signed primitives carry them
+
+static Bool ETextureFormatId_canGoNegative(ETextureFormatId id) {
+	const ETexturePrimitive prim = ETextureFormat_getPrimitive(ETextureFormatId_unpack[id]);
+	return prim == ETexturePrimitive_SNorm || prim == ETexturePrimitive_SInt || prim == ETexturePrimitive_Float;
+}
+
+Bool MeshFlat_computeTangents(const MeshFlat *mesh, const Allocator *alloc, Error *e_rr) {
+
+	Bool s_uccess = true;
+	ListF32 tangents = (ListF32) { 0 };
+	ListF32 bitangents = (ListF32) { 0 };
+
+	if(!mesh)
+		retError(clean, Error_nullPointer(0, "MeshFlat_computeTangents()::mesh is required"));
+
+	gotoIfError3(clean, MeshFlat_checkGeometry(mesh, e_rr));
+
+	const MeshAttributeLayout *layout = &mesh->attributeLayout;
+
+	if(layout->entryCount > MeshAttributeLayout_maxEntries)
+		retError(clean, Error_invalidParameter(0, 0, "MeshFlat_computeTangents()::attributeLayout is invalid"));
+
+	const MeshAttributeEntry *normal = MeshAttributeLayout_find(layout, EMeshAttribute_Normal);
+	const MeshAttributeEntry *uv = MeshAttributeLayout_find(layout, EMeshAttribute_Uv0);
+	const MeshAttributeEntry *tangent = MeshAttributeLayout_find(layout, EMeshAttribute_Tangent);
+
+	if(!normal || !uv || !tangent)
+		retError(clean, Error_invalidState(
+			!normal ? 0 : (!uv ? 1 : 2), "MeshFlat_computeTangents()::mesh needs a normal, uv0 and tangent attribute"
+		));
+
+	const MeshAttributeEntry *entries[3] = { normal, uv, tangent };
+	static const U8 minChannels[3] = { 3, 2, 4 };
+
+	for(U8 i = 0; i < 3; ++i) {
+
+		const MeshAttributeEntry *entry = entries[i];
+		const Bool isOct = !i && entry->encoding == EMeshAttributeEncoding_Oct;
+
+		//An oct normal packs into one U32 and so bypasses the format check entirely.
+
+		if (
+			!isOct && (
+				entry->encoding != EMeshAttributeEncoding_Raw ||
+				!ETextureFormatId_canCodec((ETextureFormatId) entry->format) ||
+				ETextureFormat_getChannels(ETextureFormatId_unpack[entry->format]) < minChannels[i] ||
+				(i != 1 && !ETextureFormatId_canGoNegative((ETextureFormatId) entry->format))
+			)
+		)
+			retError(clean, Error_invalidParameter(
+				0, 1 + i, "MeshFlat_computeTangents()::normal, uv0 or tangent has an unsupported encoding or format"
+			));
+
+		const U8 bytes = isOct ? 4 : ETextureFormatId_texelBytes((ETextureFormatId) entry->format);
+
+		if(entry->offset > layout->stride || bytes > layout->stride - entry->offset)
+			retError(clean, Error_invalidParameter(
+				0, 4 + i, "MeshFlat_computeTangents()::normal, uv0 or tangent exceeds the attribute stride"
+			));
+	}
+
+	const U64 attributeBytes = (U64) mesh->vertexCount * layout->stride;
+
+	if(Buffer_length(mesh->attributes) < attributeBytes || (attributeBytes && !mesh->attributes.ptr))
+		retError(clean, Error_outOfBounds(
+			0, attributeBytes, Buffer_length(mesh->attributes), "MeshFlat_computeTangents()::attributes is too short"
+		));
+
+	if(Buffer_isConstRef(mesh->attributes))
+		retError(clean, Error_constData(0, 0, "MeshFlat_computeTangents()::mesh attributes are read only"));
+
+	gotoIfError3(clean, ListF32_resize(&tangents, (U64) mesh->vertexCount * 3, alloc, e_rr));
+	gotoIfError3(clean, ListF32_resize(&bitangents, (U64) mesh->vertexCount * 3, alloc, e_rr));
+
+	for(U64 i = 0; i < mesh->triangleCount; ++i) {
+
+		U32 corners[3];
+		F32x4 pos[3];
+		F32 uvs[3][2];
+
+		for(U8 j = 0; j < 3; ++j) {
+			corners[j] = MeshFlat_index(mesh, i * 3 + j);
+			pos[j] = MeshFlat_position(mesh, corners[j]);
+			MeshFlat_attributeAt(mesh, uv, corners[j], uvs[j], 2);
+		}
+
+		const F32x4 e1 = F32x4_sub(pos[1], pos[0]), e2 = F32x4_sub(pos[2], pos[0]);
+		const F32 du1 = uvs[1][0] - uvs[0][0], dv1 = uvs[1][1] - uvs[0][1];
+		const F32 du2 = uvs[2][0] - uvs[0][0], dv2 = uvs[2][1] - uvs[0][1];
+		const F32 area = du1 * dv2 - du2 * dv1;
+
+		if(area == 0 || !F32_isValid(area))
+			continue;
+
+		F32x4 tan = F32x4_sub(F32x4_mul(e1, F32x4_xxxx4(dv2)), F32x4_mul(e2, F32x4_xxxx4(dv1)));
+		F32x4 bitan = F32x4_sub(F32x4_mul(e2, F32x4_xxxx4(du1)), F32x4_mul(e1, F32x4_xxxx4(du2)));
+
+		if(!(F32x4_sqLen3(tan) > 0 && F32x4_sqLen3(bitan) > 0))
+			continue;
+
+		//Only the directions are used, so a triangle counts by its area in uv space.
+		//The area is negative if the uvs are mirrored, which flips both directions.
+
+		tan = F32x4_mul(F32x4_normalize3(tan), F32x4_xxxx4(area));
+		bitan = F32x4_mul(F32x4_normalize3(bitan), F32x4_xxxx4(area));
+
+		for(U8 j = 0; j < 3; ++j) {
+			F32 *tanSum = tangents.ptrNonConst + (U64) corners[j] * 3;
+			F32 *bitanSum = bitangents.ptrNonConst + (U64) corners[j] * 3;
+			F32x4_store3(tanSum, F32x4_add(F32x4_load3(tanSum), tan));
+			F32x4_store3(bitanSum, F32x4_add(F32x4_load3(bitanSum), bitan));
+		}
+	}
+
+	for(U64 i = 0; i < mesh->vertexCount; ++i) {
+
+		F32 storedNormal[3] = { 0 };
+		MeshFlat_attributeAt(mesh, normal, i, storedNormal, 3);
+
+		F32x4 n = F32x4_load3(storedNormal);
+		n = F32x4_sqLen3(n) > 0 ? F32x4_normalize3(n) : F32x4_create3(0, 0, 1);
+
+		const F32x4 sum = F32x4_load3(tangents.ptr + i * 3);
+		F32x4 tan = F32x4_sub(sum, F32x4_mul(n, F32x4_xxxx4(F32x4_dot3(n, sum))));
+		F32 w = 1;
+
+		if(F32x4_sqLen3(tan) > 0)
+			w = F32x4_dot3(F32x4_cross3(n, tan), F32x4_load3(bitangents.ptr + i * 3)) < 0 ? -1.f : 1.f;
+
+		//Without uvs to follow, any direction along the surface will do
+
+		else tan = F32x4_cross3(F32_abs(F32x4_y(n)) < 0.9f ? F32x4_create3(0, 1, 0) : F32x4_create3(0, 0, 1), n);
+
+		F32 result[4];
+		F32x4_store4(result, F32x4_setWCopy(F32x4_normalize3(tan), w));
+
+		ETextureFormatId_encode(
+			mesh->attributes.ptrNonConst + i * layout->stride + tangent->offset, (ETextureFormatId) tangent->format, result, 4
+		);
+	}
+
+clean:
+	ListF32_free(&tangents, alloc);
+	ListF32_free(&bitangents, alloc);
+	return s_uccess;
+}
+
 //---------------------------------------------------------------- Triangle words
 
 Bool MeshFlat_computeWords(const MeshFlat *mesh, U32 material, Error *e_rr) {
