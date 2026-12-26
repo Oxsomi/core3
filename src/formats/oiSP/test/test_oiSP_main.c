@@ -1842,6 +1842,8 @@ static void Test_SPWriteLongName(Test *t) {
 	}
 }
 
+void Test_SPDeriveNullInputs(Test *t);
+
 OXC3_TEST_MAIN(formats_oiSP) {
 
 	const Allocator alloc = BasicAllocator_instance;
@@ -1860,6 +1862,7 @@ OXC3_TEST_MAIN(formats_oiSP) {
 	Test_SPReadTamper(&t);
 	Test_SPReadTamperRecords(&t);
 	Test_SPDeriveRefusals(&t);
+	Test_SPDeriveNullInputs(&t);
 	Test_SPSupplyAndPaths(&t);
 	Test_SPValidateAndPrint(&t);
 	Test_SPFieldNames(&t);
