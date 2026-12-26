@@ -50,7 +50,7 @@ typedef struct BigInt {
 
 } BigInt;
 
-static inline BigInt BigInt_createNull() { BigInt bi = { 0 }; return bi; }
+static inline BigInt BigInt_createNull() { BigInt bi = { { 0 } }; return bi; }
 
 Bool BigInt_create(U16 bitCount, const Allocator *allocator, BigInt *big, Error *e_rr);        //Aligns bitCount to 64.
 Bool BigInt_createRef(U64 *ptr, U64 ptrCount, BigInt *big, Error *e_rr);                       //ref U64 ptr[ptrCount]
@@ -76,8 +76,10 @@ typedef enum EIntEncoding {
 	EIntEncoding_Bin,
 	EIntEncoding_Oct,
 	EIntEncoding_Nyto,
-	EIntEncoding_Count,
-	EIntEncoding_Base2End = EIntEncoding_Count        //TODO: If dec is added, keep this in mind!
+	EIntEncoding_Base2End,
+
+	EIntEncoding_Dec = EIntEncoding_Base2End,
+	EIntEncoding_Count
 } EIntEncoding;
 
 Bool BigInt_createFromBase2Type(const BigIntCreate *bigIntCreate, EIntEncoding type, Error *e_rr);
@@ -92,6 +94,9 @@ Bool BigInt_base2(const BigIntStringify *stringify, EIntEncoding type, BigInt b,
 
 //Exists for the whole purpose of non base2 (like dec)
 Bool BigInt_toString(const BigIntStringify *stringify, EIntEncoding encoding, BigInt b, Error *e_rr);
+
+//leadingZeros pads to the digit bound of the storage width.
+Bool BigInt_dec(const BigIntStringify *stringify, BigInt b, Error *e_rr);
 
 //Find highest bit that was on.
 //Returns U16_MAX if 0

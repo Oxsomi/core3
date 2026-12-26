@@ -126,8 +126,6 @@ static inline Bool U128_base2(const BigIntStringify *stringify, EIntEncoding enc
 	return BigInt_base2(stringify, encoding, b, e_rr);
 }
 
-//Bool U128_dec(const BigIntStringify *stringify, U128 a, Error *e_rr);
-
 static inline Bool U128_hex(const BigIntStringify *stringify, U128 a, Error *e_rr) {
 	return U128_base2(stringify, EIntEncoding_Hex, a, e_rr);
 }
@@ -152,6 +150,10 @@ static inline Bool U128_toString(const BigIntStringify *stringify, EIntEncoding 
 		return false;
 
 	return BigInt_toString(stringify, enc, b, e_rr);
+}
+
+static inline Bool U128_dec(const BigIntStringify *stringify, U128 a, Error *e_rr) {
+	return U128_toString(stringify, EIntEncoding_Dec, a, e_rr);
 }
 
 #ifdef __cplusplus
