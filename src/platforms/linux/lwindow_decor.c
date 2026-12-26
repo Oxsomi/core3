@@ -236,6 +236,11 @@ void LWindow_redrawBar(Window *w) {
 	wl_surface_commit(lwin->barSurface);
 }
 
+//The bar of this width can be redrawn in place when the stored width matches and the bar resources exist.
+Bool LWindow_barReusable(const LWindow *lwin, U32 width) {
+	return lwin->barWidth == width && lwin->barBuffer && lwin->barPixels;
+}
+
 Bool LWindow_initBar(Window *w, U32 width, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -247,7 +252,7 @@ Bool LWindow_initBar(Window *w, U32 width, Error *e_rr) {
 	if(!lwin->barSurface)
 		goto clean;
 
-	if(lwin->barWidth == width) {
+	if(LWindow_barReusable(lwin, width)) {
 		LWindow_redrawBar(w);  //Re-attach + damage + commit the existing buffer
 		goto clean;
 	}
