@@ -230,6 +230,34 @@ clean:
 	return s_uccess;
 }
 
+//Adds the push ring slots of a fill (1) or rotated copy (2) to the count of the bound heap they come from.
+
+static Bool CommandList_takePushSlots(CommandList *commandList, U32 slots, const Allocator *alloc, Error *e_rr) {
+
+	Bool s_uccess = true;
+	DescriptorHeapRef *heap = commandList->boundDescriptorHeap;
+	PushRingUse *use = &commandList->pushRingFirstHeap;
+
+	if(use->heap && use->heap != heap)
+		use = NULL;
+
+	for(U64 i = 0; !use && i < commandList->pushRingOtherHeaps.length; ++i)
+		if(commandList->pushRingOtherHeaps.ptr[i].heap == heap)
+			use = &commandList->pushRingOtherHeaps.ptrNonConst[i];
+
+	if(!use) {
+		gotoIfError3(clean, ListPushRingUse_pushBack(&commandList->pushRingOtherHeaps, (PushRingUse) { 0 }, alloc, e_rr));
+		use = &commandList->pushRingOtherHeaps.ptrNonConst[commandList->pushRingOtherHeaps.length - 1];
+	}
+
+	use->heap = heap;
+	use->slots += slots;
+	use->maxPushDescriptors = DescriptorHeapRef_ptr(heap)->info.maxPushDescriptors;
+
+clean:
+	return s_uccess;
+}
+
 Bool CommandListRef_copyImageRegions(
 	CommandListRef *commandListRef,
 	RefPtr *srcRef,
@@ -370,6 +398,17 @@ Bool CommandListRef_copyImageRegions(
 				"one behind the caller's back would hide a heap switch"
 			));
 
+		const U64 pushSlots = (U64) CommandList_pushRingSlots(commandList, commandList->boundDescriptorHeap) + 2;
+
+		if(pushSlots > boundHeap->info.maxPushDescriptors)
+			retError(clean, Error_outOfBounds(
+				0, pushSlots, boundHeap->info.maxPushDescriptors,
+				"CommandListRef_copyImage() the bound descriptor heap has no push descriptor slots left for a "
+				"rotated copy in this command list; it records with a heap whose maxPushDescriptors is larger, "
+				"with another heap whose slots this command list has not used up, or with fewer fills (1 slot "
+				"each) and rotated copyImage commands (2 slots each) from this heap before it in the same command list"
+			));
+
 		if(!(src.resource.flags & EGraphicsResourceFlag_ShaderRead))
 			retError(clean, Error_unsupportedOperation(
 				1,
@@ -430,6 +469,9 @@ Bool CommandListRef_copyImageRegions(
 	);
 
 	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_CopyImage, buf, 0, e_rr));
+
+	if(anyRotation)
+		gotoIfError3(clean, CommandList_takePushSlots(commandList, 2, alloc, e_rr));
 
 	commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
 
@@ -609,6 +651,151 @@ clean:
 	if(!s_uccess && commandList)
 		commandList->tempStateFlags |= ECommandStateFlags_InvalidState;
 
+	return s_uccess;
+}
+
+static ECompareResult FillBufferRange_compare(const void *a, const void *b, void *context) {
+	(void) context;
+	const U64 x = ((const FillBufferRange*) a)->offset, y = ((const FillBufferRange*) b)->offset;
+	return x < y ? ECompareResult_Lt : x > y ? ECompareResult_Gt : ECompareResult_Eq;
+}
+
+Bool CommandListRef_fillBuffer(
+	CommandListRef *commandListRef, DeviceBufferRef *bufferRef, ListFillBufferRange ranges, U32 value, Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	const Allocator *alloc = commandListRef ? GraphicsDeviceRef_getAlloc(CommandListRef_ptr(commandListRef)->device) : NULL;
+
+	Buffer buf = Buffer_createNull();
+	CommandListRef_validateScope(commandListRef, clean)
+
+	if(!I32x2_eq2(commandList->currentSize, I32x2_zero))
+		retError(clean, Error_invalidOperation(6, "CommandListRef_fillBuffer() requires a scope outside a render pass"));
+
+	if(!bufferRef || bufferRef->refPtrType->typeId != (TypeId) EGraphicsTypeId_DeviceBuffer)
+		retError(clean, Error_invalidParameter(
+			1, 0, "CommandListRef_fillBuffer()::buffer should be a DeviceBuffer"
+		));
+
+	const DeviceBuffer *buffer = DeviceBufferRef_ptr(bufferRef);
+
+	if(buffer->resource.device != commandList->device)
+		retError(clean, Error_invalidParameter(
+			1, 1, "CommandListRef_fillBuffer()::buffer requires the same device as the CommandList"
+		));
+
+	if(buffer->usage & EDeviceBufferUsage_ASExt)
+		retError(clean, Error_invalidParameter(
+			1, 2, "CommandListRef_fillBuffer()::acceleration structure buffers can't be filled"
+		));
+
+	if(!(buffer->resource.flags & EGraphicsResourceFlag_ShaderWrite))
+		retError(clean, Error_invalidParameter(1, 3, "CommandListRef_fillBuffer()::buffer needs ShaderWrite"));
+
+	//A fill may need a shader visible view, which comes from the push ring of the heap the caller bound.
+	//It is refused without one on every backend, so a command list that records on one records on all.
+
+	const DescriptorHeap *boundHeap =
+		commandList->boundDescriptorHeap ? DescriptorHeapRef_ptr(commandList->boundDescriptorHeap) : NULL;
+
+	if(!boundHeap || !boundHeap->info.maxPushDescriptors)
+		retError(clean, Error_invalidOperation(
+			7,
+			"CommandListRef_fillBuffer() needs a bound descriptor heap with maxPushDescriptors >= 1 "
+			"(CommandListRef_bindDescriptorHeap); binding one behind the caller's back would hide a heap switch"
+		));
+
+	//A fill takes one slot of the bound heap's push ring at execution on D3D12, counted per heap and refused on every
+	// backend like the heap check above. The other lists of the same submit are added up by GraphicsDeviceRef_submitCommands.
+
+	const U64 pushSlots = (U64) CommandList_pushRingSlots(commandList, commandList->boundDescriptorHeap) + 1;
+
+	if(pushSlots > boundHeap->info.maxPushDescriptors)
+		retError(clean, Error_outOfBounds(
+			0, pushSlots, boundHeap->info.maxPushDescriptors,
+			"CommandListRef_fillBuffer() the bound descriptor heap has no push descriptor slot left for this "
+			"fill in this command list; it records with a heap whose maxPushDescriptors is larger, with another "
+			"heap whose slots this command list has not used up, or with fewer fills (1 slot each) and rotated "
+			"copyImage commands (2 slots each) from this heap before it in the same command list"
+		));
+
+	if(!ranges.length || !ranges.ptr)
+		retError(clean, Error_nullPointer(2, "CommandListRef_fillBuffer()::ranges is empty"));
+
+	const U64 maxRanges = (U32_MAX - sizeof(FillBufferCmd)) / sizeof(FillBufferRange);
+
+	if(ranges.length > maxRanges)
+		retError(clean, Error_outOfBounds(2, ranges.length, maxRanges, "CommandListRef_fillBuffer()::too many ranges"));
+
+	gotoIfError3(clean, Buffer_createEmptyBytes(
+		sizeof(FillBufferCmd) + ListFillBufferRange_bytes(ranges), alloc, &buf, e_rr
+	));
+
+	FillBufferCmd *cmd = (FillBufferCmd*) buf.ptrNonConst;
+	*cmd = (FillBufferCmd) { .buffer = bufferRef, .rangeCount = (U32) ranges.length, .value = value };
+
+	ListFillBufferRange sorted = (ListFillBufferRange) { 0 };
+	gotoIfError3(clean, ListFillBufferRange_createRef((FillBufferRange*) (cmd + 1), ranges.length, &sorted, e_rr));
+
+	const U64 size = buffer->resource.size;
+
+	for(U64 i = 0; i < ranges.length; ++i) {
+
+		FillBufferRange r = ranges.ptr[i];
+
+		if(r.offset & 3)
+			retError(clean, Error_invalidParameter(2, 0, "CommandListRef_fillBuffer()::offset should be a multiple of 4"));
+
+		if(r.length & 3)
+			retError(clean, Error_invalidParameter(2, 1, "CommandListRef_fillBuffer()::length should be a multiple of 4"));
+
+		if(r.offset > size)
+			retError(clean, Error_outOfBounds(2, r.offset, size, "CommandListRef_fillBuffer()::offset is past the buffer"));
+
+		if(r.length > size - r.offset)
+			retError(clean, Error_outOfBounds(
+				2, r.length, size - r.offset, "CommandListRef_fillBuffer()::length exceeds the buffer"
+			));
+
+		if(!r.length) {
+
+			r.length = size - r.offset;
+
+			if(!r.length)
+				retError(clean, Error_invalidParameter(2, 2, "CommandListRef_fillBuffer()::range is empty"));
+
+			if(r.length & 3)
+				retError(clean, Error_invalidParameter(
+					2, 3, "CommandListRef_fillBuffer()::the rest of the buffer is not a multiple of 4"
+				));
+		}
+
+		sorted.ptrNonConst[i] = r;
+	}
+
+	if(!ListFillBufferRange_sortCustom(sorted, FillBufferRange_compare, NULL))
+		retError(clean, Error_invalidState(0, "CommandListRef_fillBuffer()::couldn't sort ranges"));
+
+	for(U64 i = 1; i < sorted.length; ++i)
+		if(sorted.ptr[i].offset < sorted.ptr[i - 1].offset + sorted.ptr[i - 1].length)
+			retError(clean, Error_invalidParameter(2, 4, "CommandListRef_fillBuffer()::ranges overlap"));
+
+	gotoIfError3(clean, CommandListRef_transitionBuffer(
+		commandList, bufferRef, (BufferRange) { 0 }, ETransitionType_FillWrite, EPipelineStage_Count, e_rr
+	));
+
+	gotoIfError3(clean, CommandList_append(commandList, ECommandOp_FillBuffer, buf, 0, e_rr));
+	gotoIfError3(clean, CommandList_takePushSlots(commandList, 1, alloc, e_rr));
+
+	commandList->tempStateFlags |= ECommandStateFlags_HasModifyOp;
+
+clean:
+
+	if(!s_uccess && commandList)
+		commandList->tempStateFlags |= ECommandStateFlags_InvalidState;
+
+	Buffer_free(&buf, alloc);
 	return s_uccess;
 }
 

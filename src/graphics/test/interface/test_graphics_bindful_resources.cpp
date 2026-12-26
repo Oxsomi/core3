@@ -1344,6 +1344,8 @@ extern "C" void Test_graphicsBindfulStructured(oxc::c::Test *t, oxc::c::Graphics
 
 extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
 
+	using namespace oxc::c;
+
 	c::Test_setModule(t, "Bindful/appendCounter");
 
 	gfx::Device dev = gfx::Device::share(deviceRef);
@@ -1368,8 +1370,8 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 	gfx::DescriptorTable table;
 	gfx::PipelineLayout pipelineLayout;
 	gfx::Pipeline pipeline;
-	gfx::DeviceBuffer appended, counter;
-	gfx::CommandList commandList, emptyList;
+	gfx::DeviceBuffer appended, counter, scratch;
+	gfx::CommandList commandList;
 
 	gfxtest::TableGuard tableGuard{ { &table } };
 
@@ -1384,7 +1386,7 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 	if(!Test_assert(t, "layoutCreate", dev.createDescriptorLayout(layoutInfo.list, "Append counter layout", layout, e_rr)))
 		return;
 
-	c::DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1 };
+	DescriptorHeapInfo heapInfo = { .maxBuffersRW = 2, .maxDescriptorTables = 1, .maxPushDescriptors = 1 };
 
 	if(!Test_assert(t, "heapCreate", dev.createDescriptorHeap(heapInfo, "Append counter heap", heap, e_rr)))
 		return;
@@ -1438,11 +1440,10 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 	if(!Test_assert(t, "listCreate", dev.createCommandList(2 * c::KIBI, 32, 16, commandList, true, e_rr)))
 		return;
 
-	if(!Test_assert(t, "emptyListCreate", dev.createCommandList(c::KIBI, 16, 8, emptyList, true, e_rr)))
+	if(!Test_assert(t, "fillScratch", dev.createBuffer(
+		EDeviceBufferUsage_None, writeBacked, "Fill scratch", 64, scratch, nullptr, e_rr
+	)))
 		return;
-
-	Test_assert(t, "beginEmpty", emptyList.begin(true, e_rr));
-	Test_assert(t, "endEmpty", emptyList.end(e_rr));
 
 	Test_assert(t, "begin", commandList.begin(true, e_rr));
 
@@ -1460,20 +1461,26 @@ extern "C" void Test_graphicsBindfulAppendCounter(oxc::c::Test *t, oxc::c::Graph
 		Test_assert(t, "bindTable", scope.bindDescriptorTable(table, e_rr));
 		Test_assert(t, "bindPipeline", scope.setComputePipeline(pipeline, e_rr));
 		Test_assert(t, "dispatch", scope.dispatch1D(1, e_rr));
+		Test_assert(t, "fillSameScope", scope.fillBuffer(scratch, 0, 0, 0x12345678, e_rr));
+		Test_assert(t, "dispatchWithoutRebind", scope.dispatch1D(1, e_rr));
 		Test_assert(t, "scopeEnd", scope.end(e_rr));
 	}
 
 	Test_assert(t, "end", commandList.end(e_rr));
 
-	if (gfxtest::submitAndWait(t, dev, commandList))
-		if (gfxtest::pullBuffer(t, dev, emptyList, counter)) {
+	if(!gfxtest::submitAndWait(t, dev, commandList))
+		return;
 
-			//One in every four threads appended, so the counter is exactly a quarter of the 64 threads
+	if(!Test_assert(t, "pullAppendAndFill",
+		counter.pullRegion(0, 0, nullptr, nullptr, e_rr) && scratch.pullRegion(0, 0, nullptr, nullptr, e_rr) &&
+		dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr)
+	))
+		return;
 
-			const c::U32 counterValue = *(const c::U32*) counter.data()->cpuData.ptr;
+	//One in every four of the 64 threads appends, so each dispatch adds 16 through the same table.
 
-			Test_assert(t, "counterValue", counterValue == 16);
-		}
+	Test_assert(t, "counterValue", *(const U32*) counter.data()->cpuData.ptr == 32);
+	Test_assert(t, "fillBetweenAppends", *(const U32*) scratch.data()->cpuData.ptr == 0x12345678);
 }
 
 // -- 62. Float atomics, reachable at last through a bindful layout --------------

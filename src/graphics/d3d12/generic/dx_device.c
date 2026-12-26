@@ -526,6 +526,20 @@ Bool DX_WRAP_FUNC(GraphicsDevice_init)(
 		deviceExt, heapDesc, &tmpName, &deviceExt->cpuHeaps[ECPUDescriptorHeapType_RTV], false, alloc, e_rr
 	));
 
+	//One slot CPU heap holding the view of the buffer fill being recorded.
+
+	heapDesc = (D3D12_DESCRIPTOR_HEAP_DESC) {
+		.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+		.NumDescriptors = 1
+	};
+
+	if(device->flags & EGraphicsDeviceFlags_IsDebug)
+		tmpName = CharString_createRefCStrConst("Clear UAV heap");
+
+	gotoIfError3(clean, DxGraphicsDevice_createDescriptorHeapSingle(
+		deviceExt, heapDesc, &tmpName, &deviceExt->cpuHeaps[ECPUDescriptorHeapType_UAV], false, alloc, e_rr
+	));
+
 	//Allocate temp storage for transitions
 
 	gotoIfError3(clean, ListD3D12_BUFFER_BARRIER_reserve(&deviceExt->bufferTransitions, 17, alloc, e_rr));

@@ -1094,6 +1094,26 @@ namespace oxc {
 				return c::CommandListRef_copyBuffer(list, src.handle(), dst.handle(), region, e_rr);
 			}
 
+			[[nodiscard]] c::Bool fillBuffer(
+				const DeviceBuffer &buffer,
+				std::initializer_list<c::FillBufferRange> ranges,
+				c::U32 value,
+				c::Error *e_rr = nullptr
+			) noexcept {
+				c::ListFillBufferRange rangeList{};
+
+				if(ranges.size() && !c::ListFillBufferRange_createRefConst(ranges.begin(), ranges.size(), &rangeList, e_rr))
+					return false;
+
+				return c::CommandListRef_fillBuffer(list, buffer.handle(), rangeList, value, e_rr);
+			}
+
+			[[nodiscard]] c::Bool fillBuffer(
+				const DeviceBuffer &buffer, c::U64 offset, c::U64 length, c::U32 value, c::Error *e_rr = nullptr
+			) noexcept {
+				return fillBuffer(buffer, { { offset, length } }, value, e_rr);
+			}
+
 			[[nodiscard]] c::Bool copyBufferRegions(
 				const DeviceBuffer &src, const DeviceBuffer &dst, std::initializer_list<c::CopyBufferRegion> regions,
 				c::Error *e_rr = nullptr
@@ -1745,7 +1765,7 @@ namespace oxc {
 
 			//The device's own bindless heap, which reserves a push ring of its own
 			// (OXC3_MAX_PUSH_DESCRIPTORS * 64 per frame in flight), so a bindless app can bind THIS heap
-			// explicitly and rotate or push textures without creating a heap just for the ring.
+			// explicitly and rotate or push textures, or fill buffers, without creating a heap just for the ring.
 			//The bind stays the caller's: nothing binds it behind their back, and a scope already running
 			// bindless work has it current anyway, making the explicit bind free.
 

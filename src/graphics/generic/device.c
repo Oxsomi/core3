@@ -2916,6 +2916,31 @@ Bool GraphicsDeviceRef_submitCommands(
 			));
 	}
 
+	//Every heap has a push ring of its own, and the lists of a submit take their slots from the same per frame window
+	// of it; a list given twice takes them twice. So the slots of each heap are summed over every list of the submit.
+
+	for(U64 i = 0; i < (!commandLists ? 0 : commandLists->length); ++i) {
+
+		const CommandList *cmd = CommandListRef_ptr(commandLists->ptr[i]);
+
+		for(U64 j = 0; cmd->pushRingFirstHeap.heap && j <= cmd->pushRingOtherHeaps.length; ++j) {
+
+			const PushRingUse use = !j ? cmd->pushRingFirstHeap : cmd->pushRingOtherHeaps.ptr[j - 1];
+			U64 slots = 0;
+
+			for(U64 k = 0; k < commandLists->length; ++k)
+				slots += CommandList_pushRingSlots(CommandListRef_ptr(commandLists->ptr[k]), use.heap);
+
+			if(slots > use.maxPushDescriptors)
+				retError(clean, Error_outOfBounds(
+					1, slots, use.maxPushDescriptors,
+					"GraphicsDeviceRef_submitCommands()::commandLists together take more push descriptor slots from one "
+					"descriptor heap than its maxPushDescriptors (fills take 1, rotated copyImage commands 2); submit "
+					"them separately, or take some of those slots from another heap or one with more push descriptors"
+				));
+		}
+	}
+
 	for (U64 i = 0; i < (!swapchains ? 0 : swapchains->length); ++i) {
 
 		SwapchainRef *swapchainRef = swapchains->ptr[i];

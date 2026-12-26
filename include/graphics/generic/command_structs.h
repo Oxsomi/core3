@@ -77,6 +77,7 @@ typedef enum ECommandOp {
 	ECommandOp_ClearImages,
 	ECommandOp_CopyImage,
 	ECommandOp_CopyBuffer,
+	ECommandOp_FillBuffer,
 
 	//Debugging
 
@@ -144,7 +145,8 @@ typedef enum ETransitionType {
 	ETransitionType_Index               = 1 << 7,
 	ETransitionType_Indirect            = 1 << 8,
 	ETransitionType_Predicate           = 1 << 9,  //Scope predicate read; injected by startScope, never declared by the caller
-	ETransitionType_KeepAlive           = 1 << 10  //Only keeps a resource alive; combined with another type it is that type
+	ETransitionType_KeepAlive           = 1 << 10, //Only keeps a resource alive; combined with another type it is that type
+	ETransitionType_FillWrite           = (1 << 11) | ETransitionType_IsWrite  //Buffer fill; a write without a read type
 } ETransitionType;
 
 //Push constant payload. Fixed size rather than variable: payloads are packed back to back with no padding
@@ -511,6 +513,15 @@ typedef struct CopyBufferCmd {
 	//CopyBufferRegion regions[regionCount];
 
 } CopyBufferCmd;
+
+typedef struct FillBufferRange {
+	U64 offset, length;
+} FillBufferRange;
+
+typedef struct FillBufferCmd {
+	DeviceBufferRef *buffer;
+	U32 rangeCount, value;         //Followed by rangeCount FillBufferRange entries
+} FillBufferCmd;
 
 //Commands
 

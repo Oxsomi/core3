@@ -644,6 +644,14 @@ void DxGraphicsDevice_breadcrumb(
 	buffer->lpVtbl->WriteBufferImmediate(buffer, 1, &param, &mode);
 }
 
+static void DxCommandBufferState_invalidateBindings(DxCommandBufferState *temp, U8 bindPoint) {
+	temp->lastRootSig[bindPoint] = NULL;        //D3D12 numbers these [0] graphics, [1] compute
+	temp->lastBoundTable[bindPoint] = NULL;
+	temp->defaultDescriptorsBound = false;
+	temp->pushConstantsEmitted[bindPoint] = false;
+	temp->pushDescriptorsEmitted[bindPoint] = false;
+}
+
 //ClearRenderTargetView takes floats and converts them to the format, so an integer clear value
 // goes in as the float of its value, exact up to 2^24 (every 8- and 16-bit integer format).
 
@@ -948,11 +956,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 				temp->pipeline = NULL;
 				temp->tempPipelines[EPipelineType_Compute] = NULL;
-				temp->lastRootSig[1] = NULL;                  //D3D12 numbers these [0] graphics, [1] compute
-				temp->lastBoundTable[1] = NULL;
-				temp->defaultDescriptorsBound = false;
-				temp->pushConstantsEmitted[1] = false;
-				temp->pushDescriptorsEmitted[1] = false;
+				DxCommandBufferState_invalidateBindings(temp, 1);
 
 				break;
 			}
@@ -1020,6 +1024,87 @@ void DX_WRAP_FUNC(CommandList_process)(
 				buffer->lpVtbl->CopyBufferRegion(
 					buffer, dstRes, regions[i].dstOffset, srcRes, regions[i].srcOffset, regions[i].length
 				);
+
+			break;
+		}
+
+		case ECommandOp_FillBuffer: {
+
+			const FillBufferCmd *fill = (const FillBufferCmd*) data;
+			const FillBufferRange *ranges = (const FillBufferRange*) (fill + 1);
+			ID3D12Resource *dst = DeviceBuffer_ext(DeviceBufferRef_ptr(fill->buffer), Dx)->buffer;
+			const U64 words = DeviceBufferRef_ptr(fill->buffer)->resource.size / 4;
+			const U32 values[4] = { fill->value, 0, 0, 0 };
+
+			DxDescriptorHeap *pushHeap = NULL;
+
+			if(temp->boundDescriptorHeap)
+				pushHeap = DescriptorHeap_ext(DescriptorHeapRef_ptr(temp->boundDescriptorHeap), Dx);
+
+			U32 slot = 0;
+
+			if(!pushHeap || !DxDescriptorHeap_allocTransient(pushHeap, device->fifId, 1, &slot)) {
+				Log_errorLnx("Fill needs a bound descriptor heap with maxPushDescriptors >= 1");
+				break;
+			}
+
+			//One raw view spans the whole buffer, since raw views are not limited to 2^27 elements.
+			//Every range is a rect of that view, so one clear covers up to 64 ranges.
+			//ClearUnorderedAccessViewUint needs a CPU handle of a non shader visible heap beside the GPU handle, so
+			// the view is made in the CPU slot and copied to the push slot.
+
+			const D3D12_UNORDERED_ACCESS_VIEW_DESC view = (D3D12_UNORDERED_ACCESS_VIEW_DESC) {
+				.Format = DXGI_FORMAT_R32_TYPELESS,
+				.ViewDimension = D3D12_UAV_DIMENSION_BUFFER,
+				.Buffer = (D3D12_BUFFER_UAV) { .NumElements = (U32) words, .Flags = D3D12_BUFFER_UAV_FLAG_RAW }
+			};
+
+			const D3D12_CPU_DESCRIPTOR_HANDLE cpu = deviceExt->cpuHeaps[ECPUDescriptorHeapType_UAV].cpuHandle;
+			deviceExt->device->lpVtbl->CreateUnorderedAccessView(deviceExt->device, dst, NULL, &view, cpu);
+
+			deviceExt->device->lpVtbl->CopyDescriptorsSimple(
+				deviceExt->device,
+				1,
+				(D3D12_CPU_DESCRIPTOR_HANDLE) {
+					.ptr = pushHeap->resourcesHeap.cpuHandle.ptr + slot * pushHeap->resourcesHeap.cpuIncrement
+				},
+				cpu,
+				D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
+			);
+
+			//Only the caller's own heap is made current here, the same way the rotated copy does it.
+
+			if(temp->lastBoundHeap != temp->boundDescriptorHeap) {
+
+				ID3D12DescriptorHeap *heaps[2] = { pushHeap->resourcesHeap.heap, pushHeap->samplerHeap.heap };
+				buffer->lpVtbl->SetDescriptorHeaps(buffer, pushHeap->samplerHeap.heap ? 2 : 1, heaps);
+
+				temp->lastBoundHeap = temp->boundDescriptorHeap;
+				DxCommandBufferState_invalidateBindings(temp, 0);
+				DxCommandBufferState_invalidateBindings(temp, 1);
+			}
+
+			const D3D12_GPU_DESCRIPTOR_HANDLE gpu = (D3D12_GPU_DESCRIPTOR_HANDLE) {
+				.ptr = pushHeap->resourcesHeap.gpuHandle.ptr + slot * pushHeap->resourcesHeap.gpuIncrement
+			};
+
+			D3D12_RECT rects[64];
+			U32 rectCount = 0;
+
+			for(U32 i = 0; i < fill->rangeCount; ++i) {
+
+				rects[rectCount++] = (D3D12_RECT) {
+					.left = (LONG) (ranges[i].offset / 4),
+					.top = 0,
+					.right = (LONG) ((ranges[i].offset + ranges[i].length) / 4),
+					.bottom = 1
+				};
+
+				if(rectCount == sizeof(rects) / sizeof(rects[0]) || i + 1 == fill->rangeCount) {
+					buffer->lpVtbl->ClearUnorderedAccessViewUint(buffer, gpu, cpu, dst, values, rectCount, rects);
+					rectCount = 0;
+				}
+			}
 
 			break;
 		}
@@ -2143,6 +2228,11 @@ void DX_WRAP_FUNC(CommandList_process)(
 					if(transition.type == ETransitionType_CopyWrite) {
 						pipelineStage |= D3D12_BARRIER_SYNC_COPY;
 						access |= D3D12_BARRIER_ACCESS_COPY_DEST;
+					}
+
+					if(transition.type == ETransitionType_FillWrite) {
+						pipelineStage |= D3D12_BARRIER_SYNC_CLEAR_UNORDERED_ACCESS_VIEW;
+						access |= D3D12_BARRIER_ACCESS_UNORDERED_ACCESS;
 					}
 				}
 
