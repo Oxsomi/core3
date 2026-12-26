@@ -55,6 +55,7 @@ ATEST_SUITE(formats_json);
 ATEST_SUITE(types_mesh);
 ATEST_SUITE(formats_obj);
 ATEST_SUITE(formats_ply);
+ATEST_SUITE(formats_store);
 ATEST_SUITE(formats_oiBC);
 ATEST_SUITE(formats_oiCA);
 ATEST_SUITE(formats_oiDL);
@@ -104,6 +105,7 @@ static const ATestSuite ATest_suites[] = {
 	{ "types_mesh",           OxC3_test_types_mesh,           false, false },
 	{ "formats_obj",          OxC3_test_formats_obj,          false, false },
 	{ "formats_ply",          OxC3_test_formats_ply,          false, false },
+	{ "formats_store",        OxC3_test_formats_store,        false, false },
 	{ "formats_oiBC",         OxC3_test_formats_oiBC,         false, false },
 	{ "formats_oiCA",         OxC3_test_formats_oiCA,         false, false },
 	{ "formats_oiDL",         OxC3_test_formats_oiDL,         false, false },
