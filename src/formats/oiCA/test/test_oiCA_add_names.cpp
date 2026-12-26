@@ -21,6 +21,7 @@
 //formats/oiCA/test/test_oiCA_add_names.cpp
 
 #include "types/container/memory_stream.hpp"
+#include "formats/oiCA.hpp"
 
 namespace oxc { namespace c {
 	#include "formats/oiCA/ca_edit.h"
@@ -38,10 +39,12 @@ extern "C" void Test_CAAddNames(Test *t) {
 
 	Test_setModule(t, "CAFile: names that aren't valid UTF-8");
 
-	CAFile ca{};
+	oxc::CAFile archive(*t->alloc);
 
-	if(!Test_assert(t, "create", CAFile_create(&kCASettings, 0, 0, t->alloc, &ca, &t->err)))
+	if(!Test_assert(t, "create", archive.create(&kCASettings, 0, 0, &t->err)))
 		return;
+
+	CAFile &ca = archive.handle();
 
 	CharString good = CharString_createRefCStrConst("a.txt");
 	CharString bad = CharString_createRefCStrConst("caf\xE9");
@@ -60,6 +63,4 @@ extern "C" void Test_CAAddNames(Test *t) {
 	const CharString name = CAFile_getName(&ca, file);
 	const Bool kept = CharString_equalsCStringSensitive(&name, "a.txt");
 	Test_assert(t, "archive unchanged", kept && ca.files.length == 1 && ca.folders.length == 1);
-
-	CAFile_free(&ca, t->alloc);
 }

@@ -78,5 +78,68 @@
 			"types/base/error.h",
 			"types/base/allocator.h"
 		]
+	},
+	{
+		"header": "include/formats/oiCA/ca_file.h",
+		"output": "include/formats/oiCA.hpp",
+		"type": "CAFile",
+		"allocator": "alloc",
+		"free": "CAFile_free",
+		"doc": [
+			"Owner over c::CAFile, move-only like oxc::Buffer:",
+			" a copy would need an allocator decision the caller should make explicitly.",
+			"The archive owns both of its oiDL halves, so this one free covers what two DLFiles would hold."
+		],
+		"skip": [
+			"free"
+		],
+		"alsoParse": [
+			"include/formats/oiCA/ca_edit.h",
+			"include/formats/oiCA/ca_lookup.h",
+			"include/formats/oiCA/ca_props.h",
+			"include/formats/oiCA/ca_combine.h",
+			"include/formats/oiCA/ca_compare.h"
+		],
+		"extraCIncludes": [
+			"types/base/error.h",
+			"types/base/allocator.h",
+			"formats/oiCA/ca_edit.h",
+			"formats/oiCA/ca_lookup.h",
+			"formats/oiCA/ca_props.h",
+			"formats/oiCA/ca_combine.h",
+			"formats/oiCA/ca_compare.h"
+		],
+		"cppIncludes": [
+			"types/container/memory_stream.hpp"
+		]
+	},
+	{
+		"header": "include/formats/oiDL/dl_file.h",
+		"output": "include/formats/oiDL.hpp",
+		"type": "DLFile",
+		"allocator": "alloc",
+		"free": "DLFile_free",
+		"doc": [
+			"Owner over c::DLFile, move-only like oxc::Buffer:",
+			" a copy would need an allocator decision the caller should make explicitly."
+		],
+		"skip": [
+			"free"
+		],
+		"alsoParse": [
+			"include/formats/oiDL/dl_entry.h",
+			"include/formats/oiDL/dl_list.h",
+			"include/formats/oiDL/dl_load.h"
+		],
+		"extraCIncludes": [
+			"types/base/error.h",
+			"types/base/allocator.h",
+			"formats/oiDL/dl_entry.h",
+			"formats/oiDL/dl_list.h",
+			"formats/oiDL/dl_load.h"
+		],
+		"cppIncludes": [
+			"types/container/memory_stream.hpp"
+		]
 	}
 ]

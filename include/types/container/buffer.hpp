@@ -29,7 +29,7 @@
 #include <assert.h>
 
 #ifdef _MSC_VER
-	#include <vcruntime_string.h>        //buffer_base.h's copies under MSVC, see lock.hpp
+	#include <vcruntime_string.h>        //memcpy at global scope, before the C headers go into oxc::c
 #endif
 #include "types/base/bool_arg.hpp"
 
@@ -124,8 +124,8 @@ namespace oxc {
 			return c::Buffer_resize(&self, newLen, preserveContents, clearUnsetContents, alloc, e_rr);
 		}
 
-		[[nodiscard]] c::Bool combine(const c::Buffer *b, c::Buffer *output, c::Error *e_rr = nullptr) const noexcept {
-			return c::Buffer_combine(&self, b, alloc, output, e_rr);
+		[[nodiscard]] c::Bool combine(const Buffer &b, c::Buffer *output, c::Error *e_rr = nullptr) const noexcept {
+			return c::Buffer_combine(&self, &b.handle(), alloc, output, e_rr);
 		}
 
 		[[nodiscard]] c::Bool readAsUTF8(

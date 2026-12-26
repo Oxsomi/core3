@@ -4,9 +4,9 @@ OxC3 formats reads and writes files: the third party formats an application meet
 OxC3's own binary formats, which the runtime, the shader compiler and the CLI are built on.
 
 This page is a map, not a reference. The API of a format is its header under `include/formats/<format>/` (plus the
-C++ wrappers `bmp.hpp`, `hdr.hpp`, `obj.hpp`, `ply.hpp` and `oiSH.hpp`), and the byte layout of OxC3's own formats is
-its spec under [file/](file/). How complete each format is (read, write, encryption, known gaps) is kept in one place,
-the [Formats table in STATUS.md](../STATUS.md#formats).
+C++ wrappers `bmp.hpp`, `hdr.hpp`, `obj.hpp`, `ply.hpp`, `oiSH.hpp`, `oiDL.hpp` and `oiCA.hpp`), and the byte layout
+of OxC3's own formats is its spec under [file/](file/). How complete each format is (read, write, encryption, known
+gaps) is kept in one place, the [Formats table in STATUS.md](../STATUS.md#formats).
 
 ## How the formats behave
 

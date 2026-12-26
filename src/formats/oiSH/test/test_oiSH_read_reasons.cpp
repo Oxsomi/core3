@@ -21,6 +21,7 @@
 //formats/oiSH/test/test_oiSH_read_reasons.cpp
 
 #include "formats/oiSH.hpp"
+#include "formats/oiDL.hpp"
 #include "types/math/vec4i.hpp"
 #include <cstddef>
 
@@ -117,22 +118,22 @@ static Bool buildFixture(Test *t, ESHReasonFixture kind, oxc::Buffer &file, SHRe
 	if(ok) {
 
 		const auto iv = oxc::I32x4::zero().handle();
-		DLFile strings{};
-		DLFile shaderBuffers{};
+		oxc::DLFile strings(*t->alloc);
+		oxc::DLFile shaderBuffers(*t->alloc);
 		U64 at = (sizeof(U32) + sizeof(SHHeader) + 15) & ~(U64) 15;
 
-		ok = DLFile_read(stream.handle(), &at, NULL, iv, true, false, t->alloc, NULL, &strings, &t->err);
+		ok = DLFile_read(stream.handle(), &at, NULL, iv, true, false, t->alloc, NULL, &strings.handle(), &t->err);
 
 		if(ok) {
 			at = (at + 15) & ~(U64) 15;
 			fx->sbFlagsOff = at + offsetof(DLHeader, flags);
-			ok = DLFile_read(stream.handle(), &at, NULL, iv, true, true, t->alloc, NULL, &shaderBuffers, &t->err);
+			ok = DLFile_read(
+				stream.handle(), &at, NULL, iv, true, true, t->alloc, NULL, &shaderBuffers.handle(), &t->err
+			);
+
 			if(ok)
 				fx->entryInfoOff = at + sh.handle().binaries.length * sizeof(BinaryInfoFixedSize);
 		}
-
-		DLFile_free(&strings, t->alloc);
-		DLFile_free(&shaderBuffers, t->alloc);
 	}
 
 	return ok;
