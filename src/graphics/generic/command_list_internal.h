@@ -74,6 +74,11 @@ Bool CommandListRef_transitionBuffer(
 	Error *e_rr
 );
 
+//Pins the version a swapchain image had when the caller read it, so a resize stales every list that
+// recorded against it. Textures that are no swapchain pin nothing and succeed without doing anything.
+
+Bool CommandList_addSwapchainVersion(CommandList *commandList, TextureRef *image, DeviceResourceVersion version, Error *e_rr);
+
 Bool CommandListRef_transitionImage(
 	CommandList *commandList,
 	TextureRef *image,

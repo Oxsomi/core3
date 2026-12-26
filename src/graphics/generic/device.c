@@ -1876,6 +1876,13 @@ Bool GraphicsDevice_isInAnyFlight(const GraphicsDevice *device, RefPtr *resource
 		if(HashSetRefPtr_find(&device->resourcesInFlight[i], &resource) != U64_MAX)
 			return true;
 
+	//A recorded pull reads its resource until its frame completes
+
+	for(U64 i = 0; i < device->framesInFlight; ++i)
+		for(U64 j = 0; j < device->pullsInFlight[i].length; ++j)
+			if(device->pullsInFlight[i].ptr[j].resource == resource)
+				return true;
+
 	return false;
 }
 
@@ -2426,6 +2433,41 @@ static void GraphicsDevice_pullRowMeasures(
 		*yRowOff = range->startRange[1] / alignY;
 }
 
+static void DevicePendingPull_drop(DevicePendingPull *pull, const Allocator *alloc) {
+
+	if(pull->stream && pull->streamCallback)
+		pull->streamCallback(pull->resource, false, pull->context);
+
+	Buffer_free(&pull->textureData, alloc);
+	RefPtr_dec(&pull->resource);
+	RefPtr_dec(&pull->stagingReadback);
+	RefPtr_dec(&pull->stream);
+}
+
+void GraphicsDevice_dropPendingPulls(GraphicsDevice *device, const RefPtr *resource) {
+
+	const Allocator *alloc = GraphicsDevice_getAlloc(device);
+
+	//A callback may queue a new pull, which lands past the end and is kept
+
+	U64 end = device->pendingPulls.length;
+
+	for(U64 i = 0; i < end;) {
+
+		DevicePendingPull pull = device->pendingPulls.ptr[i];
+
+		if(pull.resource != resource) {
+			++i;
+			continue;
+		}
+
+		ListDevicePendingPull_erase(&device->pendingPulls, i, NULL);
+		--end;
+
+		DevicePendingPull_drop(&pull, alloc);
+	}
+}
+
 //Completes the pulls recorded for this frame in flight by copying readback memory into cpuData and firing the
 // callbacks.
 //This never waits itself: both callers already hold proof the frame finished, handleNextFrame through the frame
@@ -2449,13 +2491,7 @@ static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 
 		if(AtomicI64_load(&device->lossReported)) {
 
-			if(pull->stream && pull->streamCallback)
-				pull->streamCallback(pull->resource, false, pull->context);
-
-			Buffer_free(&pull->textureData, GraphicsDevice_getAlloc(device));
-			RefPtr_dec(&pull->resource);
-			RefPtr_dec(&pull->stagingReadback);
-			RefPtr_dec(&pull->stream);
+			DevicePendingPull_drop(pull, GraphicsDevice_getAlloc(device));
 			continue;
 		}
 
@@ -2953,22 +2989,34 @@ Bool GraphicsDeviceRef_submitCommands(
 
 		lockPtr = NULL;
 
-		//Validate if the swapchain with a different version is bound, if yes, we have a stale cmdlist
+		if(swapchaini->resizePending)
+			retError(clean, Error_invalidState(3, "GraphicsDeviceRef_submitCommands() swapchain resize is incomplete"));
+	}
 
-		for (U64 j = 0; j < (!commandLists ? 0 : commandLists->length); ++j) {
+	//A list that holds a swapchain of another version is stale, whether or not this submit passes that swapchain.
 
-			CommandListRef *cmdRef = commandLists->ptr[j];
-			CommandList *cmd = CommandListRef_ptr(cmdRef);
+	for(U64 i = 0; i < (!commandLists ? 0 : commandLists->length); ++i) {
 
-			for(U64 k = 0; k < cmd->activeSwapchains.length; ++k) {
+		CommandList *cmd = CommandListRef_ptr(commandLists->ptr[i]);
 
-				DeviceResourceVersion vK = cmd->activeSwapchains.ptr[k];
+		for(U64 k = 0; k < cmd->activeSwapchains.length; ++k) {
 
-				if(vK.resource == swapchainRef && vK.version != swapchaini->versionId)
-					retError(clean, Error_invalidState(
-						0, "GraphicsDeviceRef_submitCommands()::swapchains[i] has outdated commands in submitted command list"
-					));
-			}
+			DeviceResourceVersion vK = cmd->activeSwapchains.ptr[k];
+			DeviceResourceVersion current;
+
+			TextureRef_getUnifiedTexture(vK.resource, &current);
+
+			if(current.resource && current.version != vK.version)
+				retError(clean, Error_invalidState(
+					0, "GraphicsDeviceRef_submitCommands() has outdated commands in submitted command list"
+				));
+
+			//A list that uses a swapchain whose resize failed would run against images that are being replaced
+
+			if(SwapchainRef_ptr(vK.resource)->resizePending)
+				retError(clean, Error_invalidState(
+					4, "GraphicsDeviceRef_submitCommands() command list uses a swapchain whose resize is incomplete"
+				));
 		}
 	}
 

@@ -34,6 +34,7 @@
 #include "test_graphics_shared.hpp"
 
 namespace oxc { namespace c {
+	#include "types/base/error.h"
 	#include "types/base/string_base.h"
 	#include "types/container/buffer.h"
 	#include "types/container/texture_format.h"
@@ -97,6 +98,82 @@ namespace {
 
 		for(oxc::c::U64 i = 0; i * 4 + 4 <= result->length; ++i)
 			result->mismatches += texels[i] != texels[0];
+	}
+
+	void onCounted(void *resource, void *context) {
+		(void) resource;
+		++*(oxc::c::U32*) context;
+	}
+
+	void testResizePulls(
+		oxc::c::Test *t, oxc::gfx::Device &dev, oxc::gfx::Swapchain &swapchain, oxc::c::Window *window
+	) {
+
+		using namespace oxc::c;
+
+		Error *e_rr = &t->err;
+
+		const I32x2 oldSize = window->size;
+		const U64 frameBytes = (U64) I32x2_x(oldSize) * I32x2_y(oldSize) * 4;
+
+		const RefPtrType streamType = MemoryStream_makeType(dev.alloc());
+		MemoryStreamRef *sink = NULL;
+
+		if(!Test_assert(t, "resizeStreamCreate", MemoryStream_create(
+			frameBytes, EMemoryStreamFlags_IsWritable, &streamType, &sink, e_rr
+		)))
+			return;
+
+		StreamRef *stream = (StreamRef*) sink;
+
+		//Already recorded: the resize waits for it
+
+		StreamPullResult recorded = {};
+
+		Test_assert(t, "resizeRecordSubmit",
+			TextureRef_pullRegionStream(swapchain.handle(), 0, 0, 0, 0, 0, 0, 0, stream, 0, onStreamPulled, &recorded, e_rr) &&
+			dev.submit({}, {}, 0, 0, e_rr)
+		);
+
+		window->size = I32x2_create2(32, 32);
+
+		Test_assert(t, "resizeShrink", swapchain.resize(e_rr));
+		Test_assert(t, "resizeRecordedLanded", recorded.count == 1 && recorded.ok);
+
+		//Still queued: dropped, while the pull of another resource between them stays
+
+		U32 texels[4] = { 1, 2, 3, 4 };
+		Buffer texelsRef = Buffer_createRefConst(texels, sizeof(texels));
+		oxc::gfx::DeviceBuffer buffer;
+
+		StreamPullResult droppedStream = {};
+		PullResult dropped = {};
+		U32 bufferPulls = 0;
+
+		Test_assert(t, "resizeQueuePulls",
+			dev.createBufferData(
+				EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, "Resize pulls buffer",
+				&texelsRef, buffer, nullptr, e_rr
+			) &&
+			TextureRef_pullRegionStream(
+				swapchain.handle(), 0, 0, 0, 0, 0, 0, 0, stream, 0, onStreamPulled, &droppedStream, e_rr
+			) &&
+			buffer.pullRegion(0, sizeof(texels), onCounted, &bufferPulls, e_rr) &&
+			TextureRef_pullRegion(swapchain.handle(), 0, 0, 0, 0, 0, 0, 0, onPulled, &dropped, e_rr)
+		);
+
+		window->size = I32x2_create2(16, 16);
+
+		Test_assert(t, "resizeShrinkAgain", swapchain.resize(e_rr));
+		Test_assert(t, "resizeStreamDropped", droppedStream.count == 1 && !droppedStream.ok);
+		Test_assert(t, "resizeSubmitWait", dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr));
+		Test_assert(t, "resizeStreamDroppedOnce", droppedStream.count == 1);
+		Test_assert(t, "resizeTextureDropped", !dropped.count);
+		Test_assert(t, "resizeBufferKept", bufferPulls == 1);
+
+		//Freed while streamType is still on this stack
+
+		RefPtr_dec((RefPtr**) &sink);
 	}
 }
 
@@ -315,6 +392,8 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 			}
 		}
 
+		testResizePulls(t, dev, swapchain, window);
+
 		//Before the window, since the swapchain holds a WEAK reference to it.
 
 		swapchain.release();
@@ -446,3 +525,232 @@ clean:
 
 	c::WindowManager_free(&manager);
 }
+
+//Only the private device sees the allocation refusal during resize.
+
+namespace oxc { namespace c {
+	namespace {
+
+		Bool resizeErrorIs(const Error &err, EGenericError kind, U32 paramId, U32 subId) noexcept {
+			return err.genericError == kind && err.paramId == paramId && err.errorSubId == subId;
+		}
+
+		//A list that only clears, only copies from or only transitions the swapchain image
+
+		enum EResizeList : U32 {
+			EResizeList_Clear,
+			EResizeList_Copy,
+			EResizeList_Transition,
+			EResizeList_Count
+		};
+
+		Bool resizeRecord(
+			Test *t, gfx::CommandList &list, const gfx::Swapchain &swapchain, const gfx::RenderTexture &target, U32 kind
+		) {
+
+			Error *e_rr = &t->err;
+
+			if(!list.begin(true, e_rr))
+				return false;
+
+			if(kind == EResizeList_Transition) {
+				const Transition trans = { .resource = swapchain.handle(), .stage = EPipelineStage_Pixel };
+				gfx::CommandScope scope = list.scope({ trans }, 3, {}, e_rr);
+				return (Bool) scope && scope.end(e_rr) && list.end(e_rr);
+			}
+
+			const oxc::F32x4 black = oxc::F32x4(0, 0, 0, 1);
+			gfx::CommandScope scope = list.scope({}, 1 + kind, {}, e_rr);
+
+			const Bool recorded = (Bool) scope && (kind == EResizeList_Clear ?
+				scope.clearImagef(black.handle(), ImageRange{}, swapchain.handle(), e_rr) :
+				scope.copyImage(swapchain.handle(), target.handle(), { 0 }, e_rr)
+			);
+
+			return recorded && scope.end(e_rr) && list.end(e_rr);
+		}
+
+		//Submits the list, with or without its swapchain, and expects the refusal InvalidState with this sub id.
+
+		Bool resizeRefused(gfx::Device &dev, gfx::CommandList &list, gfx::Swapchain *swapchain, U32 subId) {
+			Error err = Error_none();
+			const Bool submitted = swapchain ?
+				dev.submit({ &list }, { swapchain }, 0, 0, &err) : dev.submit({ &list }, {}, 0, 0, &err);
+			return !submitted && resizeErrorIs(err, EGenericError_InvalidState, 0, subId);
+		}
+
+		void resizeVersionTests(Test *t, gfx::Device &dev, WindowManager &manager, FailingAllocator *failing) {
+
+			using namespace oxc::gfx;
+
+			Error *e_rr = &t->err;
+
+			const CharString title = name("Swapchain resize test");
+
+			const I32x2 size = EResolution_get(EResolution_SD);
+
+			//Request a fresh block so the first allocation can be refused.
+
+			const I32x2 otherSize = I32x2_create2(4096, 2048);
+			const I32x2 maxSize = I32x2_create2(4096, 4096);
+
+			WindowRef *windowRef = NULL;
+
+			if(!Test_assert(t, "createVirtualWindow", WindowManager_createWindow(
+				&manager, EWindowType_Virtual, I32x2_zero, size, size, maxSize,
+				EWindowHint_None, title, {}, EWindowFormat_AutoRGBA8, 0, &windowRef, e_rr
+			)))
+				return;
+
+			//Released in reverse order: the lists and swapchain before the window they hold weakly.
+
+			auto window = oxc::RefPtr<Window>::adopt(windowRef);
+
+			gfx::Swapchain swapchain;
+			gfx::RenderTexture copyTarget;
+			gfx::CommandList lists[EResizeList_Count];
+
+			Bool created = Test_assert(t, "createSwapchain", dev.createSwapchain(window.data(), false, swapchain, {}, e_rr));
+
+			created = created && Test_assert(t, "copyTargetCreate", dev.createRenderTexture(
+				(U16) I32x2_x(size), (U16) I32x2_y(size), (ETextureFormatId) swapchain.unifiedTexture().textureFormatId,
+				EGraphicsResourceFlag_ShaderWrite, "Stale lists copy target", copyTarget, EMSAASamples_Off, nullptr, e_rr
+			));
+
+			for(U32 i = 0; created && i < EResizeList_Count; ++i)
+				created = Test_assert(t, "createList", dev.createCommandList(4 * KIBI, 64, 16, lists[i], true, e_rr)) &&
+					Test_assert(t, "recordList", resizeRecord(t, lists[i], swapchain, copyTarget, i));
+
+			if(!created)
+				return;
+
+			const U64 versionBefore = swapchain.data()->versionId;
+			const ListDeviceResourceVersion &pins = lists[EResizeList_Clear].data()->activeSwapchains;
+
+			if(Test_assert(t, "oneSwapchain", pins.length == 1)) {
+				const DeviceResourceVersion pin = pins.ptr[0];
+				Test_assert(t, "pinnedSwapchain", pin.resource == swapchain.handle());
+				Test_assert(t, "pinnedVersion", pin.version == versionBefore);
+			}
+
+			for(const Bool restoreOriginal : { true, false }) {
+
+				Test_setModule(t, restoreOriginal ? "Swapchain/restoreSize" : "Swapchain/retrySize");
+				window->size = otherSize;
+				const U64 before = swapchain.data()->versionId;
+
+				FailingAllocator_arm(failing, 1);
+				Error refusal = Error_none();
+				const Bool resized = swapchain.resize(&refusal);
+				const Bool refused = failing->hit;
+				FailingAllocator_arm(failing, 0);
+
+				const U64 failedVersion = swapchain.data()->versionId;
+				Test_assert(t, "allocationRefused", refused);
+				Test_assert(t, "resizeRefused", !resized && resizeErrorIs(refusal, EGenericError_OutOfMemory, 0, 0));
+				Test_assert(t, "viewsRetired", !swapchain.data()->base.resource.allocated);
+				Test_assert(t, "versionInvalidated", failedVersion == before + 1);
+
+				Error pending = Error_none();
+				const Bool submitted = dev.submit({}, { &swapchain }, 0, 0, &pending);
+				Test_assert(
+					t, "unfinishedSubmitRefused", !submitted && resizeErrorIs(pending, EGenericError_InvalidState, 0, 3)
+				);
+
+				if(restoreOriginal)
+					window->size = size;
+
+				if(!Test_assert(t, "resizeSucceeded", swapchain.resize(e_rr)))
+					return;
+
+				const UnifiedTexture tex = TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
+				Test_assert(t, "viewsAllocated", tex.resource.allocated);
+				Test_assert(t, "versionAdvanced", swapchain.data()->versionId == failedVersion + 1);
+				Test_assert(t, "sizeMatchesWindow",
+					tex.width == (U16) I32x2_x(window->size) && tex.height == (U16) I32x2_y(window->size)
+				);
+			}
+
+			Test_setModule(t, "Swapchain/afterRetry");
+
+			const U64 version = swapchain.data()->versionId;
+			Test_assert(t, "noopSucceeded", swapchain.resize(e_rr));
+			Test_assert(t, "noopKeepsVersion", swapchain.data()->versionId == version);
+
+			//Every list was recorded before the resizes. Without passing the swapchain, only the pins catch it.
+
+			Test_setModule(t, "Swapchain/staleLists");
+
+			window->size = size;
+			Test_assert(t, "staleResize", swapchain.resize(e_rr));
+
+			struct StaleRow {
+				const C8 *name;
+				U32 list;
+				Bool passSwapchain;
+			};
+
+			const StaleRow rows[] = {
+				{ "clearStaleRefused", EResizeList_Clear, true },
+				{ "copyStaleRefused", EResizeList_Copy, true },
+				{ "transStaleRefused", EResizeList_Transition, true },
+				{ "clearNotPassedRefused", EResizeList_Clear, false }
+			};
+
+			for(const StaleRow &row : rows)
+				Test_assert(t, row.name, resizeRefused(dev, lists[row.list], row.passSwapchain ? &swapchain : nullptr, 0));
+
+			Error reopenError = Error_none();
+			const Bool reopened = lists[EResizeList_Clear].begin(false, &reopenError);
+			Test_assert(t, "clearReopenRefused", !reopened && resizeErrorIs(reopenError, EGenericError_InvalidOperation, 0, 1));
+
+			Test_assert(t, "freshSubmit",
+				resizeRecord(t, lists[EResizeList_Clear], swapchain, copyTarget, EResizeList_Clear) &&
+				dev.submit({ &lists[EResizeList_Clear] }, { &swapchain }, 0, 0, e_rr) && dev.wait(e_rr)
+			);
+
+			//A failed resize keeps resizePending up, so a list recorded after it is refused at a submit
+			// that does not pass the swapchain. The size has to change or the resize exits early.
+
+			window->size = otherSize;
+			FailingAllocator_arm(failing, 1);
+			Error pendingRefusal = Error_none();
+			const Bool pendingResize = swapchain.resize(&pendingRefusal);
+			FailingAllocator_arm(failing, 0);
+
+			Test_assert(t, "pendingResizeFailed", !pendingResize);
+			gfx::CommandList &list = lists[EResizeList_Clear];
+			Test_assert(t, "pendingRecord", resizeRecord(t, list, swapchain, copyTarget, EResizeList_Clear));
+			Test_assert(t, "pendingNotPassedRefused", resizeRefused(dev, list, nullptr, 4));
+
+			//A scope that only transitions is hidden, the list still has to keep the swapchain it pins alive.
+
+			Test_setModule(t, "Swapchain/releasedPin");
+
+			gfx::CommandList &hidden = lists[EResizeList_Transition];
+			Test_assert(t, "releasedResize", swapchain.resize(e_rr));
+			Test_assert(t, "releasedRecord", resizeRecord(t, hidden, swapchain, copyTarget, EResizeList_Transition));
+
+			RefPtr *pinned = swapchain.handle();
+			Test_assert(t, "hiddenScopeRetains", HashSetRefPtr_find(&hidden.data()->resources, &pinned) != U64_MAX);
+
+			swapchain.release();
+			Test_assert(t, "releasedSubmit", dev.submit({ &hidden }, {}, 0, 0, e_rr) && dev.wait(e_rr));
+		}
+	}
+
+	extern "C" void Test_graphicsSwapchainResizeVersion(Test *t, GraphicsDeviceRef *deviceRef, FailingAllocator *failing) {
+
+		Test_setModule(t, "GraphicsDevice/swapchainResizeVersion");
+
+		gfx::Device dev = gfx::Device::share(deviceRef);
+
+		WindowManager manager = {};
+
+		if(!Test_assert(t, "createManager", WindowManager_create({}, 0, &manager, &t->err)))
+			return;
+
+		resizeVersionTests(t, dev, manager, failing);
+		WindowManager_free(&manager);
+	}
+}}

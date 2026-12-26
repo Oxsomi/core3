@@ -105,8 +105,7 @@ Bool CommandListRef_startRenderExt(
 
 		//Swapchain needs to maintain version, so CommandList can be invalidated on resize
 
-		if(version.resource && !ListDeviceResourceVersion_contains(commandList->activeSwapchains, version, 0, NULL))
-			gotoIfError3(clean, ListDeviceResourceVersion_pushBack(&commandList->activeSwapchains, version, alloc, e_rr));
+		gotoIfError3(clean, CommandList_addSwapchainVersion(commandList, info.image, version, e_rr));
 
 		//TODO: Properly validate this
 
@@ -224,6 +223,8 @@ Bool CommandListRef_startRenderExt(
 
 			DeviceResourceVersion resolveVersion;
 			UnifiedTexture resolveTexture = TextureRef_getUnifiedTexture(info.resolveImage, &resolveVersion);
+
+			gotoIfError3(clean, CommandList_addSwapchainVersion(commandList, info.resolveImage, resolveVersion, e_rr));
 
 			if (texture.depthFormat) {
 				if(texture.depthFormat != resolveTexture.depthFormat)
