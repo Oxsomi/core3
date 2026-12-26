@@ -386,6 +386,11 @@ void WindowManager_freePhysical(Window *w) {
 	if(!lwin)
 		return;
 
+	if(lwin->keyboard) {
+		wl_keyboard_destroy(lwin->keyboard);
+		lwin->keyboard = NULL;
+	}
+
 	//Drain pending events so in-flight callbacks (e.g. frame callback) complete
 	// and dereference lwin before we free it.
 	LWindowManager *manager = (LWindowManager*)w->owner->platformData.ptr;
@@ -393,7 +398,9 @@ void WindowManager_freePhysical(Window *w) {
 	if(w->nativeHandle && manager && manager->display)
 		wl_display_roundtrip(manager->display);
 
-	if(lwin->keyboard)      wl_keyboard_destroy(lwin->keyboard);
+	//The device list may already be gone by now, so this only closes the pad fds.
+	ControllerEvdev_closeFds(lwin);
+
 	if(lwin->touch)         wl_touch_destroy(lwin->touch);
 	if(lwin->barPointer)    wl_pointer_destroy(lwin->barPointer);
 	if(lwin->barBuffer)     wl_buffer_destroy(lwin->barBuffer);
@@ -424,7 +431,10 @@ void WindowManager_freePhysical(Window *w) {
 
 	w->nativeHandle = NULL;
 
-	*lwin = (LWindow) { 0 };
+	*lwin = (LWindow) { .padWatchFd = -1 };
+
+	for(U64 i = 0; i < CONTROLLER_EVDEV_MAX_PADS; ++i)
+		lwin->padSlots[i].fd = -1;
 }
 
 Bool Window_updatePhysicalTitle(Window *w, CharString title, Error *e_rr) {
@@ -624,12 +634,18 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 
 	LWindow *lwin = WindowExt(w, LWindow);
 
+	//Gamepads are opened while this window has focus; until then nothing is open.
+	lwin->padWatchFd = -1;
+
+	for(U64 i = 0; i < CONTROLLER_EVDEV_MAX_PADS; ++i)
+		lwin->padSlots[i].fd = -1;
+
 	//Main surface, the handle passed to Vulkan / vkCreateWaylandSurfaceKHR.
 	//Note: Wayland does not expose the window's position in global compositor coordinates to clients
 	// (by design, for security).
 	//w->offset is always zero on this platform.
 	//Use w->monitors[i].offsetPixels for output origins, which is sufficient for subpixel rendering decisions.
-	struct wl_surface *surface = wl_compositor_create_surface(compositor);
+	struct wl_surface *surface = compositor ? wl_compositor_create_surface(compositor) : NULL;
 
 	if(!surface)
 		retError(clean, Error_invalidState(0, "WindowManager_createWindowPhysical() create surface failed"));

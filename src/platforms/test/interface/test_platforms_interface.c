@@ -2058,6 +2058,8 @@ void Test_platformsWindowDeviceHpp(Test *t);
 
 void Test_platformsWindowStoreHpp(Test *t);
 
+void Test_platformsController(Test *t);
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2086,6 +2088,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	#endif
 
 	Test_platformsMouse(&t);
+	Test_platformsController(&t);
 	Test_keySerialization(&t);
 	Test_mouseExtras(&t);
 

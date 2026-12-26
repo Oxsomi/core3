@@ -90,6 +90,9 @@ through keys.
 
 Polling a device's state can miss a press shorter than a frame; the events do not.
 
+A gamepad is a controller too: the same buttons and axes, the same events. On Linux the pads of the focused window
+are read from their device nodes, at most four of them per window, and they are let go when the window loses focus.
+
 ## Dynamic libraries and processes
 
 Loading a library and spawning a child process exist only where the platform allows them: `SUPPORTS_DYNAMIC_LINKING`
