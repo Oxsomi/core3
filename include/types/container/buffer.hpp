@@ -37,6 +37,7 @@ namespace oxc {
 
 	namespace c {
 		#include "types/container/buffer.h"
+		#include "types/base/buffer_base.h"
 		#include "types/base/error.h"
 		#include "types/base/allocator.h"
 	}
@@ -128,42 +129,6 @@ namespace oxc {
 			return c::Buffer_combine(&self, b, alloc, output, e_rr);
 		}
 
-		[[nodiscard]] c::Bool readAsUTF8(
-			c::U64 i, c::UnicodeCodePointInfo *codepoint, c::Error *e_rr = nullptr
-		) const noexcept {
-			return c::Buffer_readAsUTF8(self, i, codepoint, e_rr);
-		}
-
-		[[nodiscard]] c::Bool writeAsUTF8(
-			c::U64 i, c::UnicodeCodePoint codepoint, c::U8 *bytes, c::Error *e_rr = nullptr
-		) const noexcept {
-			return c::Buffer_writeAsUTF8(self, i, codepoint, bytes, e_rr);
-		}
-
-		[[nodiscard]] c::Bool readAsUTF16(
-			c::U64 i, c::UnicodeCodePointInfo *codepoint, c::Error *e_rr = nullptr
-		) const noexcept {
-			return c::Buffer_readAsUTF16(self, i, codepoint, e_rr);
-		}
-
-		[[nodiscard]] c::Bool writeAsUTF16(
-			c::U64 i, c::UnicodeCodePoint codepoint, c::U8 *bytes, c::Error *e_rr = nullptr
-		) const noexcept {
-			return c::Buffer_writeAsUTF16(self, i, codepoint, bytes, e_rr);
-		}
-
-		[[nodiscard]] c::Bool isUnicode(c::F32 threshold, BoolArg isUTF16) const noexcept {
-			return c::Buffer_isUnicode(self, threshold, isUTF16);
-		}
-
-		[[nodiscard]] c::Bool isUTF8(c::F32 threshold) const noexcept {
-			return c::Buffer_isUTF8(self, threshold);
-		}
-
-		[[nodiscard]] c::Bool isUTF16(c::F32 threshold) const noexcept {
-			return c::Buffer_isUTF16(self, threshold);
-		}
-
 		[[nodiscard]] c::U32 crc32cChained(c::U32 crcPrev) const noexcept {
 			return c::Buffer_crc32cChained(self, crcPrev);
 		}
@@ -222,6 +187,54 @@ namespace oxc {
 
 		[[nodiscard]] c::Bool csprng() const noexcept {
 			return c::Buffer_csprng(self);
+		}
+
+		[[nodiscard]] c::Bool readAsUTF8(
+			c::U64 i, c::UnicodeCodePointInfo *codepoint, c::Error *e_rr = nullptr
+		) const noexcept {
+			return c::Buffer_readAsUTF8(self, i, codepoint, e_rr);
+		}
+
+		[[nodiscard]] c::Bool writeAsUTF8(
+			c::U64 i, c::UnicodeCodePoint codepoint, c::U8 *bytes, c::Error *e_rr = nullptr
+		) const noexcept {
+			return c::Buffer_writeAsUTF8(self, i, codepoint, bytes, e_rr);
+		}
+
+		[[nodiscard]] c::Bool readAsUTF16(
+			c::U64 i, c::UnicodeCodePointInfo *codepoint, c::Error *e_rr = nullptr
+		) const noexcept {
+			return c::Buffer_readAsUTF16(self, i, codepoint, e_rr);
+		}
+
+		[[nodiscard]] c::Bool writeAsUTF16(
+			c::U64 i, c::UnicodeCodePoint codepoint, c::U8 *bytes, c::Error *e_rr = nullptr
+		) const noexcept {
+			return c::Buffer_writeAsUTF16(self, i, codepoint, bytes, e_rr);
+		}
+
+		[[nodiscard]] c::Bool isUnicode(c::F32 threshold, BoolArg isUTF16) const noexcept {
+			return c::Buffer_isUnicode(self, threshold, isUTF16);
+		}
+
+		[[nodiscard]] c::Bool isUTF8(c::F32 threshold) const noexcept {
+			return c::Buffer_isUTF8(self, threshold);
+		}
+
+		[[nodiscard]] c::Bool isUTF16(c::F32 threshold) const noexcept {
+			return c::Buffer_isUTF16(self, threshold);
+		}
+
+		[[nodiscard]] c::Bool convertUTF8ToUTF16(
+			const c::Buffer dst, c::U64 *dstBytes, c::Error *e_rr = nullptr
+		) const noexcept {
+			return c::Buffer_convertUTF8ToUTF16(self, dst, dstBytes, e_rr);
+		}
+
+		[[nodiscard]] c::Bool convertUTF16ToUTF8(
+			const c::Buffer dst, c::U64 *dstBytes, c::Error *e_rr = nullptr
+		) const noexcept {
+			return c::Buffer_convertUTF16ToUTF8(self, dst, dstBytes, e_rr);
 		}
 
 		//Interop with C

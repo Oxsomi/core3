@@ -39,6 +39,7 @@ OXC3_TEST_MAIN(types_base) {
 	Test_mathd(&t);
 
 	Test_buffer(&t);
+	Test_bufferUnicode(&t);
 	Test_lockHpp(&t);
 	Test_thread(&t);
 
