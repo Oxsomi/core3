@@ -119,6 +119,20 @@ namespace oxc {
 
 			c::Bool terminate() noexcept { return c::Window_terminate(self); }
 
+			//Opens file i of the drop that onDropFiles is handling for reading, also outside the working directory.
+			// Refused outside of the callback; the handle stays valid after it.
+
+			[[nodiscard]] c::Bool openDroppedFile(
+				c::U64 i, FileHandle &result, c::Error *e_rr = nullptr, c::Ns maxTimeout = 0
+			) const noexcept {
+
+				c::FileHandleRef *raw = nullptr;
+				const c::Bool opened = c::Window_openDroppedFile(self, i, maxTimeout, &raw, e_rr);
+
+				result = FileHandle::adopt(raw);
+				return opened;
+			}
+
 			//The per-window state slot:
 			// sized by createWindow's userData, zero-initialised by the C side.
 			//Returns nullptr rather than reinterpreting nothing when none was requested.
@@ -155,6 +169,7 @@ namespace oxc {
 			void (*onTypeChar)(void*, Window, c::CharString);
 			void (*onDeviceAdd)(void*, Window, c::InputDevice*);
 			void (*onDeviceRemove)(void*, Window, c::InputDevice*);
+			void (*onDropFiles)(void*, Window, c::ListCharString);
 		};
 
 		struct Callbacks {
@@ -170,6 +185,7 @@ namespace oxc {
 			void (*onTypeChar)(Window, c::CharString) = nullptr;
 			void (*onDeviceAdd)(Window, c::InputDevice*) = nullptr;
 			void (*onDeviceRemove)(Window, c::InputDevice*) = nullptr;
+			void (*onDropFiles)(Window, c::ListCharString paths) = nullptr;
 		};
 
 		//Plain-function form adapters:
@@ -202,6 +218,9 @@ namespace oxc {
 
 			inline void plainDeviceAdd(void *a, Window w, c::InputDevice *d) noexcept { plainOf(a)->onDeviceAdd(w, d); }
 			inline void plainDeviceRemove(void *a, Window w, c::InputDevice *d) noexcept { plainOf(a)->onDeviceRemove(w, d); }
+			inline void plainDropFiles(void *a, Window w, c::ListCharString paths) noexcept {
+				plainOf(a)->onDropFiles(w, paths);
+			}
 
 			[[nodiscard]] inline Table tableFor(Callbacks *cb) noexcept {
 
@@ -219,6 +238,7 @@ namespace oxc {
 				if(cb->onTypeChar)   t.onTypeChar = plainChar;
 				if(cb->onDeviceAdd)  t.onDeviceAdd = plainDeviceAdd;
 				if(cb->onDeviceRemove) t.onDeviceRemove = plainDeviceRemove;
+				if(cb->onDropFiles)  t.onDropFiles = plainDropFiles;
 
 				return t;
 			}
@@ -375,6 +395,11 @@ namespace oxc {
 					t->onDeviceRemove(t->app, Window((c::Window*) w), (c::InputDevice*) d);
 			}
 
+			inline void onDropFiles(void *w, const void *paths) noexcept {
+				if(Table *t = tableOf((c::Window*) w); t && t->onDropFiles)
+					t->onDropFiles(t->app, Window((c::Window*) w), *(const c::ListCharString*) paths);
+			}
+
 			inline constexpr c::WindowInvoke invoke = {
 				.onCreate = onCreate,
 				.onResize = onResize,
@@ -386,7 +411,8 @@ namespace oxc {
 				.onDeviceRemove = onDeviceRemove,
 				.onDeviceButton = onButton,
 				.onDeviceAxis = onAxis,
-				.onTypeChar = onTypeChar
+				.onTypeChar = onTypeChar,
+				.onDropFiles = onDropFiles
 			};
 
 			//Member-function form:
@@ -433,6 +459,10 @@ namespace oxc {
 					((T*) a)->onDeviceRemove(w, d);
 				}
 
+				static void onDropFiles(void *a, Window w, c::ListCharString paths) noexcept {
+					((T*) a)->onDropFiles(w, paths);
+				}
+
 				[[nodiscard]] static Table make(T &app) noexcept {
 
 					Table t{};
@@ -474,6 +504,9 @@ namespace oxc {
 
 					if constexpr(requires(T &x, Window w, c::InputDevice *d) { x.onDeviceRemove(w, d); })
 						t.onDeviceRemove = onDeviceRemove;
+
+					if constexpr(requires(T &x, Window w, c::ListCharString s) { x.onDropFiles(w, s); })
+						t.onDropFiles = onDropFiles;
 
 					return t;
 				}
@@ -668,7 +701,14 @@ namespace oxc {
 				c::I32x2 position, c::I32x2 minSize, c::I32x2 maxSize
 			) noexcept {
 
-				const c::WindowCallbacks raw = c::WindowCallbacks_wrapper();
+				Registry *reg = detail::registryOf(&self);
+
+				c::WindowCallbacks raw = c::WindowCallbacks_wrapper();
+
+				//A window only accepts drops when its app handles them
+
+				if(!reg || !reg->slots[reg->pending].table.onDropFiles)
+					raw.onDropFiles = nullptr;
 
 				c::WindowRef *w = nullptr;
 
@@ -677,7 +717,6 @@ namespace oxc {
 					c::CharString_createRefCStrConst(title), raw, format, userData, &w, e_rr
 				);
 
-				Registry *reg = detail::registryOf(&self);
 				const c::U32 i = reg ? reg->pending : Registry::maxWindows;
 
 				if(reg)

@@ -2058,6 +2058,11 @@ void Test_platformsWindowDeviceHpp(Test *t);
 
 void Test_platformsWindowStoreHpp(Test *t);
 
+void Test_platformsDropHpp(Test *t);
+void Test_platformsDropOpenHpp(Test *t);
+
+void Test_platformsUriList(Test *t);
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2078,6 +2083,9 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsWindowStoreHpp(&t);
 	Test_platformsWindowCopyResize(&t);
 	Test_platformsWindowDeviceHpp(&t);
+	Test_platformsUriList(&t);
+	Test_platformsDropHpp(&t);
+	Test_platformsDropOpenHpp(&t);
 
 	Test_platformsKeyboard(&t);
 

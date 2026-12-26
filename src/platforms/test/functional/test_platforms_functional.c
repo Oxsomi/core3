@@ -28,6 +28,7 @@ void Test_functionalBuffer(Test *t);
 void Test_functionalWindowState(Test *t);
 void Test_functionalInput(Test *t);
 void Test_functionalCSD(Test *t);
+void Test_functionalDrop(Test *t);
 
 OXC3_TEST_ENTRY(platforms_functional) {
 
@@ -51,6 +52,7 @@ OXC3_TEST_ENTRY(platforms_functional) {
 	Test_functionalWindowState(&t);
 	Test_functionalInput(&t);
 	Test_functionalCSD(&t);
+	Test_functionalDrop(&t);
 
 done:
 	Test_functionalShutdown();

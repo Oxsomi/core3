@@ -21,6 +21,7 @@
 //platforms/generic/file.c
 
 #include "platforms/file.h"
+#include "platforms/generic/file_internal.h"
 #include "platforms/platform.h"
 #include "platforms/platforms_types.h"
 #include "formats/oiCA/ca_file.h"
@@ -552,6 +553,30 @@ RefPtrType FileHandle_makeType(const Allocator *alloc) {
 	};
 }
 
+Bool File_openResolved(
+	const CharString *resolved,
+	Ns maxTimeout,
+	EFileOpenType type,
+	const RefPtrType *ptrType,
+	FileHandleRef **handle,
+	Error *e_rr
+) {
+	Bool s_uccess = true;
+	Bool created = false;
+
+	gotoIfError3(clean, RefPtr_create(ptrType, handle, e_rr));
+	created = true;
+
+	gotoIfError3(clean, File_openPhysical(resolved, maxTimeout, type, RefPtr_data(*handle, FileHandle), ptrType->alloc, e_rr));
+
+clean:
+
+	if(created && !s_uccess)
+		RefPtr_dec(handle);
+
+	return s_uccess;
+}
+
 Bool File_open(
 	const CharString *loc,
 	Ns maxTimeout,
@@ -563,7 +588,6 @@ Bool File_open(
 ) {
 	Bool s_uccess = true;
 	CharString resolved = CharString_createNull();
-	Bool created = false;
 
 	if(!ptrType)
 		ptrType = &Platform_instance->types.fileHandle;        //NULL takes the platform's type
@@ -595,16 +619,9 @@ Bool File_open(
 			retError(clean, err);
 	}
 
-	gotoIfError3(clean, RefPtr_create(ptrType, handle, e_rr));
-	created = true;
-
-	gotoIfError3(clean, File_openPhysical(&resolved, maxTimeout, type, RefPtr_data(*handle, FileHandle), ptrType->alloc, e_rr));
+	gotoIfError3(clean, File_openResolved(&resolved, maxTimeout, type, ptrType, handle, e_rr));
 
 clean:
-
-	if(created && !s_uccess)
-		RefPtr_dec(handle);
-
 	CharString_free(&resolved, ptrType ? ptrType->alloc : NULL);        //A NULL type was refused before resolving
 	return s_uccess;
 }

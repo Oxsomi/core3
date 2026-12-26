@@ -25,6 +25,7 @@
 #include "platforms/window_manager.h"
 #include "platforms/platform.h"
 #include "platforms/file.h"
+#include "platforms/generic/file_internal.h"
 #include "formats/dds/dds_file.h"
 #include "types/container/string.h"
 #include "types/container/texture_format.h"
@@ -117,6 +118,13 @@ static void WindowCallbacks_onTypeChar(Window *w, CharString str) {
 		invoke->onTypeChar(w, &str);
 }
 
+static void WindowCallbacks_onDropFiles(Window *w, ListCharString paths) {
+	const WindowInvoke *invoke = WindowCallbacks_invokeOf(w);
+
+	if(invoke && invoke->onDropFiles)
+		invoke->onDropFiles(w, &paths);
+}
+
 WindowCallbacks WindowCallbacks_wrapper() {
 	return (WindowCallbacks) {
 		.onCreate = WindowCallbacks_onCreate,
@@ -129,7 +137,8 @@ WindowCallbacks WindowCallbacks_wrapper() {
 		.onDeviceRemove = WindowCallbacks_onDeviceRemove,
 		.onDeviceButton = WindowCallbacks_onDeviceButton,
 		.onDeviceAxis = WindowCallbacks_onDeviceAxis,
-		.onTypeChar = WindowCallbacks_onTypeChar
+		.onTypeChar = WindowCallbacks_onTypeChar,
+		.onDropFiles = WindowCallbacks_onDropFiles
 	};
 }
 
@@ -329,5 +338,29 @@ Bool Window_storeCPUBufferToDisk(const Window *w, CharString filePath, Ns maxTim
 clean:
 	RefPtr_dec(&stream);
 	RefPtr_dec(&memStream);
+	return s_uccess;
+}
+
+Bool Window_openDroppedFile(const Window *w, U64 i, Ns maxTimeout, FileHandleRef **handle, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!w)
+		retError(clean, Error_nullPointer(0, "Window_openDroppedFile()::w is required"));
+
+	if(!handle)
+		retError(clean, Error_nullPointer(3, "Window_openDroppedFile()::handle is required"));
+
+	if(i >= w->droppedFiles.length)
+		retError(clean, Error_outOfBounds(
+			1, i, w->droppedFiles.length,
+			"Window_openDroppedFile()::i has to be a file of the drop that onDropFiles is handling"
+		));
+
+	gotoIfError3(clean, File_openResolved(
+		&w->droppedFiles.ptr[i], maxTimeout, EFileOpenType_Read, &Platform_instance->types.fileHandle, handle, e_rr
+	));
+
+clean:
 	return s_uccess;
 }

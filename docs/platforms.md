@@ -74,6 +74,14 @@ A window hint asks for behavior (resizable, full screen, a CPU side buffer to wr
 ignored where it does not apply. Creating windows beyond the first is only possible on desktop platforms; elsewhere
 a window fills what the platform already provides (the app's surface, a canvas).
 
+A window can take a file-drop callback: dropping files onto the window hands the app their paths. Windows hands over
+the dropped files' paths and Wayland a list of file URIs that OxC3 turns into paths. The browser copies every dropped
+file into the in-memory file system under /oxc3_drops (at most 512 MiB a drop) and removes the copies when the
+callback returns. A dropped file may lie outside the working directory, where File_open refuses it:
+`Window_openDroppedFile` opens it for reading, and only while the callback runs. OS X and Android deliver no drops.
+Functional test F22 drops a file on Windows through the window's own message and asks for a real drag everywhere
+else as well.
+
 A monitor describes what a physical window is shown on: its size in pixels and inches, orientation, refresh rate,
 and its subpixel layout, for rendering that depends on it.
 

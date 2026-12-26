@@ -23,6 +23,7 @@
 #include "types/container/list_impl.h"
 #include "platforms/window_manager.h"
 #include "platforms/window.h"
+#include "platforms/generic/window_manager_internal.h"
 #include "platforms/platform.h"
 #include "platforms/platforms_types.h"
 #include "platforms/logx.h"
@@ -189,6 +190,20 @@ void Window_free(void *wGeneric, const Allocator *alloc) {
 
 	ListInputDevice_free(devices, alloc);
 	ListMonitor_free(&w->monitors, alloc);
+}
+
+void Window_dispatchDropFiles(Window *w, ListCharString paths) {
+
+	if(!w || !w->callbacks.onDropFiles || !(w->flags & EWindowFlags_IsFinalized))
+		return;
+
+	//A callback that steps the window manager can receive another drop
+
+	const ListCharString outer = w->droppedFiles;
+
+	w->droppedFiles = paths;
+	w->callbacks.onDropFiles(w, paths);
+	w->droppedFiles = outer;
 }
 
 Bool WindowManager_createWindow(

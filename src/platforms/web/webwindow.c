@@ -42,15 +42,34 @@
 #include "platforms/input_device.h"
 #include "platforms/keyboard.h"
 #include "platforms/mouse.h"
+#include "platforms/generic/file_internal.h"
+#include "platforms/generic/window_manager_internal.h"
+#include "platforms/logx.h"
+#include "types/base/constants.h"
 #include "types/base/error.h"
+#include "types/base/string_read.h"
+#include "types/base/string_read_helper.h"
 #include "types/container/string.h"
 
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 //"#canvas" plus the ten digits a U32 can reach and the null terminator.
 
 #define WEBWINDOW_SELECTOR_SIZE 24
+
+//A cleaned name is at most 255 bytes, plus the null terminator.
+
+#define WEBWINDOW_DROP_NAME_SIZE 256
+
+//"/oxc3_drops/" plus the digits of a drop id and a file index, a slash, a capped name and the null terminator.
+
+#define WEBWINDOW_DROP_PATH_SIZE 320
+
+static const U64 webWindowMaxDropBytes = 512ull * 1024 * 1024;    //512 MiB
+static const U64 webWindowDropChunkBytes = 1024 * 1024;    //1 MiB written at a time
 
 //Per window platform payload.
 //The selector is stored instead of rebuilt per call, because the JS side reads it as a null terminated
@@ -110,6 +129,169 @@ EM_JS(void, WebWindow_blit, (unsigned long long selector, unsigned long long rgb
 	ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
 });
 
+//Dropped files: a browser hands over File objects that are gone once the event returns, so the JS side reads the
+// items out synchronously and only queues the drop when every byte is in hand. The C side polls the queue once per
+// step (WebWindow_nextDrop) and calls WebWindow_endDrop when it is done with it, which lets the browser free them.
+//stringToUTF8 is a JS library function, so it has to be named for the linker; UTF8ToString comes by default.
+
+EM_JS_DEPS(oxc3Drops, "$stringToUTF8");
+
+//Takes the two handlers for this window's canvas. dragover only answers yes when files are coming, since without
+// preventDefault the browser refuses the drop outright.
+
+EM_JS(void, WebWindow_acceptDrops, (unsigned long long selector, int canvasId, double maxBytes), {
+	if(typeof document === 'undefined')
+		return;
+
+	const canvas = document.querySelector(UTF8ToString(Number(selector)));
+
+	if(!canvas)
+		return;
+
+	if(Module._oxc3Drops === undefined)
+		Module._oxc3Drops = { next: 1, queue: [], current: null };
+
+	const state = Module._oxc3Drops;
+
+	canvas.ondragover = (e) => {
+		if(e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files'))
+			e.preventDefault();
+	};
+
+	canvas.ondrop = async (e) => {
+		e.preventDefault();
+
+		//A synthesized event is not a user dropping files, so it is refused before any bytes are read.
+
+		if(!e.isTrusted)
+			return;
+
+		const files = [];
+		const items = e.dataTransfer ? e.dataTransfer.items : null;
+
+		for(let i = 0; items && i < items.length; ++i) {
+			if(items[i].kind !== 'file')
+				continue;
+
+			const entry = items[i].webkitGetAsEntry ? items[i].webkitGetAsEntry() : null;
+
+			if(entry && entry.isDirectory)
+				continue;
+
+			const file = items[i].getAsFile();
+
+			if(file)
+				files.push(file);
+		}
+
+		let total = 0;
+
+		for(let i = 0; i < files.length; ++i)
+			total += files[i].size;
+
+		if(total > maxBytes) {
+			console.warn('OxC3: refusing a drop of ' + total + ' bytes, the limit is ' + maxBytes);
+			return;
+		}
+
+		const names = [];
+		const buffers = [];
+
+		try {
+			for(let i = 0; i < files.length; ++i) {
+				buffers.push(await files[i].arrayBuffer());
+				names.push(files[i].name);
+			}
+		} catch (err) {
+			console.warn('OxC3: refusing a drop, a file could not be read: ' + err);
+			return;
+		}
+
+		if(!buffers.length)
+			return;
+
+		state.queue.push({ id: state.next++, canvasId: canvasId, names: names, buffers: buffers });
+	};
+});
+
+//Drops both handlers again, so a window that is gone cannot keep queueing bytes nobody reads.
+
+EM_JS(void, WebWindow_refuseDrops, (unsigned long long selector), {
+	if(typeof document === 'undefined')
+		return;
+
+	const canvas = document.querySelector(UTF8ToString(Number(selector)));
+
+	if(canvas) {
+		canvas.ondragover = null;
+		canvas.ondrop = null;
+	}
+});
+
+//Moves the oldest queued drop into current and answers with its id; 0 when nothing is queued.
+
+EM_JS(int, WebWindow_nextDrop, (), {
+	const state = Module._oxc3Drops;
+
+	if(!state || !state.queue.length)
+		return 0;
+
+	state.current = state.queue.shift();
+	return state.current.id;
+});
+
+//Which canvas the current drop landed on; -1 when there is no current drop.
+
+EM_JS(int, WebWindow_dropCanvas, (), {
+	const state = Module._oxc3Drops;
+	return state && state.current ? state.current.canvasId : -1;
+});
+
+EM_JS(int, WebWindow_dropFileCount, (), {
+	const state = Module._oxc3Drops;
+	return state && state.current ? state.current.names.length : 0;
+});
+
+//Byte length of one file of the current drop; 0 when there is no such file.
+
+EM_JS(double, WebWindow_dropFileSize, (int file), {
+	const state = Module._oxc3Drops;
+
+	if(!state || !state.current || file < 0 || file >= state.current.buffers.length)
+		return 0;
+
+	return state.current.buffers[file].byteLength;
+});
+
+EM_JS(void, WebWindow_dropFileName, (int file, unsigned long long dst, int capacity), {
+	const state = Module._oxc3Drops;
+
+	if(!state || !state.current || file < 0 || file >= state.current.names.length)
+		return;
+
+	stringToUTF8(state.current.names[file], Number(dst), capacity);
+});
+
+//Copies one part of a file buffer into wasm memory; the caller stays inside the byte length it asked for.
+
+EM_JS(void, WebWindow_dropFileBytes, (int file, double offset, unsigned long long dst, int length), {
+	const state = Module._oxc3Drops;
+
+	if(!state || !state.current || file < 0 || file >= state.current.buffers.length)
+		return;
+
+	HEAPU8.set(new Uint8Array(state.current.buffers[file], offset, length), Number(dst));
+});
+
+//Lets the browser free the bytes of the drop that was just handled.
+
+EM_JS(void, WebWindow_endDrop, (), {
+	const state = Module._oxc3Drops;
+
+	if(state)
+		state.current = null;
+});
+
 //Writes the selector for a canvas id: id 0 is the bare default, every other id appends its digits.
 
 static void WebWindow_canvasSelector(U32 canvasId, C8 selector[WEBWINDOW_SELECTOR_SIZE]) {
@@ -162,6 +344,148 @@ static U32 WebWindow_claimCanvasId(const Window *w) {
 	return (U32) count;
 }
 
+//Turns a name the browser handed over into one a path can carry: the separators, a colon and every control byte
+// become '_', the result is capped, and an empty name or a dot name becomes '_' so it cannot walk anywhere.
+
+static void WebWindow_cleanDropName(CharString name, C8 out[WEBWINDOW_DROP_NAME_SIZE]) {
+
+	const U64 rawLength = CharString_length(name);
+	const U64 length = rawLength < WEBWINDOW_DROP_NAME_SIZE - 1 ? rawLength : WEBWINDOW_DROP_NAME_SIZE - 1;
+
+	for(U64 i = 0; i < length; ++i) {
+		const U8 byte = (U8) name.ptr[i];
+		out[i] = byte < 0x20 || byte == '/' || byte == '\\' || byte == ':' ? '_' : (C8) byte;
+	}
+
+	out[length] = '\0';
+
+	//A dot name is the one cleaned name that would still move out of the drop folder.
+
+	const CharString cleaned = CharString_createRefSized(out, length, true);
+	const Bool dotName = CharString_equalsCStringSensitive(&cleaned, ".") ||
+		CharString_equalsCStringSensitive(&cleaned, "..");
+
+	if(!length || dotName) {
+		out[0] = '_';
+		out[1] = '\0';
+	}
+}
+
+//Writes one queued drop into the in-memory file system, runs the window's callback and removes the copy again.
+//The copy lives under /oxc3_drops, outside the working directory, so File_open cannot reach it; an app that wants
+// to keep a file opens it while the callback runs, and its handle stays readable once the file is gone.
+
+static void WebWindow_handleDrop(WindowManager *manager, U32 dropId) {
+
+	C8 folder[WEBWINDOW_DROP_PATH_SIZE];
+	C8 path[WEBWINDOW_DROP_PATH_SIZE];
+	C8 raw[WEBWINDOW_DROP_NAME_SIZE];
+	C8 name[WEBWINDOW_DROP_NAME_SIZE];
+
+	ListCharString paths = (ListCharString) { 0 };
+	Buffer chunk = Buffer_createNull();
+	Window *target = NULL;
+
+	const U32 canvasId = (U32) WebWindow_dropCanvas();
+	const int fileCount = WebWindow_dropFileCount();
+
+	//The window is found by canvas id, the same way an id is claimed, since that is all the drop carries.
+
+	for(U64 i = 0; i < manager->windows.length && !target; ++i) {
+		Window *wi = RefPtr_data(manager->windows.ptr[i], Window);
+
+		if(wi && wi->type == EWindowType_Physical && WindowExt(wi, WebWindow)->canvasId == canvasId)
+			target = wi;
+	}
+
+	if(!target || !fileCount)
+		goto clean;
+
+	if(!Buffer_createEmptyBytes(webWindowDropChunkBytes, Platform_instance->alloc, &chunk, NULL)) {
+		Log_warnLnx("WebWindow_handleDrop() out of memory for the drop staging buffer, the whole drop is left out");
+		goto clean;
+	}
+
+	//The root is shared by every drop, so it usually exists already and this answer means nothing.
+	mkdir("/oxc3_drops", 0700);
+
+	for(I32 file = 0; file < fileCount; ++file) {
+
+		const U64 size = (U64) WebWindow_dropFileSize(file);
+
+		WebWindow_dropFileName(file, (unsigned long long) raw, WEBWINDOW_DROP_NAME_SIZE);
+		WebWindow_cleanDropName(CharString_createRefCStrConst(raw), name);
+
+		//One folder per file, so two files of one drop may carry the same name.
+
+		if (
+			!CharString_formatFixed(folder, sizeof(folder), NULL, "/oxc3_drops/%u_%u", dropId, (U32) file) ||
+			mkdir(folder, 0700) != 0
+		) {
+			Log_warnLnx("WebWindow_handleDrop() the drop folder could not be made, the file is left out");
+			continue;
+		}
+
+		if(!CharString_formatFixed(path, sizeof(path), NULL, "%s/%s", folder, name)) {
+			Log_warnLnx("WebWindow_handleDrop() the drop path does not fit, the file is left out");
+			continue;
+		}
+
+		const CharString pathString = CharString_createRefCStrConst(path);
+		const RefPtrType handleType = FileHandle_makeType(Platform_instance->alloc);
+		FileHandleRef *handle = NULL;
+		Bool written = File_openResolved(&pathString, 50 * MS, EFileOpenType_Write, &handleType, &handle, NULL);
+
+		for(U64 off = 0; written && off < size; off += webWindowDropChunkBytes) {
+
+			const U64 length = size - off < webWindowDropChunkBytes ? size - off : webWindowDropChunkBytes;
+
+			WebWindow_dropFileBytes(file, (double) off, (unsigned long long) chunk.ptr, (int) length);
+
+			const Buffer part = Buffer_createRefConst(chunk.ptr, length);
+
+			if(!FileHandleRef_write(handle, off, length, &part, NULL))
+				written = false;
+		}
+
+		if(handle)
+			RefPtr_dec(&handle);
+
+		//Only a file that is fully written is handed over, and the list owns its own copy of the path.
+
+		CharString made = CharString_createNull();
+		const Bool copied = written && CharString_createCopy(pathString, Platform_instance->alloc, &made, NULL);
+
+		if(copied && ListCharString_pushBack(&paths, made, Platform_instance->alloc, NULL))
+			made = CharString_createNull();
+
+		CharString_free(&made, Platform_instance->alloc);
+	}
+
+clean:
+
+	WebWindow_endDrop();
+
+	if(target && paths.length)
+		Window_dispatchDropFiles(target, paths);
+
+	//The copy goes away again: the files first, then every folder this drop tried to make (one that was never
+	// made refuses the rmdir, which is the answer this cleanup wants).
+
+	for(U64 i = 0; i < paths.length; ++i)
+		unlink(paths.ptr[i].ptr);
+
+	for(I32 file = 0; file < fileCount; ++file) {
+		CharString_formatFixed(folder, sizeof(folder), NULL, "/oxc3_drops/%u_%u", dropId, (U32) file);
+		rmdir(folder);
+	}
+
+	rmdir("/oxc3_drops");
+
+	ListCharString_freeUnderlying(&paths, Platform_instance->alloc);
+	Buffer_free(&chunk, Platform_instance->alloc);
+}
+
 //isSingleWindow stays false: a page can declare as many canvases as it likes and every window binds to
 // its own, so the generic layer's one physical window rule doesn't apply here.
 
@@ -195,11 +519,20 @@ Bool WindowManager_updateMonitors(WindowManager *wm, Error *e_rr) {
 }
 
 void WindowManager_updateExt(WindowManager *manager) {
-	(void) manager;
+
+	if(!WebWindow_hasDocument())
+		return;
+
+	int id = 0;
+
+	while((id = WebWindow_nextDrop()))
+		WebWindow_handleDrop(manager, (U32) id);
 }
 
+//cpuVisibleBuffer is freed by the generic layer, and the canvas element belongs to the page.
+
 void WindowManager_freePhysical(Window *w) {
-	(void) w;       //cpuVisibleBuffer is freed by the generic layer, and the canvas element belongs to the page
+	WebWindow_refuseDrops((unsigned long long) WindowExt(w, WebWindow)->selector);
 }
 
 Bool WindowManager_supportsFormat(const WindowManager *manager, EWindowFormat format) {
@@ -256,6 +589,14 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 	builtinMouse = (Mouse) { 0 };
 
 	w->flags |= EWindowFlags_IsActive;
+
+	//Nothing can fail from here on, which is what keeps a half built window from holding the handlers.
+	//Only a window whose app asked for dropped files gets them.
+
+	if(w->callbacks.onDropFiles)
+		WebWindow_acceptDrops(
+			(unsigned long long) wwin->selector, (int) wwin->canvasId, (double) webWindowMaxDropBytes
+		);
 
 clean:
 

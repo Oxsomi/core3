@@ -58,6 +58,7 @@ and compare triangles rather than vertices, since a read renumbers vertices into
 | Virtual FS (embedded oiCA) | ✅ | ✅ | ✅ | ✅ (apk `section_*` workaround) | ✅ (packaged oiCA) |
 | Window + monitors | ✅ | 🟡 Wayland only (no X11) | ❌ yet | ✅ | 🟡 canvas per window, CPU blit only |
 | Keyboard/mouse (multi-device) | ✅ | ✅ | ❌ yet | 🟡 touch story undocumented | ❌ yet |
+| File drop onto a window | ✅ | 🟡 Wayland only, tested by hand | ❌ | ❌ | 🟡 copies into memory, at most 512 MiB a drop |
 | Dynamic libraries | ✅ | ✅ | ✅ | ✅ | ❌ needs MAIN_MODULE |
 | SIMD | ✅ SSE | ✅ SSE | ✅ SSE/NEON | ✅ NEON | 🟡 SIMD_WASM for vector math, crypto scalar |
 | Hardware crypto | ✅ AES-NI/SHA | ✅ AES-NI/SHA | ✅ | ✅ | 🟡 routed to host, needs a Worker + COOP/COEP |

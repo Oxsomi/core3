@@ -273,6 +273,14 @@ namespace oxc {
 			return true;
 		}
 
+		//Takes over the caller's reference; null gives an empty handle.
+
+		[[nodiscard]] static FileHandle adopt(c::FileHandleRef *handle) noexcept {
+			FileHandle result;
+			result.ref = RefPtr<c::FileHandle>::adopt(handle);
+			return result;
+		}
+
 		//[off, off + len) into out, replacing what it held with a buffer of exactly that size from out's own allocator;
 		// len 0 reads to the end, and a failed read leaves out empty.
 		//FileHandleRef_read fills the buffer it is given and reports a range past the end, so such a range is handed

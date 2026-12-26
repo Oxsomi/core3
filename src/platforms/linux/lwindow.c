@@ -22,6 +22,7 @@
 
 #include "platforms/linux/lwindow_structs.h"
 #include "lwindow_internal.h"
+#include "ldata_device.h"
 #include "platforms/window.h"
 #include "platforms/window_manager.h"
 #include "platforms/platform.h"
@@ -392,6 +393,10 @@ void WindowManager_freePhysical(Window *w) {
 
 	if(w->nativeHandle && manager && manager->display)
 		wl_display_roundtrip(manager->display);
+
+	//A drop aimed at this window must not keep the offer or its fd alive.
+	if(manager)
+		LDataDevice_forgetWindow(manager, w);
 
 	if(lwin->keyboard)      wl_keyboard_destroy(lwin->keyboard);
 	if(lwin->touch)         wl_touch_destroy(lwin->touch);

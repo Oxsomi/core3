@@ -108,6 +108,7 @@ static inline EResolution EResolution_create(I32x2 v) {
 
 typedef struct Window Window;
 typedef RefPtr WindowRef;
+typedef RefPtr FileHandleRef;
 
 typedef Bool (*WindowErroringCallback)(Window*, Error*);
 typedef void (*WindowCallback)(Window*);
@@ -116,6 +117,7 @@ typedef void (*WindowDeviceCallback)(Window*, InputDevice*);
 typedef void (*WindowDeviceButtonCallback)(Window*, InputDevice*, InputHandle, Bool);
 typedef void (*WindowDeviceAxisCallback)(Window*, InputDevice*, InputHandle, F32);
 typedef void (*WindowTypeCallback)(Window*, CharString);
+typedef void (*WindowDropCallback)(Window*, ListCharString paths);
 
 //On apps this is called by the OS when memory is needed and you're expected to quit everything to continue
 //Another useful thing could be for example switching graphics API on windows during development and reloading the same thing
@@ -134,6 +136,7 @@ typedef struct WindowCallbacks {
 	WindowTypeCallback onTypeChar;
 	WindowSaveCallback onSave;
 	WindowLoadCallback onLoad;
+	WindowDropCallback onDropFiles;      //The list and its strings are valid only during the call
 } WindowCallbacks;
 
 //The callbacks of a wrapper written in another language; they mention no struct or enum type so both sides agree on it.
@@ -151,6 +154,7 @@ typedef struct WindowInvoke {
 	void (*onDeviceButton)(void *window, void *device, InputHandle handle, Bool down);
 	void (*onDeviceAxis)(void *window, void *device, InputHandle handle, F32 value);
 	void (*onTypeChar)(void *window, const void *str);       //Points at a CharString
+	void (*onDropFiles)(void *window, const void *paths);    //Points at a ListCharString, valid only during the call
 } WindowInvoke;
 
 typedef struct WindowWrapperData {
@@ -240,6 +244,10 @@ typedef struct Window {
 	ListInputDevice devices;
 	ListMonitor monitors;
 
+	//The drop that onDropFiles is handling; empty outside of the callback
+
+	ListCharString droppedFiles;
+
 	//Data initialized by onCreate such as extended window data
 
 	Buffer extendedData;
@@ -277,6 +285,11 @@ static inline void *WindowRef_ext(WindowRef *ref) {
 
 Bool Window_resizeCPUBuffer(Window *w, Bool copyData, I32x2 newSize, Error *e_rr);
 Bool Window_storeCPUBufferToDisk(const Window *w, CharString filePath, Ns maxTimeout, const Allocator *alloc, Error *e_rr);
+
+//Opens file i of the drop that onDropFiles is handling for reading, also outside the working directory.
+// Refused for a NULL window or handle and outside of the callback; the handle stays valid after it.
+
+Bool Window_openDroppedFile(const Window *w, U64 i, Ns maxTimeout, FileHandleRef **handle, Error *e_rr);
 
 //Simple helper functions
 

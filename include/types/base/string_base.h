@@ -199,6 +199,34 @@ static inline Bool CharString_nextSplit(const CharString s, C8 c, U64 *pos, Char
 	return true;
 }
 
+//The next line at or after *pos, as a ref into s without its line ending, with *pos left just past the ending.
+//LF, CRLF and a lone CR end a line, empty lines come back, and false means none is left.
+
+static inline Bool CharString_nextLine(const CharString s, U64 *pos, CharString *line) {
+
+	if(!pos || !line)
+		return false;
+
+	const U64 len = CharString_length(s);
+
+	if(!len || *pos >= len)
+		return false;
+
+	U64 i = *pos;
+
+	while(i < len && s.ptr[i] != '\n' && s.ptr[i] != '\r')
+		++i;
+
+	const U64 end = i;
+
+	if(i < len && s.ptr[i] == '\r' && i + 1 < len && s.ptr[i + 1] == '\n')
+		++i;
+
+	*line = CharString_createRefSizedConst(s.ptr + *pos, end - *pos, false);
+	*pos = i < len ? i + 1 : len + 1;
+	return true;
+}
+
 //Returns false past the end, for a const ref, or when c is 0.
 static inline Bool CharString_setAt(const CharString str, U64 i, C8 c) {
 

@@ -54,8 +54,12 @@ target_link_libraries(
 	OxC3_formats_oiXX OxC3_formats_oiCA OxC3_formats_oiDL OxC3_formats_dds
 )
 
+# Internal headers (platforms/generic/*_internal.h) live under src and are never packaged
+
+target_include_directories(OxC3_platforms PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+
 if(WIN32)
-	target_link_libraries(OxC3_platforms PUBLIC dwmapi dwrite Msimg32)
+	target_link_libraries(OxC3_platforms PUBLIC dwmapi dwrite Msimg32 shell32)
 elseif(APPLE)
 	target_link_libraries(OxC3_platforms PUBLIC "-framework CoreFoundation" "-framework ApplicationServices" "-framework AppKit")
 elseif(ANDROID)
@@ -131,6 +135,7 @@ if(EnableTests AND OxC3TestExecutables)
 	)
 
 	target_link_libraries(OxC3_plinttst PUBLIC OxC3_platforms OxC3_types_test OxC3_platforms_interface_dylib_test)
+	target_include_directories(OxC3_plinttst PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 	set_target_properties(OxC3_plinttst PROPERTIES FOLDER Oxsomi/test/platforms)
 
 	add_virtual_files(
