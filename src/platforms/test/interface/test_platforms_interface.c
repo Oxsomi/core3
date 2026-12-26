@@ -2058,6 +2058,8 @@ void Test_platformsWindowDeviceHpp(Test *t);
 
 void Test_platformsWindowStoreHpp(Test *t);
 
+void Test_platformsWaitEvents(Test *t);
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2078,6 +2080,7 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsWindowStoreHpp(&t);
 	Test_platformsWindowCopyResize(&t);
 	Test_platformsWindowDeviceHpp(&t);
+	Test_platformsWaitEvents(&t);
 
 	Test_platformsKeyboard(&t);
 

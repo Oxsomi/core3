@@ -22,6 +22,9 @@
 
 #include "platforms/window_manager.h"
 #include "types/base/error.h"
+#include "types/base/constants.h"
+#include "types/base/thread.h"
+#include "../generic/window_manager_internal.h"
 
 //There is no need for this, besides managing windows.
 //The windows manage their own loops.
@@ -43,3 +46,15 @@ Bool WindowManager_updateMonitors(WindowManager *manager, Error *e_rr) {
 }
 
 void WindowManager_updateExt(WindowManager *manager) { (void) manager; }
+
+//Poll at least once every 16 ms.
+Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
+	(void) manager; (void) e_rr;
+	Thread_sleep(WindowManager_waitMs(timeout, true, 16) * MS);
+	return true;
+}
+
+//The event loop polls on its own.
+Bool WindowManager_wakeup(WindowManager *manager) {
+	return manager != NULL;
+}

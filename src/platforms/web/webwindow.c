@@ -198,6 +198,26 @@ void WindowManager_updateExt(WindowManager *manager) {
 	(void) manager;
 }
 
+//Refuses a blocking wait on the web main thread; the browser's frame callback drives the loop.
+Bool WindowManager_waitExt(WindowManager *manager, Ns timeout, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	(void) manager; (void) timeout;
+
+	retError(clean, Error_unsupportedOperation(
+		0, "WindowManager_waitExt() web must not block the main thread"
+	));
+
+clean:
+	return s_uccess;
+}
+
+//Succeeds for any non-NULL manager; the browser wakes the loop itself.
+Bool WindowManager_wakeup(WindowManager *manager) {
+	return manager != NULL;
+}
+
 void WindowManager_freePhysical(Window *w) {
 	(void) w;       //cpuVisibleBuffer is freed by the generic layer, and the canvas element belongs to the page
 }
@@ -336,4 +356,9 @@ Bool Window_presentPhysical(Window *w, Error *e_rr) {
 
 clean:
 	return s_uccess;
+}
+
+//Only confirms the request; the next frame draws whatever the application changed.
+Bool Window_requestRedraw(Window *w) {
+	return w != NULL;
 }

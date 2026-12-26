@@ -36,6 +36,7 @@
 #include "platforms/logx.h"
 #include "platforms/window_manager.h"
 #include "types/test/test.h"
+#include "types/base/time.h"
 
 #if _PLATFORM_TYPE == PLATFORM_WINDOWS
 	#define WIN32_LEAN_AND_MEAN
@@ -1016,4 +1017,10 @@ void Test_functionalWindowState(Test *t) {
 	Test_minMaxSize(t);
 	Test_borderless(t);
 	Test_transparent(t);
+
+	Test_setModule(t, "F23/WaitWakeup");
+	const Bool stepped = WindowManager_wakeup(&windowManager) && WindowManager_step(&windowManager, NULL, &t->err);
+	const Ns start = Time_now();
+	Test_assert(t, "wakeupKeptOverStep", stepped && WindowManager_waitEvents(&windowManager, 3 * SECOND, &t->err));
+	Test_assert(t, "keptWakeupEndsWait", Time_now() - start < SECOND);
 }
