@@ -196,8 +196,8 @@ Bool GraphicsDeviceRef_createOpacityMicromapExt(
 	inputBuffer = info->inputBuffer;
 	entryBuffer = info->entryBuffer;
 
-	gotoIfError3(clean, RTAS_validateDeviceBuffer(&inputBuffer, e_rr));
-	gotoIfError3(clean, RTAS_validateDeviceBuffer(&entryBuffer, e_rr));
+	gotoIfError3(clean, RTAS_validateDeviceBuffer(&inputBuffer, dev, e_rr));
+	gotoIfError3(clean, RTAS_validateDeviceBuffer(&entryBuffer, dev, e_rr));
 
 	//OxC3's own ASRead buffers are allocated 128 byte aligned when micromaps are on, so only a caller supplied
 	// offset can break this.

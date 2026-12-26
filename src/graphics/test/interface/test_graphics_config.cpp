@@ -918,6 +918,93 @@ extern "C" void Test_graphicsConfigVariants(
 		}
 	}
 
+	//39j. Build input buffers of another device are refused at create, for BLAS and TLAS alike.
+
+	{
+		using namespace oxc::c;
+
+		if(!(base.flags.features & EGraphicsFeatures_Raytracing))
+			Test_print(t, "No raytracing on this device, skipping the other-device RTAS rows");
+
+		else {
+
+			Device otherDev = Test_createConfigDevice(
+				t, instRef, info, EGraphicsDeviceFlags_None, EGraphicsBufferingMode_Default, "configOtherRtasDevice"
+			);
+
+			if(otherDev) {
+
+				gfx::DeviceBuffer otherPositions;
+				Error err = Error_none();
+
+				Test_assert(t, "otherPositionsCreate", otherDev.createBuffer(
+					EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None, "Other device positions", 48,
+					otherPositions, nullptr, &err
+				));
+
+				const BLASGeometry geometry = BLASGeometry_unindexed(ETextureFormatId_RGBA32f, 0, 16, otherPositions.region());
+				Blas blas;
+
+				Test_assert(t, "otherDeviceBlasPositions", !baseDev.createBlas(
+					BLASCreateInfo_single(ERTASBuildFlags_DefaultBLAS, &geometry), "Other device BLAS", blas, &err
+				));
+
+				Test_assert(t, "otherDeviceBlasError",
+					err.genericError == EGenericError_InvalidParameter && err.paramId == 0 && err.errorSubId == 0
+				);
+
+				gfx::DeviceBuffer otherInstances;
+				err = Error_none();
+
+				Test_assert(t, "otherInstancesCreate", otherDev.createBuffer(
+					EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None, "Other device TLAS instances",
+					sizeof(TLASInstance), otherInstances, nullptr, &err
+				));
+
+				Tlas tlas;
+
+				Test_assert(t, "otherDeviceTlasInstances", !baseDev.createTlasDevice(
+					ERTASBuildFlags_DefaultTLAS, otherInstances.region(), "Other device TLAS", tlas, &err
+				));
+
+				Test_assert(t, "otherDeviceTlasError",
+					err.genericError == EGenericError_InvalidParameter && err.paramId == 0 && err.errorSubId == 0
+				);
+
+				//A refit takes a BLAS of the TLAS's device only, so another device's BLAS is refused there too
+
+				Blas otherBlas;
+
+				Test_assert(t, "otherBlasCreate", otherDev.createBlas(
+					BLASCreateInfo_single(ERTASBuildFlags_DefaultBLAS, &geometry), "Other device refit BLAS", otherBlas, &err
+				));
+
+				TLASInstance instance = {
+					.transform = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } },
+					.data = { .instanceId24_mask8 = 0xFFu << 24 }
+				};
+
+				Tlas updatable;
+
+				Test_assert(t, "refitTlasCreate", baseDev.createTlas(
+					(ERTASBuildFlags) (ERTASBuildFlags_DefaultTLAS | ERTASBuildFlags_AllowUpdate),
+					&instance, 1, "Other device refit TLAS", updatable, true, &err
+				));
+
+				instance.data.blasCpu = otherBlas.handle();
+				err = Error_none();
+
+				Test_assert(t, "otherDeviceRefitInstances", !updatable.setInstances(&instance, 1, &err));
+
+				Test_assert(t, "otherDeviceRefitError",
+					err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && err.errorSubId == 0
+				);
+
+				(void) otherDev.wait();
+			}
+		}
+	}
+
 	//Log_debugLnx is a macro that names ELogOptions_NewLine unqualified, so it cannot be spelled through the c
 	// namespace; oxc::Log is the C++ front for the same call and takes the allocator the x suffix implies.
 

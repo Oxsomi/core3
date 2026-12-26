@@ -121,7 +121,9 @@ typedef struct RTAS {
 
 } RTAS;
 
-Bool RTAS_validateDeviceBuffer(DeviceData *bufPtr, Error *e_rr);        //Check if buffer is accessible by RTAS (BLAS/TLAS)
+//Check if buffer is accessible by RTAS (BLAS/TLAS) and owned by dev
+
+Bool RTAS_validateDeviceBuffer(DeviceData *bufPtr, GraphicsDeviceRef *dev, Error *e_rr);
 Bool RTAS_validateBuildFlags(ERTASBuildFlags flags, Error *e_rr);
 
 //The size in bytes of the buffer backing this structure, or 0 while there is none. The read takes the

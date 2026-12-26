@@ -116,9 +116,13 @@ Bool TLASRef_setInstancesExt(TLASRef *tlasRef, const ListTLASInstance *instances
 		if(!blas)
 			continue;
 
-		if(blas->refPtrType->typeId != (TypeId) EGraphicsTypeId_BLASExt || !RefPtr_inc(blas))
+		if (
+			blas->refPtrType->typeId != (TypeId) EGraphicsTypeId_BLASExt ||
+			BLASRef_ptr(blas)->base.device != tlas->base.device ||
+			!RefPtr_inc(blas)
+		)
 			retError(clean, Error_invalidParameter(
-				1, 0, "TLASRef_setInstancesExt()::instances[i].data.blasCpu is invalid"
+				1, 0, "TLASRef_setInstancesExt()::instances[i].data.blasCpu is invalid or from another device"
 			));
 	}
 
@@ -285,7 +289,7 @@ Bool GraphicsDeviceRef_createTLAS(
 		if (TLAS_hasFlag(tlas, ETLASFlag_UseDeviceMemory)) {
 
 			deviceData = tlas->deviceData;
-			gotoIfError3(clean, RTAS_validateDeviceBuffer(&deviceData, e_rr));
+			gotoIfError3(clean, RTAS_validateDeviceBuffer(&deviceData, dev, e_rr));
 
 			U64 stride = sizeof(TLASInstance);
 
