@@ -118,12 +118,20 @@ clean:
 
 Bool Buffer_createUninitializedBytes(U64 length, const Allocator *alloc, Buffer *result, Error *e_rr) {
 
-	if (!length && result) {
-		*result = Buffer_createNull();
-		return true;
-	}
+	Bool s_uccess = true;
 
-	return Buffer_allocBitsInternal(length >> 61 ? U64_MAX : length << 3, alloc, result, e_rr);
+	if(length || !result)
+		return Buffer_allocBitsInternal(length >> 61 ? U64_MAX : length << 3, alloc, result, e_rr);
+
+	if(result->ptr)
+		retError(clean, Error_invalidParameter(
+			2, 1, "Buffer_createUninitializedBytes()::result->ptr is non zero, could indicate memleak"
+		));
+
+	*result = Buffer_createNull();
+
+clean:
+	return s_uccess;
 }
 
 //A single U8 immediately before the aligned pointer, holding how far we stepped forward from the real allocation.
