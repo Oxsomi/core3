@@ -2446,8 +2446,9 @@ static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 
 		//A lost device wrote nothing, so the pull is dropped rather than handing on whatever the readback held: a
 		// stream hears that it failed, the other callbacks never fire.
+		//An abandoned pull, one whose frame never ran, is dropped the same way.
 
-		if(AtomicI64_load(&device->lossReported)) {
+		if(AtomicI64_load(&device->lossReported) || pull->abandoned) {
 
 			if(pull->stream && pull->streamCallback)
 				pull->streamCallback(pull->resource, false, pull->context);
@@ -2595,6 +2596,15 @@ static void GraphicsDevice_completePulls(GraphicsDevice *device, U64 fifId) {
 
 	ListDevicePendingPull_clear(pulls, NULL);
 	AllocationBuffer_freeAll(&device->stagingReadbackAllocations[fifId]);
+}
+
+//Marks the pulls of one frame in flight as abandoned: their frame never ran, so they complete as failed.
+
+void GraphicsDevice_abandonPulls(GraphicsDevice *device, U8 fifId) {
+	ListDevicePendingPull *pulls = &device->pullsInFlight[fifId];
+
+	for(U64 i = 0; i < pulls->length; ++i)
+		pulls->ptrNonConst[i].abandoned = true;
 }
 
 //Records the queued pulls into the command buffer, after the frame's own commands so they see its results.

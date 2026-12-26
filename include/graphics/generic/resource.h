@@ -220,6 +220,9 @@ typedef struct DevicePendingPull {
 
 	RefPtr *stagingReadback;
 
+	Bool abandoned;               //Set when the frame that recorded the copies never ran
+	U8 padding[7];
+
 } DevicePendingPull;
 
 TList(DevicePendingPull);

@@ -1256,6 +1256,8 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 	DxCommandAllocator *recordingAllocator = NULL;
 	Bool signalled = false;
+	Bool pullsRecorded = false;
+	Bool executed = false;
 
 	DxCommandQueue queue = deviceExt->queues[EDxCommandQueue_Graphics];
 
@@ -1550,6 +1552,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		const U32 readbacks = GraphicsDevice_claimBreadcrumb(device, GRAPHICS_BREADCRUMB_READBACKS);
 		DxGraphicsDevice_breadcrumb(device, deviceExt, commandBuffer, readbacks, 1, D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_IN);
 
+		pullsRecorded = true;
 		gotoIfError3(clean, GraphicsDeviceRef_flushPendingPulls(deviceRef, &state, e_rr));
 
 		DxGraphicsDevice_breadcrumb(device, deviceExt, commandBuffer, readbacks, 2, D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_OUT);
@@ -1609,7 +1612,10 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 		//End buffer
 
-		gotoIfError3(clean, dxCheck(commandBuffer->lpVtbl->Close(commandBuffer), e_rr));
+		const HRESULT closeRes = device->failEndCommandBuffer ?
+			E_OUTOFMEMORY : commandBuffer->lpVtbl->Close(commandBuffer);
+
+		gotoIfError3(clean, dxCheck(closeRes, e_rr));
 		recordingAllocator = NULL;
 	}
 
@@ -1621,6 +1627,8 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 	if(commandBuffer)
 		queue.queue->lpVtbl->ExecuteCommandLists(queue.queue, 1, (ID3D12CommandList**) &commandBuffer);
+
+	executed = true;
 
 	//Each swapchain remembers this submit, so a resize waits on the frame that used THAT swapchain instead of on
 	//everything submitted since. Stamped before the present, which can fail after the list already executed.
@@ -1684,6 +1692,9 @@ clean:
 	//Its timings were never written, so the slot's next reuse must not resolve them.
 
 	if(!s_uccess) {
+
+		if(pullsRecorded && !executed)
+			GraphicsDevice_abandonPulls(device, device->fifId);
 
 		if(!signalled && DxGraphicsDevice_signalNext(deviceExt, NULL))
 			deviceExt->slotFenceValue[device->fifId] = deviceExt->fenceId;

@@ -589,6 +589,53 @@ extern "C" void Test_graphicsSubmitFailure(oxc::c::Test *t, oxc::c::GraphicsDevi
 				c::Test_assert(t, "retriedUploadIntact", match);
 			}
 		}
+
+		//A pull of a frame whose recording failed after the pull was recorded reports failure, not the ring's bytes.
+
+		{
+			using namespace oxc::c;
+
+			oxc::RefPtr<MemoryStream> abandonSink;
+			U32 *landed = nullptr;
+
+			auto queuePull = [&]() -> Bool {
+				MemoryStreamRef *raw = nullptr;
+
+				if(!MemoryStream_create(
+					sizeof(source) + sizeof(U32), EMemoryStreamFlags_IsWritable,
+					&Platform_instance->types.memoryStream, &raw, &t->err
+				))
+					return false;
+
+				//The stream keeps the callback counter alive even if the recovery wait fails.
+				abandonSink = oxc::RefPtr<MemoryStream>::adopt(raw);
+				landed = (U32*) (abandonSink->data.ptrNonConst + sizeof(source));
+				*landed = 0;
+
+				return DeviceBufferRef_pullRegionStream(
+					buffer.handle(), 0, sizeof(source), abandonSink.handle(), 0, streamPulled, landed, &t->err
+				);
+			};
+
+			if(Test_assert(t, "abandonPull", queuePull())) {
+
+				device->failEndCommandBuffer = true;
+
+				Error abandoned = Error_none();
+				const Bool frameFails = !dev.submit({ &emptyList }, {}, 0, 0, &abandoned);
+
+				device->failEndCommandBuffer = false;
+
+				Test_assert(t, "abandonedFrameFails",
+					frameFails && abandoned.genericError == EGenericError_OutOfMemory &&
+					!abandoned.paramId && !abandoned.errorSubId && !dev.isLost()
+				);
+
+				const Bool resubmitted = dev.submit({ &emptyList }, {}, 0, 0, &t->err);
+				const Bool waited = dev.wait(&t->err);
+				Test_assert(t, "abandonedPullFails", resubmitted && waited && *landed == 0x100);
+			}
+		}
 	}
 
 clean:

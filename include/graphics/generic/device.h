@@ -333,6 +333,11 @@ typedef struct GraphicsDevice {
 	ListDevicePendingPull pendingPulls;                     //Requested but not yet recorded
 	ListDevicePendingPull pullsInFlight[MAX_FRAMES_IN_FLIGHT];
 
+	//Tests only, set directly: the backend's end of recording fails with host out of memory
+
+	Bool failEndCommandBuffer;
+	U8 padding1[7];
+
 	//Graphics constants (globals) accessible by all shaders
 
 	DeviceBufferRef *frameData[MAX_FRAMES_IN_FLIGHT];
@@ -686,6 +691,9 @@ Bool GraphicsDevice_addInFlight(GraphicsDevice *device, RefPtr *resource, const 
 Bool GraphicsDevice_reserveInFlight(GraphicsDevice *device, const Allocator *alloc, Error *e_rr);
 
 Bool GraphicsDevice_clearInFlight(GraphicsDevice *device, U8 fifId, Error *e_rr);        //Gives every reference back
+
+//Marks the pulls of one frame in flight as abandoned: that frame never ran, so they complete as failed.
+void GraphicsDevice_abandonPulls(GraphicsDevice *device, U8 fifId);
 
 //The twin for a message that reports current LOAD rather than a fact about the device. logOnce is right where
 //the first line already says everything and the condition will never change; it is wrong where the useful
