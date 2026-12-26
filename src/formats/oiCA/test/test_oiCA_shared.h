@@ -52,6 +52,7 @@ void Test_CASetData(Test *t);
 void Test_CACompare(Test *t);
 
 void Test_CACombine(Test *t);
+void Test_CACombineEmpty(Test *t);
 
 void Test_CAMixedTree(Test *t);
 void Test_CAStress(Test *t);
