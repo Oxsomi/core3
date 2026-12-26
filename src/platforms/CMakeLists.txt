@@ -28,7 +28,20 @@ file(GLOB_RECURSE platformsSIMDSources CONFIGURE_DEPENDS "simd/${simd}/*.c")
 
 if(UNIX)
 	file(GLOB_RECURSE platformsUnixSources CONFIGURE_DEPENDS "unix/*.c")
+	if(EMSCRIPTEN)
+		# Emscripten's sockets are WebSocket emulation: there is no loopback TCP/UDP under node, so
+		#  the real socket code stays out of the web build and the single stub refuses every call instead.
+		list(FILTER platformsUnixSources EXCLUDE REGEX "/unix/unetwork[.]c$")
+	endif()
 	list(APPEND platformsSources ${platformsUnixSources})
+endif()
+
+if(WIN32 OR EMSCRIPTEN)
+	# Windows (Winsock not wired up) and web (no loopback sockets under node) have no real network
+	#  implementation yet: both build the one stub, which refuses every call.
+	#  The ${platform} glob only covers one folder, so CMake adds the stub here for both.
+	file(GLOB_RECURSE platformsStubSources CONFIGURE_DEPENDS "stub/*.c")
+	list(APPEND platformsSources ${platformsStubSources})
 endif()
 
 add_library(

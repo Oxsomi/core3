@@ -35,6 +35,7 @@
 //                       tracker refuses a free inside a live allocation and keeps one record per address
 //  8. Environment     - UTF-8 round trip, unset and empty, name validation, typed readers, the C++ layer
 //  9. Interrupts      - Platform_deferInterrupts nests, checked with a real SIGINT
+// 10. Network         - address parse/format, TCP and UDP loopback, the poll loop
 //
 //Run in CI, no display, no human interaction required.
 
@@ -2058,6 +2059,8 @@ void Test_platformsWindowDeviceHpp(Test *t);
 
 void Test_platformsWindowStoreHpp(Test *t);
 
+void Test_networkAll(Test *t);
+
 // -- entry point ---------------------------------------------------------------
 
 OXC3_TEST_ENTRY(platforms_interface) {
@@ -2119,6 +2122,8 @@ OXC3_TEST_ENTRY(platforms_interface) {
 	Test_platformsEnvHpp(&t);
 	Test_platformsManagerHpp(&t);
 	Test_platformsWindowSaveHpp(&t);
+
+	Test_networkAll(&t);
 
 	#if _PLATFORM_TYPE == PLATFORM_WEB
 		Test_webStackTraceGeneration(&t);

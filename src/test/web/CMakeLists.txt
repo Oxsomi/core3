@@ -51,6 +51,8 @@ oxc3_add_bundled_test(
 	ENTRY   wtest_main.c
 	SOURCES ${webShaderTestSources}
 	LIBS    OxC3_shader_compiler
+	# The web network tests exercise the stub without loopback sockets.
+	EXCLUDE "/platforms/test/interface/unix/test_network_"
 )
 
 apply_web_link_options(OxC3_wtest)

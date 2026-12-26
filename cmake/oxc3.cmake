@@ -92,6 +92,7 @@ endfunction()
 #       [SHARED]                        # a library the platform loads, instead of an executable it runs
 #       [SOURCES    <files...>]         # suites this platform bundles on top of the shared set
 #       [LIBS       <targets...>]       # the libraries those extra suites test
+#       [EXCLUDE    <regex...>]         # a path matching one of these leaves the shared pick
 #   )
 #
 # The caller keeps what differs per platform: link options, how the module is launched, and any further data
@@ -103,7 +104,7 @@ function(oxc3_add_bundled_test)
 
 	set(options SHARED)
 	set(oneValue TARGET ROOT SELF ENTRY)
-	set(multiValue SOURCES LIBS)
+	set(multiValue SOURCES LIBS EXCLUDE)
 	cmake_parse_arguments(T "${options}" "${oneValue}" "${multiValue}" ${ARGN})
 
 	# A misspelled keyword otherwise vanishes and the function silently does less than the caller asked.
@@ -169,6 +170,13 @@ function(oxc3_add_bundled_test)
 		"${T_ROOT}/platforms/test/interface/*.c"
 		"${T_ROOT}/platforms/test/interface/*.cpp"
 	)
+
+	# A caller may drop folders from the pick above: each EXCLUDE argument is a regex, and a path
+	#  matching any of them leaves the bundle, so a platform can swap a folder for its own.
+
+	foreach(exclude ${T_EXCLUDE})
+		list(FILTER bundledSources EXCLUDE REGEX "${exclude}")
+	endforeach()
 
 	# The math consumer test is its own project with its own main() (types/math/test/consumer), not a suite.
 
