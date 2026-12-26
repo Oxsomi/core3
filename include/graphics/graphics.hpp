@@ -995,8 +995,8 @@ namespace oxc {
 
 				c::ListAttachmentInfo colorList{};
 
-				if(colorCount)
-					(void) c::ListAttachmentInfo_createRefConst(colors, colorCount, &colorList, nullptr);
+				if(colorCount && !c::ListAttachmentInfo_createRefConst(colors, colorCount, &colorList, e_rr))
+					return CommandRender(nullptr);
 
 				if(!c::CommandListRef_startRenderExt(list, offset, size, &colorList, depthStencil, e_rr))
 					return CommandRender(nullptr);
@@ -1418,11 +1418,11 @@ namespace oxc {
 				c::ListTransition transitionList{};
 				c::ListCommandScopeDependency depList{};
 
-				if(transitionCount)
-					(void) c::ListTransition_createRefConst(transitions, transitionCount, &transitionList, nullptr);
+				if(transitionCount && !c::ListTransition_createRefConst(transitions, transitionCount, &transitionList, e_rr))
+					return CommandScope(nullptr);
 
-				if(depCount)
-					(void) c::ListCommandScopeDependency_createRefConst(deps, depCount, &depList, nullptr);
+				if(depCount && !c::ListCommandScopeDependency_createRefConst(deps, depCount, &depList, e_rr))
+					return CommandScope(nullptr);
 
 				const c::CharString n = scopeName ? name(scopeName) : c::CharString{};
 
