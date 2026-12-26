@@ -1162,3 +1162,68 @@ function(oxc3_add_test_command)
 	endif()
 
 endfunction()
+
+# ROOT, CONFIG and LAYERS are relative to the source directory, REPORT to the binary directory.
+
+function(oxc3_add_style_check)
+
+	cmake_parse_arguments(PARSE_ARGV 0 SC "" "NAME;ROOT;CONFIG;LAYERS;REPORT" "")
+
+	if(SC_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "oxc3_add_style_check: unrecognized arguments: ${SC_UNPARSED_ARGUMENTS}")
+	endif()
+
+	if(SC_KEYWORDS_MISSING_VALUES)
+		message(FATAL_ERROR "oxc3_add_style_check: arguments missing a value: ${SC_KEYWORDS_MISSING_VALUES}")
+	endif()
+
+	if(NOT SC_NAME)
+		message(FATAL_ERROR "oxc3_add_style_check: 'NAME' argument required.")
+	endif()
+
+	if(NOT SC_ROOT)
+		message(FATAL_ERROR "oxc3_add_style_check: 'ROOT' argument required.")
+	endif()
+
+	cmake_path(ABSOLUTE_PATH SC_ROOT BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
+	if(NOT IS_DIRECTORY "${SC_ROOT}")
+		message(FATAL_ERROR "oxc3_add_style_check: 'ROOT' folder not present.")
+	endif()
+
+	find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+	if(EXISTS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/style/check_style.py")
+		set(styleDir "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/style")
+	else()
+		set(styleDir "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/tools")
+	endif()
+
+	set(styleCmd "${Python3_EXECUTABLE}" "${styleDir}/check_style.py" "${SC_ROOT}" --no-todo-report)
+
+	if(SC_CONFIG)
+		cmake_path(ABSOLUTE_PATH SC_CONFIG BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+		list(APPEND styleCmd --config "${SC_CONFIG}")
+	endif()
+
+	if(SC_LAYERS)
+		cmake_path(ABSOLUTE_PATH SC_LAYERS BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+		list(APPEND styleCmd --layers "${SC_LAYERS}")
+	endif()
+
+	if(SC_REPORT)
+		cmake_path(ABSOLUTE_PATH SC_REPORT BASE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+		list(APPEND styleCmd --report "${SC_REPORT}")
+	endif()
+
+	add_custom_target(${SC_NAME}
+		COMMAND ${CMAKE_COMMAND} -E echo "-- Running style check ${SC_NAME}..."
+		COMMAND ${styleCmd}
+		WORKING_DIRECTORY "${SC_ROOT}"
+		COMMENT "Style check ${SC_NAME}"
+		VERBATIM
+	)
+
+	add_test(NAME ${SC_NAME} COMMAND ${styleCmd} WORKING_DIRECTORY "${SC_ROOT}")
+
+endfunction()

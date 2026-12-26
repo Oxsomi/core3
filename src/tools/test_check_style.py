@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Accepted and rejected examples for the mechanical C/C++ spacing checks."""
 
+import json
 import os
 import re
 import subprocess
@@ -514,6 +515,97 @@ class SpacingTests(unittest.TestCase):
 
 
 
+class SourceLimitsTests(unittest.TestCase):
+
+    def check(self, source, **options):
+        return [(issue.rule, issue.line) for issue in check_style.source_issues(
+            options.pop("path", "src/app/main.cpp"), source, **options
+        )]
+
+    def test_limit_boundaries(self):
+        params = ", ".join("U32 p%d" % i for i in range(6))
+        for rule, limit, content in (
+            ("fileLines", 400, lambda n: "//line\n" * n),
+            ("headerLines", 200, lambda n: "//line\n" * n),
+            ("functionLines", 60, lambda n: "void run() {\n" + "\tstep();\n" * (n - 2) + "}\n"),
+            ("parameters", 6, lambda n: "Bool f(%s%s, Allocator alloc, Error *e_rr) {}" % (
+                params, ", U32 extra" if n > 6 else ""
+            )),
+            ("classMembers", 16, lambda n: "class T {\n" + "U32 field{};\n" * n + "};"),
+        ):
+            for count in (limit, limit + 1):
+                with self.subTest(rule=rule, count=count):
+                    limits = {rule: limit, "parametersIgnore": ["Allocator", "Error"]}
+                    path = "src/a.h" if rule == "headerLines" else "src/a.cpp"
+                    self.assertEqual(self.check(content(count), limits=limits, path=path),
+                                     [(rule, 1)] if count > limit else [])
+
+    def test_declaration_context(self):
+        limits = {"functionLines": 2, "classMembers": 2, "parameters": 1}
+        for source, expected in (
+            ("struct T { U32 a, b; void f() {} using Index = U32; };", []),
+            ("struct T { U32 a, b, c; };", [("classMembers", 1)]),
+            ("template<typename T> struct X { U32 a, b, c; };", [("classMembers", 1)]),
+            ("template<typename T> struct X { void f() {\n1;\n2;\n} };", [("functionLines", 1)]),
+            ("union U { U32 a; F32 b; U16 c; };", [("classMembers", 1)]),
+            ("template<typename T = int> void f() {\n1;\n2;\n}", [("functionLines", 1)]),
+            ("template<class T = Pair<int, int>> void f(T a, T b) {}", [("parameters", 1)]),
+            ("template<int N = (1 << 2)> struct X { U32 a, b; };", []),
+            ("class T {\nBool run() const noexcept {\nreturn true;\n}\n};", [("functionLines", 2)]),
+            ("struct X { Pair<int, int> p; U32 v; };", []),
+            ("void f(Pair<int, int> p) {}", []),
+            ("void f(U32 a, U32 b = make(Allocator())) {}", [("parameters", 1)]),
+            ("auto ambiguous = make() ? X{} : X{};", []),
+            ("struct alignas(16) S { U32 a, b, c; };", [("classMembers", 1)]),
+            ("struct S { _Alignas(16) U32 a, b, c; };", [("classMembers", 1)]),
+            ("__declspec(noinline) void f(int a, int b) {}", [("parameters", 1)]),
+            ("struct S { void operator()(int a, int b) {} };", [("parameters", 1)]),
+            ("struct S { Bool operator==(const S &o) {\nreturn true;\n} };", [("functionLines", 1)]),
+            ("struct S { U32 a, b; S &operator=(const S &o) = default; };", []),
+            ('extern "C" void f() {};', [("braceSemicolon", 1)]),
+            ("struct A { void run() {}; };", []),
+            ("extern int f(int a, int b) {}", [("parameters", 1)]),
+            ("void run(void (*callback)(int, int)) { auto f = [](int a, int b) {}; }", []),
+            ("void run() {\n\tauto f = []() { return 1; };\n}", [("functionLines", 1)]),
+            ("#define F(a,b) { a; b; }\n//void f() {\n", []),
+            ("struct X {}; auto f = []() {}; namespace N { void run() {}; }", [("braceSemicolon", 1)]),
+            ("namespace N { void run() { const char *s = \"};\"; } }", []),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(self.check(source, limits={**limits, "parametersIgnore": ["Allocator"]},
+                                            brace_semicolon=True), expected)
+        self.assertEqual(self.check("void run() {};"), [])
+
+    def test_layer_graph(self):
+        with tempfile.TemporaryDirectory() as root:
+            for name in ("app", "base", "gpu", "view"):
+                os.makedirs(os.path.join(root, "src", name))
+            path = os.path.join(root, "modules.txt")
+            with open(path, "w", encoding="ascii") as output:
+                output.write("app: view | types\nview: base | graphics\nbase: | types\ngpu: base | graphics\n")
+            layers = check_style.load_layers(path, root)
+            for name, allowed in (
+                ("app/a.h", True), ("view/v.h", True), ("base/b.h", True), ("types/t.h", True),
+                ("local.h", True), ("gpu/g.h", False), ("graphics/g.h", False), ("../gpu/g.h", False),
+                ("..\\gpu\\g.h", False), ("../base/b.h", True), ("./nested/local.h", True), ("nested/local.h", False)
+            ):
+                source = '/*\n#include "gpu/g.h"\n*/\n#include "%s"\n' % name
+                for file in ("src/app/main.cpp", "include/app/app.hpp"):
+                    with self.subTest(name=name, file=file):
+                        self.assertEqual(self.check(source, path=file, layers=layers), [] if allowed else [("layers", 4)])
+            self.assertEqual(self.check("", path="src/absent/a.cpp", layers=layers), [("layers", 1)])
+            for row, error in (
+                ("app: absent |", "unknown dependency 'absent' of 'app'"), ("app: app |", "dependency cycle at 'app'"),
+                ("app: view |\nview: app |", "dependency cycle at 'app'"), ("app: |\napp: |", ":2: duplicate module 'app'"),
+                ("absent: |", ":1: missing directory src/absent"), ("app: base", ":1: expected module: dependencies")
+            ):
+                with self.subTest(row=row):
+                    with open(path, "w", encoding="ascii") as output:
+                        output.write(row)
+                    with self.assertRaisesRegex(ValueError, error):
+                        check_style.load_layers(path, root)
+
+
 class CmakeCommentSpaceTests(unittest.TestCase):
     """Accepted and rejected examples for the CMake comment-space check (rule 22)."""
 
@@ -593,6 +685,235 @@ class CmakeCommentSpaceTests(unittest.TestCase):
             if os.path.exists(path):
                 os.remove(path)
             os.rmdir(directory)
+
+
+class ProjectConfigTests(unittest.TestCase):
+    """--config and --report: a project built on OxC3 checks its own folders."""
+
+    ACME = ["Copyright (C) 2026 ACME", "No warranty; see the project license."]
+    CONFIG = json.dumps({"extensions": [".c", ".py", ".hlsl"], "banner": {"file": "acme_banner.txt"},
+                         "pathComment": {"strip": ["src/"]}})
+
+    def write_tree(self, directory, files):
+        """Write {relative path: text} under directory."""
+        for rel, text in files.items():
+            path = os.path.join(directory, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="ascii", newline="\n") as f:
+                f.write(text)
+
+    def run_checker(self, directory, *extra):
+        """Run the checker over directory and return (exit code, combined output)."""
+        command = [sys.executable, check_style.__file__, directory, "--no-todo-report"] + list(extra)
+        result = subprocess.run(command, cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                universal_newlines=True, check=False)
+        return result.returncode, result.stdout
+
+    def clean(self, rel, banner=None, body=None):
+        """A file that passes every rule: banner, blank line, path comment, tab body, single EOF newline."""
+        banner = banner or check_style.LICENSE_LINES
+        marker = "# " if rel.endswith(".py") else "//"
+        path = rel[len("src/"):] if rel.startswith("src/") else rel
+        if body is None:
+            body = "def main():\n\tpass\n" if rel.endswith(".py") else "int main(void)\n{\n\treturn 0;\n}\n"
+        return "".join(marker + line + "\n" for line in banner) + "\n" + marker + path + "\n\n" + body
+
+    def assertFixture(self, files, code, rules, needle=None, config=None):
+        """Run the ACME config over a fixture tree; check exit code, the fired rules and one message."""
+        with tempfile.TemporaryDirectory() as d:
+            self.write_tree(d, dict({"acme_banner.txt": "\n".join(self.ACME) + "\n",
+                                     "style.json": config or self.CONFIG}, **files))
+            result = self.run_checker(d, "--config", "style.json", "--report", "report.json")
+            self.assertEqual(result[0], code, result[1])
+            with open(os.path.join(d, "report.json"), encoding="ascii") as f:
+                report = json.load(f)
+            self.assertEqual(sorted(report), rules)
+            if needle:
+                self.assertIn(needle, result[1])
+            return report
+
+    def test_limit_options(self):
+        with tempfile.TemporaryDirectory() as root:
+            def run(config, layers="app: | types"):
+                self.write_tree(root, {"style.json": json.dumps(config), "modules.txt": layers})
+                return self.run_checker(root, "--config", "style.json", "--layers", "modules.txt",
+                                        "--report", "report.json")
+
+            path = "src/app/main.cpp"
+            header = "src/app/model.hpp"
+            self.write_tree(root, {
+                path: self.clean(path, self.ACME, '#include "gpu/gpu.hpp"\n\nvoid f(int a, int b) {\n};\n'),
+                header: self.clean(header, self.ACME, "#pragma once\n\nstruct X { int a, b; };\n"),
+                "acme_banner.txt": "\n".join(self.ACME)
+            })
+            for options, key in (
+                ({"limits": []}, "limits"), ({"limits": {"fileLines": True}}, "limits.fileLines"),
+                ({"limits": {"parameters": 0}}, "limits.parameters"), ({"limits": {"typo": 1}}, "limits.typo"),
+                ({"limits": {"parametersIgnore": "Error"}}, "limits.parametersIgnore"),
+                ({"braceSemicolon": 1}, "braceSemicolon")
+            ):
+                with self.subTest(key=key):
+                    code, output = run(options)
+                    self.assertEqual((code, key in output), (2, True))
+            code, output = run({}, "app: missing |")
+            self.assertEqual((code, "unknown dependency 'missing' of 'app'" in output), (2, True))
+            limits = {"fileLines": 5, "headerLines": 5, "functionLines": 1, "parameters": 1, "classMembers": 1}
+            config = {"banner": {"file": "acme_banner.txt"}, "limits": limits, "braceSemicolon": True}
+            code, output = run(config)
+            self.assertEqual((code, "line 6: [layers]" in output), (1, True))
+            config["severity"] = {key: "report" for key in (*limits, "layers", "braceSemicolon")}
+            code, output = run(config)
+            self.assertEqual(code, 0, output)
+            with open(os.path.join(root, "report.json"), encoding="ascii") as report:
+                cpp_rules = ("fileLines", "layers", "functionLines", "parameters", "braceSemicolon")
+                expected = {key: {path: 1} for key in cpp_rules}
+                expected.update({key: {header: 1} for key in ("headerLines", "classMembers")})
+                self.assertEqual(json.load(report), expected)
+
+    def test_default_output_unchanged(self):
+        """Without --config the output is the default run: same header, same rules, same wording."""
+        with tempfile.TemporaryDirectory() as d:
+            self.write_tree(d, {"src/app/main.c": self.clean("src/app/main.c")})
+            code, out = self.run_checker(d)
+            self.assertEqual(code, 0)
+            expected = ("Scanning <root>\n  extensions     : .c, .cpp, .h, .hpp, .inc\n"
+                        "  max line length: 128\n  warn cap/file  : 20\n\nStyle check passed.\n")
+            self.assertEqual(out.replace(d, "<root>"), expected)
+
+    def test_config_refusals(self):
+        rows = [
+            ("unknown key", '{"pathComment": {"strip": []}, "colour": "blue"}', "unknown key 'colour'"),
+            ("missing banner file", '{"banner": {"file": "absent.txt"}}',
+             "missing file for key 'banner.file': 'absent.txt'"),
+            ("outside banner", '{"banner": {"file": "../outside.txt"}}', "inside the scanned root"),
+            ("bad regex", '{"banned": [{"name": "getenv", "pattern": "(", "message": "no"}]}',
+             "banned row 'getenv' has a bad regex"),
+            ("message not a string", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": 5}]}',
+             "'banned[0].message' must be a string"),
+            ("message named field", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "use {x}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message unpaired brace", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message two empty fields", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{} {}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message mixed field forms", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{} {0}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message field with spec", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{0:4}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message empty spec", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{0:}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("message bare empty spec", '{"banned": [{"name": "getenv", "pattern": "getenv", "message": "{:}"}]}',
+             "'banned[0].message' has an invalid placeholder"),
+            ("bannedBuiltin not an object", '{"bannedBuiltin": []}',
+             "'bannedBuiltin' must be an object of built-in row id to true or false"),
+            ("bannedBuiltin unknown id", '{"bannedBuiltin": {"B99": false}}', "unknown key 'bannedBuiltin.B99'"),
+            ("bannedBuiltin not a bool", '{"bannedBuiltin": {"B1": 1}}', "'bannedBuiltin.B1' must be true or false"),
+            ("severity unknown rule", '{"severity": {"typo": "report"}}', "unknown rule 'severity.typo'"),
+            ("severity unknown level", '{"severity": {"B1": "warn"}}', "'severity.B1' must be 'error' or 'report'"),
+            ("pathComment unknown key", '{"pathComment": {"prefix": []}}', "unknown key 'pathComment.prefix'"),
+            ("banned row without a name", '{"banned": [{"pattern": "x"}]}', "banned row 0 needs a 'name'"),
+            ("banned row without a pattern", '{"banned": [{"name": "x"}]}', "banned row 'x' needs a 'pattern'"),
+            ("empty banner file", '{"banner": {"file": "empty.txt"}}', "empty file for key 'banner.file': 'empty.txt'"),
+            ("banned name of a built-in rule", '{"banned": [{"name": "B1", "pattern": "x"}]}',
+             "banned row 'B1' reuses the name of another rule"),
+        ]
+        for name, config, message in rows:
+            with self.subTest(name):
+                with tempfile.TemporaryDirectory() as d:
+                    files = {"style.json": config, "empty.txt": "", "src/app/main.c": self.clean("src/app/main.c")}
+                    self.write_tree(d, files)
+                    code, out = self.run_checker(d, "--config", "style.json")
+                    self.assertEqual(code, 2, out)
+                    self.assertIn(message, out)
+
+    def test_fix_indentation_refuses_config(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.write_tree(d, {"style.json": "{}"})
+            code, out = self.run_checker(d, "--config", "style.json", "--fix-indentation")
+            self.assertEqual(code, 2, out)
+            self.assertIn("--fix-indentation runs over the default extensions only", out)
+
+    def test_banner(self):
+        changed = self.clean("src/app/changed.c", banner=self.ACME).replace("license", "licence")
+        rows = [
+            ("match", {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME)}, 0, [], None),
+            ("changed line", {"src/app/changed.c": changed}, 1, ["banner"], "mismatch at expected line 2"),
+            ("hash banner for .py", {"src/app/main.py": self.clean("src/app/main.py", banner=self.ACME)}, 0, [], None),
+        ]
+        for name, files, code, rules, needle in rows:
+            with self.subTest(name):
+                self.assertFixture(files, code, rules, needle)
+
+    def test_path_comment(self):
+        wrong = self.clean("src/app/wrong.c", banner=self.ACME).replace("//app/wrong.c", "//wrong.c")
+        tight = self.clean("src/app/tight.py", banner=self.ACME).replace("# app/tight.py", "#app/tight.py")
+        rows = [
+            ("right", {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME)}, 0, [], None),
+            ("wrong", {"src/app/wrong.c": wrong}, 1, ["pathComment"], "file-path comment mismatch"),
+            ("python", {"src/app/main.py": self.clean("src/app/main.py", banner=self.ACME)}, 0, [], None),
+            ("python without a space", {"src/app/tight.py": tight}, 1, ["pathComment"], "'# app/tight.py'"),
+        ]
+        for name, files, code, rules, needle in rows:
+            with self.subTest(name):
+                self.assertFixture(files, code, rules, needle)
+
+    def test_banned_rows(self):
+        getenv = {"name": "getenv", "pattern": "\\bgetenv\\s*\\(",
+                  "message": "use the platform env API, not {}", "allowedIn": ["src/platform/"]}
+        config = json.dumps({**json.loads(self.CONFIG), "banned": [getenv]})
+        body = 'int main(void)\n{\n\tchar *path = getenv("HOME");\n\treturn path != 0;\n}\n'
+        python = "def main():\n\treturn 7 // 2, {}\n"
+        called = python.format('getenv("HOME")')
+        mentioned = python.format("0  # not getenv(name)")
+        rows = [
+            ("python after a division", {"src/app/main.py": self.clean("src/app/main.py", self.ACME, called)},
+             1, ["getenv"], "platform env API"),
+            ("python comment", {"src/app/main.py": self.clean("src/app/main.py", self.ACME, mentioned)}, 0, [], None),
+            ("outside allowedIn", {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body=body)},
+             1, ["getenv"], "platform env API"),
+            ("inside allowedIn", {"src/platform/env.c": self.clean("src/platform/env.c", banner=self.ACME, body=body)},
+             0, [], None),
+        ]
+        for name, files, code, rules, needle in rows:
+            with self.subTest(name):
+                self.assertFixture(files, code, rules, needle, config)
+        braces = json.dumps({**json.loads(self.CONFIG), "banned": [{**getenv, "message": "{{{0}}} {0}"}]})
+        self.assertFixture({"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body=body)},
+                           1, ["getenv"], "{getenv} getenv", braces)
+
+    def test_banned_builtin_off(self):
+        body = 'int main(void)\n{\n\tvoid *p = malloc(4);\n\treturn p != 0;\n}\n'
+        files = {"src/app/heap.c": self.clean("src/app/heap.c", banner=self.ACME, body=body)}
+        self.assertFixture(files, 1, ["B1"], "raw allocator")
+        config = json.dumps({**json.loads(self.CONFIG), "bannedBuiltin": {"B1": False}})
+        self.assertFixture(files, 0, [], None, config)
+
+    def test_hlsl_gets_text_rules_not_spacing(self):
+        body = "float4 shade(float2 uv)\n{\n\treturn (float)uv.x; \n}\n"   # a cast-spacing hit and a trailing space
+        self.assertFixture({"src/shade/main.hlsl": self.clean("src/shade/main.hlsl", banner=self.ACME, body=body)},
+                           1, ["trailingWhitespace"], "trailing space")
+
+    def test_severity_report_only(self):
+        body = "int main(void)\n{\n\treturn 0;  \n}\n"   # one trailing whitespace, no other violation
+        files = {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body=body)}
+        self.assertFixture(files, 1, ["trailingWhitespace"], "trailing space")
+        config = json.dumps({**json.loads(self.CONFIG), "severity": {"trailingWhitespace": "report"}})
+        report = self.assertFixture(files, 0, ["trailingWhitespace"], "Style check passed", config)
+        self.assertEqual(report, {"trailingWhitespace": {"src/app/main.c": 1}})
+        capped = {"src/app/main.c": self.clean("src/app/main.c", banner=self.ACME, body="int x;  \n" * 25)}
+        report = self.assertFixture(capped, 0, ["trailingWhitespace"], "warning limit reached", config)
+        self.assertEqual(report["trailingWhitespace"]["src/app/main.c"], 25)
+        capped["src/app/main.c"] += "void *p = malloc(4);\n"
+        self.assertFixture(capped, 1, ["B1", "trailingWhitespace"], "raw allocator", config)
+
+    def test_ignore_cmake_file(self):
+        config = json.dumps({**json.loads(self.CONFIG), "ignore": ["generated.cmake"]})
+        self.assertFixture({"generated.cmake": "#missing space\n"}, 0, [], config=config)
+
+    def test_long_banner(self):
+        banner = ["Line " + str(i) for i in range(31)]
+        files = {"acme_banner.txt": "\n".join(banner), "src/app/main.c": self.clean("src/app/main.c", banner)}
+        self.assertFixture(files, 0, [])
 
 
 if __name__ == "__main__":
