@@ -451,6 +451,7 @@ CAHandle CAFile_add(
 ) {
 	Bool s_uccess = true;
 	CAHandle result = CAHandle_Invalid;
+	U64 rowAt = U64_MAX, contentAt = U64_MAX;        //Removed again if the add fails
 
 	if (!caFile || !name)
 		retError(clean, Error_nullPointer(!caFile ? 0 : 2, "CAFile_add()::caFile and name are required"));
@@ -506,9 +507,11 @@ CAHandle CAFile_add(
 
 		CAFileInfo fi = CAFileInfo_create(parentId, time);
 		gotoIfError3(clean, ListCAFileInfo_insert(&caFile->files, insertAt, fi, alloc, e_rr));
+		rowAt = insertAt;
 
 		Buffer empty = Buffer_createNull();
 		gotoIfError3(clean, DLFile_insertEntry(&caFile->content, insertAt, &empty, alloc, e_rr));
+		contentAt = insertAt;
 
 		//File names live after all folder names; insert at folders.length + insertAt
 
@@ -550,6 +553,7 @@ CAHandle CAFile_add(
 		};
 
 		gotoIfError3(clean, ListCAFolderInfo_insert(&caFile->folders, insertAt, fi, alloc, e_rr));
+		rowAt = insertAt;
 		par = &caFile->folders.ptrNonConst[parentId];
 
 		//Folder name lives at index insertAt in the names DLFile
@@ -588,6 +592,19 @@ CAHandle CAFile_add(
 	++caFile->version;
 
 clean:
+
+	if (!s_uccess) {
+
+		if(contentAt != U64_MAX)
+			DLFile_remove(&caFile->content, contentAt, alloc, NULL);
+
+		if(rowAt != U64_MAX && isFile)
+			ListCAFileInfo_erase(&caFile->files, rowAt, NULL);
+
+		else if(rowAt != U64_MAX)
+			ListCAFolderInfo_erase(&caFile->folders, rowAt, NULL);
+	}
+
 	return s_uccess ? result : CAHandle_Invalid;
 }
 
