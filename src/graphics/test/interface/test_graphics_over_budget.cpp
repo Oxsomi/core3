@@ -63,11 +63,11 @@ namespace {
 		return (device->blockSizeGpu > device->blockSizeCpu ? device->blockSizeGpu : device->blockSizeCpu) / 2;
 	}
 
-	//The block of a buffer sits in video memory (bit 0 of its allocationTypeExt, on both backends)
+	//The block of a buffer sits in video memory
 
 	Bool overBudgetLocal(Device &dev, const oxc::gfx::DeviceBuffer &buffer) {
 		const DeviceMemoryBlock &block = deviceOf(dev.handle())->allocator.blocks.ptr[buffer.data()->resource.blockId];
-		return block.allocationTypeExt & 1;
+		return block.isVideoMemory;
 	}
 
 	I64 overBudgetHolds(Device &dev) {

@@ -557,7 +557,7 @@ extern "C" void Test_graphicsHostMemory(Test *t, GraphicsDeviceRef *deviceRef) {
 }
 
 //Where the memory of a HostMemory and a HostMemoryRead buffer lives, from the block each one got.
-//Its allocationTypeExt tells video memory (bit 0, both backends) from shared memory, and on Vulkan the memory type's
+//Its isVideoMemory tells video memory from shared memory, and on Vulkan its allocationTypeExt has the memory type's
 // host cached bit (bit 3).
 //Each one has a block of its own whatever its size, since shared blocks hold neither; at 4 bytes (below the driver's
 // alignment, 64 on lavapipe) that block holds one allocation at offset 0, so it asks for no alignment.
@@ -590,8 +590,8 @@ extern "C" void Test_graphicsHostPlacement(Test *t, GraphicsDeviceRef *deviceRef
 		Test_assert(t, "hostPlacementPlainDedicated", plainBlock.isDedicated);
 
 		if(dedicated) {
-			Test_assert(t, "hostPlacementReadHost", !(readBlock.allocationTypeExt & 1));
-			Test_assert(t, "hostPlacementPlainHost", !(plainBlock.allocationTypeExt & 1));
+			Test_assert(t, "hostPlacementReadHost", !readBlock.isVideoMemory);
+			Test_assert(t, "hostPlacementPlainHost", !plainBlock.isVideoMemory);
 		}
 
 		//The CPU's view exists exactly where the memory is cached

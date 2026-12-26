@@ -10,6 +10,19 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      full:
+        description: Build from scratch and run every suite, as the nightly does
+        type: boolean
+        default: false
+      fresh:
+        description: Also empty the Conan cache first, so dxc and the rest build from source
+        type: boolean
+        default: false
+      measure_memory:
+        description: Show the memory used while building
+        type: boolean
+        default: false
 
 # Every job here can only read: a self-hosted machine holds the token for as long as the job runs.
 
@@ -23,9 +36,10 @@ permissions:
 
 jobs:
 
-  # The suites that need no device give the same result on every card, so they run once, here, and the GPU suites
-  # are handed off. Some of them could not run from a hand off anyway: the consumer suite compiles and the build
-  # options suite configures while they run, and the audio suites load OpenAL out of the Conan cache.
+  # The GPU suites are handed off to the cards. The others need no device and linux.yml runs them on every push, from the
+  # same flags and compiler, so here they only run in the nightly's full run.
+  # That's in the build and not on a card: some couldn't run from a hand off, since the consumer suite compiles and the
+  # build options suite configures while they run, and the audio suites load OpenAL out of the Conan cache.
 
   build:
     uses: ./.github/workflows/_build.yml
@@ -34,11 +48,10 @@ jobs:
       runner: '["self-hosted", "linux", "linux-build"]'
       os: linux
       self_hosted: true
-      # The image is ubuntu-latest's Ubuntu and gcc, and this builds what linux.yml builds with the same flags, so
-      # that job's cache already holds every package and dxc doesn't build from source here.
-      cache_runner: ubuntu-latest
       build_flags: '-o cliGraphics=False'
-      ctest_flags: '-ctest_exclude_labels gpu'
+      ctest_flags: ${{ inputs.full && '-ctest_exclude_labels gpu' || '-ctest_stage build' }}
+      fresh: ${{ inputs.fresh == true }}
+      measure_memory: ${{ inputs.measure_memory == true }}
       graphics_validation: true
       python_cmd: python3
       # Per repository, since other repositories share the machine, and per run attempt, so a rerun neither reads

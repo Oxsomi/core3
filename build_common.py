@@ -27,6 +27,10 @@ same code path as a normal host build.
 """
 
 import ast
+import collections
+import concurrent.futures
+import functools
+import gzip
 import hashlib
 import json
 import os
@@ -38,10 +42,17 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+import uuid
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
 
-HASH_CACHE_FILE = os.path.join(ROOT, ".dep_hashes.json")
+# Which dependencies are in the conan cache already, so an unchanged one isn't even asked about.
+# It sits beside that cache rather than in the checkout, since it has to outlive a clean checkout and go with the cache.
+# One per checkout, because two of them can have different recipes.
+
+CONAN_HOME = os.environ.get("CONAN_HOME") or os.path.join(os.path.expanduser("~"), ".conan2")
+HASH_CACHE_FILE = os.path.join(CONAN_HOME, f"oxc3_deps_{hashlib.sha256(ROOT.encode()).hexdigest()[:12]}.json")
 
 ALL_MODES = [ "Release", "Debug", "RelWithDebInfo", "MinSizeRel" ]
 
@@ -377,6 +388,9 @@ def ensureCompilerOnPath(exe):
 	if resolved:
 		os.environ["PATH"] = os.path.dirname(resolved) + os.pathsep + os.environ.get("PATH", "")
 
+# Once per compiler: asking conan for its versions starts it, and that takes seconds on Windows.
+
+@functools.lru_cache(None)
 def verifyHostCompiler(compiler, system):
 	"""Fail early when the profile can't describe this machine.
 
@@ -501,6 +515,37 @@ def visualStudioNinjaConf(compiler):
 		sys.exit(1)
 
 	return f'-c tools.microsoft.msbuild:installation_path="{install}" '
+
+# MSBuild builds one project at a time unless it's told a number, and a project is one library or one suite.
+# /MP doesn't make up for that, since it only spreads the files inside a project.
+
+def msbuildConf():
+	return f"-c tools.microsoft.msbuild:max_cpu_count={os.cpu_count()} " if hostSystem() == "Windows" else ""
+
+def msbuildEnv(env = None):
+	"""The environment for a command that may run MSBuild. Unchanged on any other system."""
+
+	if hostSystem() != "Windows":
+		return env
+
+	env = dict(os.environ if env is None else env)
+
+	# MSBuild keeps its worker nodes alive after a build so the next one can reuse them, and they hold
+	# handles on the .tlog files of every project they touched.
+	# A build that aborts leaves them behind, and the next build then cannot delete a tlog it owns
+	# (MSB3061: being used by another process) until they time out on their own.
+	# Each build here configures and builds afresh, so reuse saves nothing worth that.
+
+	env["MSBUILDDISABLENODEREUSE"] = "1"
+
+	# Projects in parallel (msbuildConf) times files in parallel (/MP) would start cores * cores compilers.
+	# With these, MSBuild hands out the compilers itself and holds all projects together to one per core.
+	# MSBuild reads environment variables as properties.
+
+	env["UseMultiToolTask"] = "true"
+	env["EnforceProcessCountAcrossBuilds"] = "true"
+
+	return env
 
 def hostProfileArgs(mode, compiler = None):
 	p = hostProfileForMode(mode, compiler)
@@ -663,10 +708,27 @@ def hostToolOptionArgs():
 
 SHARED_RECIPES = ( "packages/sanitizers", )
 
+@functools.lru_cache(None)
+def profileCompilerVersion(profilePath):
+	"""The version a host profile will detect, which its text doesn't name but every package id depends on.
+
+	Empty for the profile of a cross build, whose compiler isn't one of the host's.
+	"""
+
+	parts    = os.path.basename(profilePath).split("_")
+	compiler = parts[1] if len(parts) > 1 else ""
+	exe      = PROFILE_COMPILER_EXE.get(( hostSystem(), compiler ))
+
+	try:
+		return detectedCompilerVersion(exe, compiler) or "" if exe else ""
+	except subprocess.TimeoutExpired:
+		return ""
+
 def hashPackage(packagePath, profilePath, mode):
 
 	h = hashlib.sha256()
 	h.update(mode.encode())
+	h.update(profileCompilerVersion(profilePath).encode())
 
 	if os.path.isfile(profilePath):
 		with open(profilePath, "rb") as f:
@@ -720,15 +782,31 @@ def exportSharedRecipes():
 
 def loadHashCache():
 
-	if os.path.isfile(HASH_CACHE_FILE):
-		with open(HASH_CACHE_FILE, "r") as f:
-			return json.load(f)
+	if not os.path.isfile(HASH_CACHE_FILE):
+		return {}
 
-	return {}
+	# Without the hashes conan is only asked about every package again, so a damaged file isn't worth failing over.
+
+	try:
+		with open(HASH_CACHE_FILE, "r") as f:
+			cache = json.load(f)
+	except ValueError:
+		cache = None
+
+	return cache if isinstance(cache, dict) else {}
 
 def saveHashCache(cache):
-	with open(HASH_CACHE_FILE, "w") as f:
+
+	os.makedirs(CONAN_HOME, exist_ok=True)
+
+	# Renamed into place, since a CI job can be cancelled halfway and the next one would then read half a file.
+
+	staging = HASH_CACHE_FILE + ".tmp"
+
+	with open(staging, "w") as f:
 		json.dump(cache, f, indent=2)
+
+	os.replace(staging, HASH_CACHE_FILE)
 
 def pruneDeadGenerators(buildDir):
 	"""Drop CMakeDeps files pointing at a package folder that is no longer in the conan cache.
@@ -791,7 +869,10 @@ def conanCreateIfChanged(packagePath, profile, mode, profileArgs, cache, key=Non
 		print(f"-- Skipping {packagePath} ({mode}), unchanged")
 		return
 
-	run(f"conan create \"{resolved}\" {profileArgs} {options} -s build_type={mode} --build=missing", cwd=ROOT)
+	run(
+		f"conan create \"{resolved}\" {profileArgs} {msbuildConf()}{options} -s build_type={mode} --build=missing",
+		cwd=ROOT, env=msbuildEnv()
+	)
 
 	cache[key] = currentHash
 
@@ -1125,6 +1206,57 @@ def handoffMembers(testDir, mode):
 
 	return sorted(os.path.relpath(member, ROOT) for member in members)
 
+class ParallelGzip:
+	"""A file to write to that gzips on every core, since packing a build on one is slower than compiling a small change.
+
+	Each chunk becomes a gzip member of its own. Those one after another are a normal .gz file, for tarfile too.
+	"""
+
+	CHUNK = 4 << 20
+
+	def __init__(self, file):
+		self.file    = file
+		self.cores   = os.cpu_count() or 1
+		self.pool    = concurrent.futures.ThreadPoolExecutor(self.cores)		# zlib runs without Python's lock
+		self.pending = collections.deque()
+		self.buffer  = bytearray()
+		self.written = 0
+
+	def __enter__(self):
+		return self
+
+	def __exit__(self, kind, *_):
+
+		with self.pool:
+
+			if kind is None:
+				self.submit(self.buffer)
+				self.drain(0)
+
+	# Level 1 already more than halves the binaries; the higher levels take several times as long for a few percent more.
+
+	def submit(self, data):
+		self.pending.append(self.pool.submit(gzip.compress, bytes(data), 1))
+
+	def drain(self, left):
+		while len(self.pending) > left:
+			self.file.write(self.pending.popleft().result())
+
+	def write(self, data):
+
+		self.buffer  += data
+		self.written += len(data)
+
+		while len(self.buffer) >= self.CHUNK:
+			self.submit(self.buffer[:self.CHUNK])
+			del self.buffer[:self.CHUNK]
+
+		self.drain(self.cores * 2)		# so that memory stays bounded when the disk is what's slow
+		return len(data)
+
+	def tell(self):		# tarfile asks where it is, though it never goes back
+		return self.written
+
 def writeHandoff(folder, testDir, mode, flags):
 	"""Hand the test tree at testDir off into folder, which must not exist yet.
 
@@ -1143,24 +1275,27 @@ def writeHandoff(folder, testDir, mode, flags):
 		print(f"-- Error: ctest lists nothing to hand off in {testDir}", file=sys.stderr)
 		sys.exit(1)
 
-	parent = os.path.dirname(os.path.realpath(folder))
+	# Not realpath: on Windows it fails for a folder that a VM shares with its host (WinError 1005).
+
+	folder = os.path.abspath(folder)
+	parent, name = os.path.split(folder)
 	os.makedirs(parent, exist_ok=True)
 
-	staging = tempfile.mkdtemp(prefix=f".{os.path.basename(folder)}.", dir=parent)
+	staging = os.path.join(parent, f".{name}.{uuid.uuid4().hex}")
 	archivePath = os.path.join(staging, HANDOFF_ARCHIVE)
 
 	try:
 
-		# mkdtemp makes the folder private to this user, and the machines that read it may run as another one.
+		# The machines that read it may run as another user, which a strict umask would keep out.
+		# tempfile.mkdtemp would keep them out on Windows too, through an ACL that chmod can't lift.
 
+		os.mkdir(staging)
 		os.chmod(staging, 0o755)
 
-		# Level 1 already more than halves the binaries; the higher levels take several times as long for a few
-		# percent more.
-
-		with tarfile.open(archivePath, "w:gz", compresslevel=1) as archive:
-			for member in members:
-				archive.add(os.path.join(ROOT, member), arcname=member)
+		with open(archivePath, "wb") as file, ParallelGzip(file) as packed:
+			with tarfile.open(fileobj=packed, mode="w") as archive:
+				for member in members:
+					archive.add(os.path.join(ROOT, member), arcname=member)
 
 		manifest = {
 			"format": HANDOFF_FORMAT, "commit": gitCommit(), "root": ROOT, "flags": flags, "members": members
@@ -1180,6 +1315,48 @@ def writeHandoff(folder, testDir, mode, flags):
 	# so a buffered line would show up after everything ctest printed.
 
 	print(f"-- Handed {len(members)} paths off to {folder} ({size // (1024 * 1024)} MiB)", flush=True)
+
+def fetchShared(path, attempts = 10):
+	"""A local copy of path, as an open file that is gone once closed.
+
+	A VM reads a hand off through a folder its host shares, and now and then a read in the middle of a file fails there
+	(Errno 22). Such a read is tried again from where it stopped. The archive has checksums of its own, so a copy that
+	went wrong anyway doesn't unpack.
+	"""
+
+	local = tempfile.TemporaryFile()
+	size, failed = os.path.getsize(path), 0
+
+	while local.tell() < size:
+
+		error = "it ended early"
+
+		try:
+			with open(path, "rb", buffering=0) as shared:
+
+				shared.seek(local.tell())
+				chunk = shared.read(1 << 17)
+
+				while chunk:
+					local.write(chunk)
+					chunk = shared.read(1 << 17)
+
+		except OSError as e:
+			error = e
+
+		if local.tell() >= size:
+			break
+
+		failed += 1
+		print(f"-- Reading {path} failed at {local.tell()} of {size} bytes, attempt {failed}: {error}", flush=True)
+
+		if failed == attempts:
+			sys.exit(1)
+
+		time.sleep(failed)
+
+	local.seek(0)
+	return local
 
 def readHandoff(folder, flags):
 	"""Unpack the hand off in folder over ROOT, after checking that it belongs to this checkout and these flags.
@@ -1225,7 +1402,7 @@ def readHandoff(folder, flags):
 	# Python has it from 3.12, and the older lines from their 2023 security releases on (3.8.17 for 3.8);
 	# an interpreter older than that unpacks without it.
 
-	with tarfile.open(os.path.join(folder, HANDOFF_ARCHIVE), "r:gz") as archive:
+	with fetchShared(os.path.join(folder, HANDOFF_ARCHIVE)) as local, tarfile.open(fileobj=local, mode="r:gz") as archive:
 		if hasattr(tarfile, "data_filter"):
 			archive.extractall(ROOT, filter="data")
 		else:

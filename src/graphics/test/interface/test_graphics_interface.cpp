@@ -69,6 +69,7 @@
 //  test_graphics_capabilities.c - 37 (capability bit invariants and feature gated API agreement)
 //  test_graphics_caps_exec.c    - 38 (a shader dispatched per capability, results verified)
 //  test_graphics_pci.cpp        - 69 (pure, headless)
+//  test_graphics_report.cpp     - no test: prints the device report CI makes its matrix from
 //
 //Numbering follows the order the modules were added, not the order they run in.
 //
@@ -1097,6 +1098,7 @@ static void Test_graphicsDeviceForApi(Test *t, EGraphicsApi api, Test_adapterRep
 		//A device that matches but fails to create is already a failed deviceCreate assert, so it counts as tested.
 
 		++report->tested;
+		Test_graphicsReportDevice(t, api, &infos.ptr[i]);
 		Test_graphicsDeviceSingle(t, instRef, &infos.ptr[i]);
 	}
 
