@@ -23,16 +23,16 @@
 //Coverage group B: what a resource round trip and the frame ring do, rather than what a single shader computes.
 //
 //  34. GraphicsDevice/formatRoundTrip - upload known bytes per texture format, pull them back, compare
-//  35. GraphicsDevice/textureShapes   - the 3D / array / mip creation gates, asserted where they are today
+//  35. GraphicsDevice/textureShapes   - the 3D / array creation gates, asserted where they are today
 //  36. GraphicsDevice/framesInFlight  - cycling the frame ring harder than the other modules do
+//      GraphicsDevice/mipLevels       - the packed mip chain round trip, a scope, and what mips still refuse
 //
 //Group B originally also called for 3D and texture array round trips, which are not reachable.
-//UnifiedTexture_create refuses every type except 2D, refuses levels > 1, and refuses length > 1 for anything
-// that isn't 3D, see src/graphics/generic/texture.c.
+//UnifiedTexture_create refuses every type except 2D and refuses length > 1 for anything that isn't 3D.
 //Module 35 pins those refusals instead.
 //So the day the resource layer grows 3D support the asserts flip and say so rather than silently passing.
 //
-//Written against the C++ layer (graphics/graphics.hpp), so every handle releases itself. Module 36 reads the
+//Written against the C++ layer, so every handle releases itself. Module 36 reads the
 //frame ring's own counters, which are device internals the wrapper deliberately does not expose; those go
 //through the C handle and are called out where they happen.
 
@@ -45,6 +45,7 @@
 
 namespace oxc { namespace c {
 	#include "graphics/generic/device_texture.h"
+	#include "types/container/memory_stream.h"
 }}
 
 //34. Per format upload -> readback round trip.
@@ -297,11 +298,14 @@ extern "C" void Test_graphicsTextureShapes(oxc::c::Test *t, oxc::c::GraphicsDevi
 		if (c::Test_assert(t, "alloc3D", c::Buffer_createEmptyBytes(size, alloc, &dat, &t->err))) {
 
 			DeviceTexture tex;
+			c::Error err = c::Error_none();
 
 			c::Test_assert(t, "refuse3D", !dev.createTexture(
 				c::ETextureType_3D, formatId, c::EGraphicsResourceFlag_CPUBacked,
-				4, 4, 4, "Shape gate", &dat, tex, nullptr, nullptr
-			));
+				4, 4, 4, "Shape gate", &dat, tex, nullptr, &err
+			) && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 1 &&
+				err.errorSubId == 0
+			);
 
 			c::Test_assert(t, "refuse3DNoLeak", !tex.valid());
 			c::Buffer_free(&dat, alloc);
@@ -317,11 +321,14 @@ extern "C" void Test_graphicsTextureShapes(oxc::c::Test *t, oxc::c::GraphicsDevi
 		if (c::Test_assert(t, "allocCube", c::Buffer_createEmptyBytes(size, alloc, &dat, &t->err))) {
 
 			DeviceTexture tex;
+			c::Error err = c::Error_none();
 
 			c::Test_assert(t, "refuseCube", !dev.createTexture(
 				c::ETextureType_Cube, formatId, c::EGraphicsResourceFlag_CPUBacked,
-				4, 4, 1, "Shape gate", &dat, tex, nullptr, nullptr
-			));
+				4, 4, 1, "Shape gate", &dat, tex, nullptr, &err
+			) && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 1 &&
+				err.errorSubId == 0
+			);
 
 			c::Test_assert(t, "refuseCubeNoLeak", !tex.valid());
 			c::Buffer_free(&dat, alloc);
@@ -382,6 +389,21 @@ extern "C" void Test_graphicsTextureShapes(oxc::c::Test *t, oxc::c::GraphicsDevi
 		));
 
 		c::Test_assert(t, "refuseTooWideNoLeak", !tex.valid());
+	}
+
+	//ShaderWrite is refused on the flag parameter.
+
+	{
+		DeviceTexture tex;
+		c::Buffer empty = c::Buffer_createNull();
+		c::Error err = c::Error_none();
+
+		c::Test_assert(t, "refuseShaderWrite", !dev.createTexture(
+			c::ETextureType_2D, formatId, c::EGraphicsResourceFlag_ShaderWrite,
+			4, 4, 1, "Shape gate", &empty, tex, nullptr, &err
+		) && err.genericError == c::EGenericError_InvalidParameter && err.paramId == 3 &&
+			err.errorSubId == 0 && !tex.valid()
+		);
 	}
 }
 
@@ -566,4 +588,235 @@ extern "C" void Test_graphicsFramesInFlight(oxc::c::Test *t, oxc::c::GraphicsDev
 		same = ((const c::U32*)cpu.ptr)[j] == (c::U32) j * 2654435761u;
 
 	c::Test_assert(t, "pullAfterShrink", same);
+}
+
+namespace mipProbe {
+
+	using namespace oxc;
+	using namespace oxc::c;
+	using namespace oxc::gfx;
+
+	const U16 mipW = 8, mipH = 8;
+	const U8 mipLevels = 4;
+
+	Bool fillChain(oxc::Buffer &expected, U64 size, Error *e_rr) {
+
+		if(!expected.createUninitializedBytes(size, e_rr))
+			return false;
+
+		for(U64 i = 0; i < size; ++i)
+			expected.handle().ptrNonConst[i] = (U8) (i * 13 + 19);
+
+		return true;
+	}
+
+	void roundTrip(Test *t, GraphicsDeviceRef *deviceRef, Bool throughScope) {
+
+		Device dev = Device::share(deviceRef);
+		const auto format = ETextureFormatId_unpack[ETextureFormatId_RGBA8];
+		const U64 chainSize = Texture_mipChainDataSize(format, mipW, mipH, mipLevels);
+
+		if(!throughScope) {
+			Test_assert(t, "chainSize", chainSize == 256 + 64 + 16 + 4);
+			Test_assert(t, "chainSizePastLevels", Texture_mipChainDataSize(format, 8, 8, 40) == chainSize + 36 * 4);
+			Test_assert(t, "oddChain", Texture_mipChainDataSize(format, 7, 3, 3) == (21 + 3 + 1) * 4);
+			Test_assert(t, "blockChain",
+				Texture_mipChainDataSize(ETextureFormatId_unpack[ETextureFormatId_BC7], 8, 8, 4) == (4 + 1 + 1 + 1) * 16
+			);
+		}
+
+		oxc::Buffer expected(*dev.alloc());
+
+		if(!Test_assert(t, "chainAlloc", fillChain(expected, chainSize, &t->err)))
+			return;
+
+		auto upload = Buffer_createRefConst(expected.handle().ptr, chainSize);
+		const EGraphicsResourceFlag flags = (EGraphicsResourceFlag) (
+			EGraphicsResourceFlag_CPUBacked | (throughScope ? EGraphicsResourceFlag_ShaderRead : 0)
+		);
+
+		gfx::DeviceTexture texture;
+
+		if(!Test_assert(t, "createMips", dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, flags, mipW, mipH, 1, mipLevels, "Mip round trip",
+			&upload, texture, nullptr, &t->err
+		)))
+			return;
+
+		if(throughScope) {
+
+			gfx::CommandList list;
+
+			if(!Test_assert(t, "scopeList", dev.createCommandList(4 * KIBI, 64, 16, list, true, &t->err)))
+				return;
+
+			if(!Test_assert(t, "scopeBegin", list.begin(true, &t->err)))
+				return;
+
+			const Transition read = { .resource = texture.handle(), .stage = EPipelineStage_Pixel };
+			gfx::CommandScope scope = list.scope({ read }, 1, {}, &t->err);
+
+			if(!Test_assert(t, "scopeOpen", (Bool) scope) || !Test_assert(t, "scopeEnd", scope.end(&t->err)))
+				return;
+
+			if(!Test_assert(t, "scopeListEnd", list.end(&t->err)))
+				return;
+
+			if(!Test_assert(t, "scopeSubmit", dev.submit({ &list }, {}, 0, 0, &t->err)))
+				return;
+		}
+
+		else if(!Test_assert(t, "upload", dev.submit({}, {}, 0, 0, &t->err)))
+			return;
+
+		if(!Test_assert(t, "uploadWait", dev.wait(&t->err)))
+			return;
+
+		const auto cpu = texture.data()->cpuData;
+
+		if(!Test_assert(t, "clearCpu", Buffer_length(cpu) == chainSize && Buffer_setAllToU8(cpu, 0, &t->err)))
+			return;
+
+		if(!throughScope) {
+
+			//The merge margin covers level zero, yet the request must leave the higher levels on the device intact.
+			expected.handle().ptrNonConst[4 * (mipW + 1)] ^= 255;
+			Buffer_memcpy(Buffer_createRef(cpu.ptrNonConst, 256), Buffer_createRefConst(expected.handle().ptr, 256));
+
+			if(!Test_assert(t, "markRegion", texture.markDirty(1, 1, 0, 6, 6, 1, &t->err)))
+				return;
+
+			if(!Test_assert(t, "regionSubmit", dev.submit({}, {}, 0, 0, &t->err)) || !Test_assert(t, "regionWait", dev.wait()))
+				return;
+
+			if(!Test_assert(t, "clearRegion", Buffer_setAllToU8(cpu, 0, &t->err)))
+				return;
+		}
+
+		U32 pulled = 0;
+
+		if(!Test_assert(t, "pull", texture.pullRegion(0, 0, 0, 0, 0, 0, pullCompleted, &pulled, &t->err)))
+			return;
+
+		if(!Test_assert(t, "pullSubmit", dev.submit({}, {}, 0, 0, &t->err)))
+			return;
+
+		if(!Test_assert(t, "pullWait", dev.wait(&t->err)))
+			return;
+
+		Test_assert(t, throughScope ? "mipLevelsAfterScope" : "mipLevelsAfterRegion",
+			pulled == 1 && Buffer_eq(cpu, expected.handle())
+		);
+	}
+
+	Bool streamChain(Device &dev, ETextureFormatId id, U16 width, U16 height, Error *e_rr) {
+
+		const U8 levels = Texture_maxMipLevels(width, height);
+		const U64 size = Texture_mipChainDataSize(ETextureFormatId_unpack[id], width, height, levels);
+		oxc::Buffer expected(*dev.alloc());
+
+		if(!fillChain(expected, size, e_rr))
+			return false;
+
+		auto upload = Buffer_createRefConst(expected.handle().ptr, size);
+		gfx::DeviceTexture texture;
+
+		if(!dev.createTexture(
+			ETextureType_2D, id, EGraphicsResourceFlag_CPUBacked, width, height, 1, levels,
+			"Stream mip chain", &upload, texture, nullptr, e_rr
+		))
+			return false;
+
+		const RefPtrType type = MemoryStream_makeType(dev.alloc());
+		MemoryStreamRef *raw = nullptr;
+
+		if(!MemoryStream_create(size + 1, EMemoryStreamFlags_IsWritable, &type, &raw, e_rr))
+			return false;
+
+		auto sink = oxc::RefPtr<MemoryStream>::adopt(raw);
+		U32 completed = 0;
+
+		auto done = [](void *resource, Bool ok, void *context) {
+			(void) resource;
+			if(ok)
+				++*(U32*) context;
+		};
+
+		if(!DeviceTextureRef_pullRegionStream(texture.handle(), 0, 0, 0, 0, 0, 0, sink.handle(), 1, done, &completed, e_rr))
+			return false;
+
+		return dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr) && completed == 1 && !sink->data.ptr[0] &&
+			Buffer_eq(Buffer_createRefConst(sink->data.ptr + 1, size), expected.handle());
+	}
+
+	void streamRows(Test *t, GraphicsDeviceRef *deviceRef) {
+
+		Device dev = Device::share(deviceRef);
+		const auto caps = dev.info().capabilities.flags.dataTypes;
+
+		if(caps & EGraphicsDataTypes_BCn)
+			Test_assert(t, "BC7 stream chain", streamChain(dev, ETextureFormatId_BC7, 8, 8, &t->err));
+
+		if(caps & EGraphicsDataTypes_ASTC)
+			Test_assert(t, "ASTC stream chain", streamChain(dev, ETextureFormatId_ASTC_4x4, 8, 8, &t->err));
+
+		if(caps & EGraphicsDataTypes_RGB32f)
+			Test_assert(t, "odd RGB32 stream chain", streamChain(dev, ETextureFormatId_RGB32f, 7, 5, &t->err));
+	}
+
+	void refusals(Test *t, GraphicsDeviceRef *deviceRef) {
+
+		Device dev = Device::share(deviceRef);
+		oxc::Buffer dat(*dev.alloc());
+
+		if(!Test_assert(t, "refusalAlloc", dat.createEmptyBytes(344, &t->err)))
+			return;
+
+		struct Case {
+			const C8 *name;
+			U8 levels;
+			U8 param;
+			U8 sub;
+		};
+
+		const Case cases[] = {
+			{ "refuseZeroLevels", 0, 7, 0 },
+			{ "refuseLevelsAboveMax", 5, 7, 1 },
+			{ "refuseLevelsFarAboveMax", 40, 7, 1 },
+			{ "refuseWrongSize", 4, 10, 0 }
+		};
+
+		for(const Case &row : cases) {
+
+			gfx::DeviceTexture tex;
+			Error err = Error_none();
+
+			Test_assert(t, row.name, !dev.createTexture(
+				ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked,
+				mipW, mipH, 1, row.levels, "Mip refusal", &dat.handle(), tex, nullptr, &err
+			) && err.genericError == EGenericError_InvalidParameter && err.paramId == row.param &&
+				err.errorSubId == row.sub && !tex.valid() && Buffer_length(dat.handle()) == 344
+			);
+		}
+
+		//NULL data is refused with its own error type, before the size check.
+		{
+			gfx::DeviceTexture tex;
+			Error err = Error_none();
+
+			Test_assert(t, "refuseNullData", !dev.createTexture(
+				ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked,
+				mipW, mipH, 1, mipLevels, "Mip refusal", nullptr, tex, nullptr, &err
+			) && err.genericError == EGenericError_NullPointer && err.paramId == 10 && !tex.valid());
+		}
+	}
+}
+
+extern "C" void Test_graphicsMipLevels(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+	using namespace oxc::c;
+	Test_setModule(t, "GraphicsDevice/mipLevels");
+	mipProbe::roundTrip(t, deviceRef, false);
+	mipProbe::roundTrip(t, deviceRef, true);
+	mipProbe::streamRows(t, deviceRef);
+	mipProbe::refusals(t, deviceRef);
 }

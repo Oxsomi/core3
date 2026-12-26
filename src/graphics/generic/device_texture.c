@@ -126,11 +126,21 @@ Bool DeviceTextureRef_markDirty(DeviceTextureRef *tex, U16 x, U16 y, U16 z, U16 
 	U16 startZ = alignDown(z, alignZ);
 	U16 endZ = (U16) U64_min(alignUp(z + l, alignZ), utex->length);
 
-	Bool fullRange = (endX - startX) == utex->width && (endY - startY) == utex->height && (endZ - startZ) == utex->length;
+	//Only an explicit whole-image request uploads the higher levels.
+	const Bool fullRange = utex->levels > 1 ?
+		w == utex->width && h == utex->height && l == utex->length :
+		(endX - startX) == utex->width && (endY - startY) == utex->height && (endZ - startZ) == utex->length;
 
 	//If the entire texture is marked dirty, we have to make sure we don't duplicate it
 
 	Bool shouldPush = false;
+
+	if(!fullRange && utex->levels > 1 && realAlignX > 1) {
+		x = startX;
+		y = startY;
+		w = endX - startX;
+		h = endY - startY;
+	}
 
 	if(fullRange) {
 
@@ -179,10 +189,10 @@ Bool DeviceTextureRef_markDirty(DeviceTextureRef *tex, U16 x, U16 y, U16 z, U16 
 					if (lastMatch == U64_MAX) {
 
 						start[0] = (U16) U64_min(start[0], alignDown(x, realAlignX));
-						end[0] = (U16) U64_max(end[0], alignUp(x + w, realAlignX));
+						end[0] = (U16) U64_max(end[0], U64_min(utex->width, alignUp(x + w, realAlignX)));
 
 						start[1] = (U16) U64_min(start[1], alignDown(y, realAlignY));
-						end[1] = (U16) U64_max(end[1], alignUp(y + h, realAlignY));
+						end[1] = (U16) U64_max(end[1], U64_min(utex->height, alignUp(y + h, realAlignY)));
 
 						start[2] = (U16) U64_min(start[2], z);
 						end[2] = (U16) U64_max(end[2], z + l);
@@ -285,6 +295,7 @@ Bool GraphicsDeviceRef_createTexture(
 	U16 width,
 	U16 height,
 	U16 length,
+	U8 levels,
 	DescriptorTableRef *bindlessDescriptorTable,
 	const CharString *name,
 	Buffer *dat,
@@ -302,12 +313,25 @@ Bool GraphicsDeviceRef_createTexture(
 
 	const Allocator *alloc = GraphicsDeviceRef_getAlloc(dev);
 
-	if(!formatId || formatId >= ETextureFormatId_Count)
+	if((U32) formatId >= ETextureFormatId_Count || !formatId)
 		retError(clean, Error_invalidParameter(2, 0, "GraphicsDeviceRef_createTexture()::format is invalid"));
 
 	if(flag & EGraphicsResourceFlag_ShaderWrite)
 		retError(clean, Error_invalidParameter(
-			2, 0, "GraphicsDeviceRef_createTexture()::flag ShaderWrite is disallowed on DeviceTexture"
+			3, 0, "GraphicsDeviceRef_createTexture()::flag ShaderWrite is disallowed on DeviceTexture"
+		));
+
+	if(type != ETextureType_2D)
+		retError(clean, Error_invalidParameter(1, 0, "GraphicsDeviceRef_createTexture() requires a 2D texture"));
+
+	if(!width || !height || length != 1)
+		retError(clean, Error_invalidParameter(
+			!width ? 4 : (!height ? 5 : 6), 0, "GraphicsDeviceRef_createTexture() invalid 2D extent"
+		));
+
+	if(!levels || levels > Texture_maxMipLevels(width, height))
+		retError(clean, Error_invalidParameter(
+			7, levels ? 1 : 0, "GraphicsDeviceRef_createTexture() invalid level count"
 		));
 
 	if(flag & EGraphicsResourceFlag_InternalWeakDeviceRef)
@@ -321,11 +345,14 @@ Bool GraphicsDeviceRef_createTexture(
 		));
 
 	const ETextureFormat format = ETextureFormatId_unpack[formatId];
-	const U64 texSize = ETextureFormat_getSize(format, width, height, length);
+	const U64 texSize = Texture_mipChainDataSize(format, width, height, levels);
 
-	if(!dat || Buffer_length(*dat) != texSize)
-		retError(clean, Error_nullPointer(
-			3, "GraphicsDeviceRef_createTexture()::dat must match expected texture size and alignment"
+	if(!dat || !dat->ptr)
+		retError(clean, Error_nullPointer(10, "GraphicsDeviceRef_createTexture() requires texture data"));
+
+	if(Buffer_length(*dat) != texSize)
+		retError(clean, Error_invalidParameter(
+			10, 0, "GraphicsDeviceRef_createTexture()::dat must match the packed chain size"
 		));
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->deviceTexture, tex, e_rr));
@@ -350,7 +377,7 @@ Bool GraphicsDeviceRef_createTexture(
 			.width = width,
 			.height = height,
 			.length = length,
-			.levels = 1,
+			.levels = levels,
 			.images = 1
 		},
 		.isFirstFrame = true
@@ -475,7 +502,8 @@ static Bool DeviceTextureRef_queuePull(
 		.streamOffset = streamOffset,
 		.range = (DevicePendingRange) { .texture = (TextureRange) {
 			.startRange = { startX, startY, z },
-			.endRange = { endX, endY, (U16) (z + l) }
+			.endRange = { endX, endY, (U16) (z + l) },
+			.levelId = w == texture->base.width && h == texture->base.height && l == texture->base.length ? U16_MAX : 0
 		} }
 	};
 

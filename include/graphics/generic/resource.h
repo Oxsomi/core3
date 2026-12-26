@@ -138,7 +138,7 @@ typedef struct BufferRange {
 typedef struct TextureRange {
 	U16 startRange[3];
 	U16 endRange[3];
-	U16 levelId;
+	U16 levelId;        //U16_MAX requests every mip level for a device texture pull
 	U16 planeId;        //Plane of a multi planar format: 0 = first plane (depth), 1 = stencil of a combined format
 } TextureRange;
 

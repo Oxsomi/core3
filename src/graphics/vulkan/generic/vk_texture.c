@@ -337,14 +337,17 @@ Bool VkUnifiedTexture_getView(Descriptor d, EGfxRegisterType type, VkImageView *
 	if(!d.texture.arrayCount)
 		d.texture.arrayCount = 1;
 
-	if(!d.texture.mipCount)
-		d.texture.mipCount = 1;
-
 	const VkImageViewType viewType = VkRegisterType_viewType(type);
 
 	VkImageView tmp = NULL;
 
 	UnifiedTexture tex = TextureRef_getUnifiedTexture(d.resource, NULL);
+
+	//A view without a mip range covers the rest of the chain from its base level on
+
+	if(!d.texture.mipCount)
+		d.texture.mipCount = tex.levels - d.texture.mipId;
+
 	VkUnifiedTexture *texExt = TextureRef_getImgExtT(d.resource, Vk, 0, d.texture.imageId);
 
 	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(GraphicsDeviceRef_ptr(tex.resource.device), Vk);

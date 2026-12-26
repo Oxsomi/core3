@@ -101,7 +101,7 @@ Roughly ordered by how often the gap bites.
 - **DXC attaches `vk::ext_execution_mode_id` from a helper function to the wrong entry point** of a library
   (seen with DXC 1.9.5399); named in the entry's own body it lands right, which is why
   `OXC_ENABLE_OPACITY_MICROMAP()` is a macro. Worth reporting upstream.
-- **Readback follow-ups:** pulls for mips/arrays/stencil; decide whether CPUReadBit becomes publicly
+- **Readback follow-ups:** pulls for arrays/stencil; decide whether CPUReadBit becomes publicly
   creatable.
 - **Copy shader multi-region batching** (mainMultiple in image_copy.hlsl is a stubbed TODO): deliberately
   deferred until a real workload passes more than one region; the single-region path is strictly faster at
@@ -292,8 +292,10 @@ Roughly ordered by how often the gap bites.
 ### Memory and resources
 
 - **Placed and aliased (transient) resources; fixed block sizes** (`blockSizeCpu` / `blockSizeGpu` in device.c ~1130).
-- **Textures: mips, cube and 3D.** texture.c refuses levels > 1 and non 2D, and caps at 16384. BC texture
-  streaming depends on this.
+- **Textures: cube and 3D; mip generation.** texture.c takes 1..floor(log2(max(w, h)))+1 levels on 2D
+  non-MSAA textures (packed CPU chain, layout in generic/texture.h and graphics_api.md); non-2D is refused
+  and the extent cap is 16384. The application supplies every mip level itself; a blit-based generator is not
+  there yet. BC texture streaming depends on the rest.
 - **Residency management.** `//TODO` in dx_command_list.c / vk_command_list.c; there is no MakeResident/Evict
   anywhere, while graphics_api.md promises a resource in flight is not evicted. Blocks do carry a residency
   priority now (SetResidencyPriority, VK_EXT_memory_priority), so the OS pages staging out first.

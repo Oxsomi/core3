@@ -1240,14 +1240,14 @@ void DX_WRAP_FUNC(CommandList_process)(
 					D3D12_DISCARD_REGION region = (D3D12_DISCARD_REGION) {
 						.NumRects = hasRect ? 1 : 0,
 						.pRects = hasRect ? &rect : NULL,
-						.FirstSubresource = 0,        //TODO: Ensure all are valid
-						.NumSubresources = 1          //TODO: ^
+						.FirstSubresource = 0,
+						.NumSubresources = utex.levels        //The whole image, mip levels included
 					};
 
 					buffer->lpVtbl->DiscardResource(buffer, resolveExt->image, &region);
 
 					D3D12_BARRIER_SUBRESOURCE_RANGE range = (D3D12_BARRIER_SUBRESOURCE_RANGE) {
-						.NumMipLevels = 1,
+						.NumMipLevels = utex.levels,
 						.NumArraySlices = 1,
 						.NumPlanes = 1
 					};
@@ -1284,7 +1284,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 				DxUnifiedTexture *imageExt = TextureRef_getCurrImgExtT(input.image, Dx, 0);
 
 				D3D12_BARRIER_SUBRESOURCE_RANGE range = (D3D12_BARRIER_SUBRESOURCE_RANGE) {
-					.NumMipLevels = 1,
+					.NumMipLevels = utex.levels,
 					.NumArraySlices = 1,
 					.NumPlanes = 1
 				};
@@ -2220,8 +2220,8 @@ void DX_WRAP_FUNC(CommandList_process)(
 					UnifiedTexture unif = TextureRef_getUnifiedTexture(transition.resource, NULL);
 					DxUnifiedTexture *imageExt = TextureRef_getCurrImgExtT(transition.resource, Dx, 0);
 
-					D3D12_BARRIER_SUBRESOURCE_RANGE range = (D3D12_BARRIER_SUBRESOURCE_RANGE) {        //TODO:
-						.NumMipLevels = 1,
+					D3D12_BARRIER_SUBRESOURCE_RANGE range = (D3D12_BARRIER_SUBRESOURCE_RANGE) {
+						.NumMipLevels = unif.levels,
 						.NumArraySlices = 1,
 						.NumPlanes = 1
 					};

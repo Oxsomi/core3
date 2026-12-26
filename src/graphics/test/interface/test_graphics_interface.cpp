@@ -605,6 +605,10 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsTextureShapes(t, deviceRef);
 	c::Test_graphicsFramesInFlight(t, deviceRef);
 
+	//Mip levels: the packed chain round trip, and the refusals that survive mip support
+
+	c::Test_graphicsMipLevels(t, deviceRef);
+
 	//37-38. The capability bits themselves: their invariants, and that gated APIs and shaders agree with them
 
 	c::Test_graphicsCapabilities(t, deviceRef);
@@ -1195,7 +1199,7 @@ static void Test_graphicsNullDevice(c::Test *t) {
 
 	Test_assert(t, "texture", !c::GraphicsDeviceRef_createTexture(
 		NULL, c::ETextureType_2D, c::ETextureFormatId_RGBA8, c::EGraphicsResourceFlag_None,
-		1, 1, 0, NULL, &name, &empty, &texture, NULL
+		1, 1, 0, 1, NULL, &name, &empty, &texture, NULL
 	));
 
 	Test_assert(t, "renderTexture", !c::GraphicsDeviceRef_createRenderTexture(

@@ -22,6 +22,7 @@
 
 #pragma once
 #include "graphics/generic/device.h"
+#include "graphics/generic/texture.h"
 
 #ifdef __cplusplus
 	extern "C" {
@@ -150,6 +151,38 @@ void GraphicsDevice_startBreadcrumbs(GraphicsDevice *device);
 // resources it holds in flight, except internal staging buffers nothing else references.
 
 Bool GraphicsDeviceRef_waitFlush(GraphicsDeviceRef *deviceRef, Error *e_rr);
+
+//Mip helpers shared by the staging size, both backends' pull copies and the completion.
+//Only a whole texture request spans levels, even when a smaller region rounds up to the same blocks.
+static inline U8 GraphicsDevice_pullLevelCount(const UnifiedTexture *utex, const TextureRange *range) {
+	return range->levelId == U16_MAX ? utex->levels : 1;
+}
+
+static inline U64 GraphicsDevice_alignStaging(U64 offset, U64 alignment) {
+	return (offset + alignment - 1) / alignment * alignment;
+}
+
+//A twelve-byte texel needs the common multiple of its width and the 512-byte footprint alignment.
+static inline U64 GraphicsDevice_pullAlignment(const UnifiedTexture *texture) {
+	const U8 id = texture->textureFormatId;
+	return id == ETextureFormatId_RGB32f || id == ETextureFormatId_RGB32i || id == ETextureFormatId_RGB32u ? 1536 : 512;
+}
+
+//Where a pulled level rides in the staging block: in order at the level 0 row pitch, each level aligned to the
+// placement alignment. Passing the level count instead of a level gives the block's total size.
+
+static inline U64 GraphicsDevice_pullLevelStagingOffset(U64 rowPitch, const UnifiedTexture *texture, U8 alignY, U8 level) {
+
+	const U64 alignment = GraphicsDevice_pullAlignment(texture);
+	U64 offset = 0;
+
+	for(U8 l = 0; l < level; ++l) {
+		offset += rowPitch * (((U64) Texture_mipExtent(texture->height, l) + alignY - 1) / alignY);
+		offset = GraphicsDevice_alignStaging(offset, alignment);
+	}
+
+	return offset;
+}
 
 #ifdef __cplusplus
 	}
