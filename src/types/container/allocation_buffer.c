@@ -49,15 +49,27 @@ Bool AllocationBuffer_create(const AllocationBufferCreate *create, Bool isVirtua
 		));
 
 	if (!isVirtual) {
-		gotoIfError3(clean, Buffer_createEmptyBytes(create->size, create->alloc, &create->allocationBuffer->buffer, e_rr));
+
+		if(create->baseAlignment)
+			gotoIfError3(clean, Buffer_createEmptyBytesAligned(
+				create->size, create->baseAlignment, 0, create->alloc, &create->allocationBuffer->buffer, e_rr
+			));
+
+		else gotoIfError3(clean, Buffer_createEmptyBytes(
+			create->size, create->alloc, &create->allocationBuffer->buffer, e_rr
+		));
 	}
 
 	else create->allocationBuffer->buffer = Buffer_createVirtualRefConst(create->size);
 
 	create->allocationBuffer->nonLinearAlignment = create->nonLinearAlignment;
+	create->allocationBuffer->baseAlignment = create->baseAlignment;
 	alloc = create->alloc;
 
-	gotoIfError3(clean, ListAllocationBufferBlock_reserve(&create->allocationBuffer->allocations, 16, alloc, e_rr));
+	gotoIfError3(clean, ListAllocationBufferBlock_reserve(
+		&create->allocationBuffer->allocations, create->initialBlockCapacity ? create->initialBlockCapacity : 16,
+		alloc, e_rr
+	));
 
 clean:
 
@@ -84,12 +96,29 @@ Bool AllocationBuffer_createRefFromRegion(const AllocationBufferCreate *create, 
 			0, "AllocationBuffer_createRefFromRegion()::allocationBuffer isn't NULL, might indicate memleak"
 		));
 
+	if(create->baseAlignment && (create->baseAlignment & (create->baseAlignment - 1)))
+		retError(clean, Error_invalidParameter(
+			0, 3, "AllocationBuffer_createRefFromRegion()::baseAlignment is not a power of two"
+		));
+
+	if (
+		create->baseAlignment &&
+		(((U64) (const void*) origin.ptr + offset) & (create->baseAlignment - 1))
+	)
+		retError(clean, Error_invalidParameter(
+			0, 2, "AllocationBuffer_createRefFromRegion()::origin.ptr + offset is not a multiple of baseAlignment"
+		));
+
 	gotoIfError3(clean, Buffer_createSubset(origin, offset, create->size, false, &create->allocationBuffer->buffer, e_rr));
 
 	create->allocationBuffer->nonLinearAlignment = create->nonLinearAlignment;
+	create->allocationBuffer->baseAlignment = create->baseAlignment;
 	alloc = true;
 
-	gotoIfError3(clean, ListAllocationBufferBlock_reserve(&create->allocationBuffer->allocations, 16, create->alloc, e_rr));
+	gotoIfError3(clean, ListAllocationBufferBlock_reserve(
+		&create->allocationBuffer->allocations, create->initialBlockCapacity ? create->initialBlockCapacity : 16,
+		create->alloc, e_rr
+	));
 
 clean:
 
@@ -266,6 +295,25 @@ Bool AllocationBuffer_allocateBlock(const AllocationBufferAllocate *allocate, U6
 		));
 	}
 
+	if(allocationBuffer->buffer.ptr && allocationBuffer->baseAlignment && alignment > allocationBuffer->baseAlignment) {
+		*result = NULL;
+		retError(clean, Error_invalidParameter(
+			2, 0, "AllocationBuffer_allocateBlock()::alignment is bigger than the buffer's baseAlignment"
+		));
+	}
+
+	//One reservation up front: a split adds at most two blocks, so the inserts below cannot fail once this
+	// has room, and geometric growth keeps the reallocations rare.
+
+	if (
+		allocationBuffer->allocations.length + 2 >
+		GenericList_capacity(ListAllocationBufferBlock_toList(allocationBuffer->allocations))
+	)
+		gotoIfError3(clean, ListAllocationBufferBlock_reserve(
+			&allocationBuffer->allocations, (allocationBuffer->allocations.length + 2) * 3 / 2,
+			allocate->alloc, e_rr
+		));
+
 	//No allocations?
 	//We start at the front, it's always aligned
 
@@ -418,13 +466,6 @@ Bool AllocationBuffer_allocateBlock(const AllocationBufferAllocate *allocate, U6
 			if(aligned < AllocationBufferBlock_getStart(v))
 				continue;
 
-			//Room for both inserts first: one failing after the other succeeded would leave entries overlapping v
-
-			if(aligned != AllocationBufferBlock_getStart(v) && aligned + size != v.end)
-				gotoIfError3(clean, ListAllocationBufferBlock_reserve(
-					&allocationBuffer->allocations, allocationBuffer->allocations.length + 2, alloc, e_rr
-				));
-
 			if(aligned != AllocationBufferBlock_getStart(v)) {
 
 				//Try to split near the front
@@ -474,10 +515,10 @@ clean:
 	return s_uccess;
 }
 
-void AllocationBuffer_freeBlock(AllocationBuffer *allocationBuffer, const U8 *ptr) {
+Bool AllocationBuffer_freeBlock(AllocationBuffer *allocationBuffer, const U8 *ptr) {
 
 	if(!allocationBuffer)
-		return;
+		return false;
 
 	//Same reason as the helpers above: a virtual buffer's base is NULL, so this is a range check on offsets.
 	//A ptr below the base underflows to a huge offset and still fails the length test, which is the answer the
@@ -486,69 +527,78 @@ void AllocationBuffer_freeBlock(AllocationBuffer *allocationBuffer, const U8 *pt
 	const U64 offset = AllocationBuffer_addr(ptr) - AllocationBuffer_addr(allocationBuffer->buffer.ptr);
 
 	if(offset >= Buffer_length(allocationBuffer->buffer) || !allocationBuffer->allocations.length)
-		return;
+		return false;
 
-	//Middle block somewhere possibly, we have to find it first
+	//A block's aligned start always lies inside its own block, so the only block that can hold the offset is
+	// the last one starting at or before it; the start bits are sorted, so a binary search finds it.
 
-	for (U64 i = 0, j = allocationBuffer->allocations.length; i < j; ++i) {
+	U64 lo = 0, hi = allocationBuffer->allocations.length;
 
-		AllocationBufferBlock *p = &allocationBuffer->allocations.ptrNonConst[i];
+	while(lo < hi) {
 
-		if (!AllocationBufferBlock_isSame(*p, allocationBuffer->buffer.ptr, ptr))
-			continue;
+		const U64 mid = lo + (hi - lo) / 2;
 
-		p->startAndNonLinearAndFree |= (U64) 1 << 63;        //Free up
-		U64 self = i;
+		if(AllocationBufferBlock_getStart(allocationBuffer->allocations.ptr[mid]) <= offset)
+			lo = mid + 1;
 
-		//Merge freed right blocks until they're gone
-
-		AllocationBufferBlock *tmp;
-
-		while (
-			self + 1 < allocationBuffer->allocations.length &&
-			AllocationBufferBlock_isFree(
-				*(tmp = &allocationBuffer->allocations.ptrNonConst[self + 1])
-			)
-		) {
-			p->end = tmp->end;
-			ListAllocationBufferBlock_popLocation(&allocationBuffer->allocations, self + 1, NULL, NULL);
-		}
-
-		//Merge freed left blocks until they're gone
-
-		while (
-			self &&
-			AllocationBufferBlock_isFree(
-				*(tmp = &allocationBuffer->allocations.ptrNonConst[self - 1])
-			)
-		) {
-			tmp->end = p->end;
-			ListAllocationBufferBlock_popLocation(&allocationBuffer->allocations, self, NULL, NULL);
-			--self;
-		}
-
-		//Check if it's the first block, so it can be popped
-
-		if (
-			allocationBuffer->allocations.length &&
-			AllocationBufferBlock_isFree(*allocationBuffer->allocations.ptr)
-		) {
-			ListAllocationBufferBlock_popFront(&allocationBuffer->allocations, NULL, NULL);
-			return;
-		}
-
-		//Check if it's the last block, so it can be popped
-
-		if (
-			allocationBuffer->allocations.length &&
-			AllocationBufferBlock_isFree(*ListAllocationBufferBlock_last(allocationBuffer->allocations))
-		) {
-			ListAllocationBufferBlock_popBack(&allocationBuffer->allocations, NULL, NULL);
-			return;
-		}
-
-		return;
+		else hi = mid;
 	}
+
+	if(!lo)
+		return false;
+
+	AllocationBufferBlock *p = &allocationBuffer->allocations.ptrNonConst[lo - 1];
+
+	if(!AllocationBufferBlock_isSame(*p, allocationBuffer->buffer.ptr, ptr))
+		return false;
+
+	p->startAndNonLinearAndFree |= (U64) 1 << 63;        //Free up
+	U64 self = lo - 1;
+
+	//Merge freed right blocks until they're gone
+
+	AllocationBufferBlock *tmp;
+
+	while (
+		self + 1 < allocationBuffer->allocations.length &&
+		AllocationBufferBlock_isFree(
+			*(tmp = &allocationBuffer->allocations.ptrNonConst[self + 1])
+		)
+	) {
+		p->end = tmp->end;
+		ListAllocationBufferBlock_popLocation(&allocationBuffer->allocations, self + 1, NULL, NULL);
+	}
+
+	//Merge freed left blocks until they're gone
+
+	while (
+		self &&
+		AllocationBufferBlock_isFree(
+			*(tmp = &allocationBuffer->allocations.ptrNonConst[self - 1])
+		)
+	) {
+		tmp->end = p->end;
+		ListAllocationBufferBlock_popLocation(&allocationBuffer->allocations, self, NULL, NULL);
+		--self;
+	}
+
+	//Check if it's the first block, so it can be popped
+
+	if (
+		allocationBuffer->allocations.length &&
+		AllocationBufferBlock_isFree(*allocationBuffer->allocations.ptr)
+	)
+		ListAllocationBufferBlock_popFront(&allocationBuffer->allocations, NULL, NULL);
+
+	//Check if it's the last block, so it can be popped
+
+	if (
+		allocationBuffer->allocations.length &&
+		AllocationBufferBlock_isFree(*ListAllocationBufferBlock_last(allocationBuffer->allocations))
+	)
+		ListAllocationBufferBlock_popBack(&allocationBuffer->allocations, NULL, NULL);
+
+	return true;
 }
 
 void AllocationBuffer_freeAll(AllocationBuffer *allocationBuffer) {

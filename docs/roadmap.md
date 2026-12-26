@@ -304,7 +304,7 @@ Roughly ordered by how often the gap bites.
   milliseconds, so every other allocating thread spins meanwhile. Create the block outside the lock and insert it
   under the lock (another thread may have made room meanwhile, so search again before inserting).
 - **Allocator: linear sub-allocation.** AllocationBuffer is first fit over a sorted array: allocate scans,
-  insert/erase memmove and free searches linearly, and the "take the whole range if the request is >= 75% of it"
+  insert/erase memmove and free finds its block with a binary search, and the "take the whole range if the request is >= 75% of it"
   rule wastes up to 25%. Fine at hundreds of resources, not at the thousands a large scene brings. TLSF (what VMA
   and D3D12MA moved to) gives O(1) allocate and free with less fragmentation.
 - **Upload batching.** One barrier + one copy (+ one flush on incoherent memory) per pending resource

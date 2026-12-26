@@ -206,7 +206,10 @@ Bool DxDescriptorHeap_freeTable(DxDescriptorHeap *heapExt, DxDescriptorTable *ta
 				goto clean;
 			}
 
-			AllocationBuffer_freeBlock(&heapExt->allocators[i], (const U8*) (const void*) table->allocationLocations[i]);
+			if(!AllocationBuffer_freeBlock(&heapExt->allocators[i], (const U8*) (const void*) table->allocationLocations[i])) {
+				s_uccess = false;
+				goto clean;
+			}
 
 			table->allocationSizes[i] = 0;
 

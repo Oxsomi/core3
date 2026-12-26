@@ -62,7 +62,8 @@ Bool DeviceMemoryAllocator_freeAllocation(DeviceMemoryAllocator *allocator, U32 
 
 	DeviceMemoryBlock *block = &allocator->blocks.ptrNonConst[blockId];
 
-	AllocationBuffer_freeBlock(&block->allocations, (const U8*) blockOffset);
+	if(!AllocationBuffer_freeBlock(&block->allocations, (const U8*) blockOffset))
+		retError(clean, Error_notFound(0, 2, "DeviceMemoryAllocator_freeAllocation() blockOffset isn't a held block"));
 
 	if (!block->allocations.allocations.length) {
 
