@@ -1337,6 +1337,9 @@ Bool Compiler_compileShaders(
 		errorInPrevious = false;
 	}
 
+	if(!s_uccess && e_rr)
+		*e_rr = Error_invalidState(0, "Compiler_compileShaders()::at least one shader job failed");
+
 clean:
 
 	JobQueue_free(&queue);      //Must go first; jobs reference compilers and the jobs list

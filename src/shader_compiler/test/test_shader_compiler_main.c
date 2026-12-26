@@ -65,6 +65,7 @@ OXC3_TEST_ENTRY(shader_compiler) {
 	Test_shaderCompilerReflection(&t);
 	Test_shaderCompilerDriver(&t);
 	Test_shaderCompilerPermutations(&t);
+	Test_shaderCompilerJobError(&t);
 	//Runs bundled too: the corpus and its committed reference oiSHs ship in the virtual file system
 	// (see TEST_SHADER_ROOT), where the test compares byte for byte but never regenerates,
 	// since the bundle is read only.
