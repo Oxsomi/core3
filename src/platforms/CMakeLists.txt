@@ -114,7 +114,8 @@ if(EnableTests AND OxC3TestExecutables)
 
 	# Platform-dependent test rows: test/interface/${platform}/ compiles on that platform only, picked the way the
 	# library sources above are, and the unix folder compiles on every UNIX platform.
-	# The bundles glob test/interface recursively and keep only the unix folder (cmake/oxc3.cmake filters the others).
+	# The bundles glob test/interface recursively and keep the unix folder, plus the android one on Android
+	#  (cmake/oxc3.cmake filters the others).
 	file(GLOB testsInterfacePlatformCpp CONFIGURE_DEPENDS "test/interface/${platform}/*.cpp")
 
 	if(UNIX)

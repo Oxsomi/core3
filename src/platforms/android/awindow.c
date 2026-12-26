@@ -32,6 +32,7 @@
 #include "types/base/atomic.h"
 #include "types/base/lock.h"
 #include "types/base/mathf.h"
+#include "aplatform_internal.h"
 
 #include <android_native_app_glue.h>
 #include <android/configuration.h>
@@ -99,19 +100,17 @@ I32 APlatform_getDeviceOrientation() {
 
 	struct android_app *app = (struct android_app*)Platform_instance->data;
 	JavaVM *vm = app->activity->vm;
-	JNIEnv *env = app->activity->env;
+	JNIEnv *env = NULL;
 
 	Bool attached = false;
 	Bool s_uccess = true;
 	Error err = Error_none(), *e_rr = &err;
 	I32 orientation = -1;
+	jclass cls = NULL;
 
-	if ((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	gotoIfError3(clean, APlatform_acquireEnv(vm, &env, &attached, e_rr));
 
-	jclass cls = (*env)->GetObjectClass(env, app->activity->clazz);
+	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
 	if(!cls)
 		retError(clean, Error_invalidState(0, "Couldn't find OxC3Activity"));
@@ -131,10 +130,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
-
-	return orientation;
+	return APlatform_releaseEnv(vm, env, attached) ? orientation : -1;
 }
 
 //Unicode a physical key produces, via OxC3Activity.getKeyUnicode -> KeyCharacterMap.
@@ -145,19 +141,17 @@ I32 APlatform_getKeyUnicode(I32 keyCode, I32 metaState, I32 deviceId) {
 
 	struct android_app *app = (struct android_app*)Platform_instance->data;
 	JavaVM *vm = app->activity->vm;
-	JNIEnv *env = app->activity->env;
+	JNIEnv *env = NULL;
 
 	Bool attached = false;
 	Bool s_uccess = true;
 	Error err = Error_none(), *e_rr = &err;
 	I32 unicode = 0;
+	jclass cls = NULL;
 
-	if ((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	gotoIfError3(clean, APlatform_acquireEnv(vm, &env, &attached, e_rr));
 
-	jclass cls = (*env)->GetObjectClass(env, app->activity->clazz);
+	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
 	if(!cls)
 		retError(clean, Error_invalidState(0, "Couldn't find OxC3Activity"));
@@ -177,10 +171,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
-
-	return unicode;
+	return APlatform_releaseEnv(vm, env, attached) ? unicode : 0;
 }
 
 //Refresh rate of the display, via OxC3Activity.getRefreshRate.
@@ -190,19 +181,17 @@ F32 APlatform_getRefreshRate() {
 
 	struct android_app *app = (struct android_app*)Platform_instance->data;
 	JavaVM *vm = app->activity->vm;
-	JNIEnv *env = app->activity->env;
+	JNIEnv *env = NULL;
 
 	Bool attached = false;
 	Bool s_uccess = true;
 	Error err = Error_none(), *e_rr = &err;
 	F32 refreshRate = 0;
+	jclass cls = NULL;
 
-	if ((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	gotoIfError3(clean, APlatform_acquireEnv(vm, &env, &attached, e_rr));
 
-	jclass cls = (*env)->GetObjectClass(env, app->activity->clazz);
+	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
 	if(!cls)
 		retError(clean, Error_invalidState(0, "Couldn't find OxC3Activity"));
@@ -222,10 +211,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
-
-	return refreshRate;
+	return APlatform_releaseEnv(vm, env, attached) ? refreshRate : 0;
 }
 
 //Soft keyboard text arrives on the android UI thread (OxC3Activity's TextWatcher),

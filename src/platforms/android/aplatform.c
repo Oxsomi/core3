@@ -30,6 +30,7 @@
 #include "types/base/string_mut.h"
 #include "types/base/atomic.h"
 #include "types/base/error.h"
+#include "aplatform_internal.h"
 
 #include <android/asset_manager.h>
 #include <android/keycodes.h>
@@ -170,6 +171,45 @@ void Platform_cleanupUnixExt() { }
 extern const I32 EKey_toAndroidKeyCode[EKey_Count];
 extern AtomicI64 AWindow_lastKeyboardDeviceId;
 
+Bool APlatform_acquireEnv(JavaVM *vm, JNIEnv **env, Bool *attached, Error *e_rr) {
+
+	Bool s_uccess = true;
+	*attached = false;
+
+	const jint result = (*vm)->GetEnv(vm, (void**) env, JNI_VERSION_1_6);
+
+	if(result == JNI_OK)
+		return true;
+
+	if(result != JNI_EDETACHED)
+		retError(clean, Error_invalidState(0, "APlatform_acquireEnv()::JNI version unavailable"));
+
+	if((*vm)->AttachCurrentThread(vm, env, NULL) != JNI_OK)
+		retError(clean, Error_invalidState(0, "APlatform_acquireEnv()::thread attach refused"));
+
+	*attached = true;
+	return true;
+
+clean:
+	*env = NULL;
+	return s_uccess;
+}
+
+//A failed lookup or call can leave a pending exception on a thread the caller will reuse.
+
+Bool APlatform_releaseEnv(JavaVM *vm, JNIEnv *env, Bool attached) {
+
+	const Bool threw = env && (*env)->ExceptionCheck(env);
+
+	if(threw)
+		(*env)->ExceptionClear(env);
+
+	if(attached)
+		(*vm)->DetachCurrentThread(vm);
+
+	return !threw;
+}
+
 Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, CharString *result, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -208,12 +248,8 @@ Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, 
 
 	app = (struct android_app*) Platform_instance->data;
 	vm = app->activity->vm;
-	env = app->activity->env;
 
-	if((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	gotoIfError3(clean, APlatform_acquireEnv(vm, &env, &attached, e_rr));
 
 	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
@@ -230,7 +266,7 @@ Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, 
 	label = (jstring) (*env)->CallObjectMethod(env, app->activity->clazz, methodId, keyCode, deviceId);
 
 	if((*env)->ExceptionCheck(env)) {
-		(*env)->ExceptionClear(env);
+		label = NULL;
 		retError(clean, Error_invalidState(0, "OxC3Activity.getKeyLabel threw"));
 	}
 
@@ -262,8 +298,7 @@ clean:
 	if(cls)
 		(*env)->DeleteLocalRef(env, cls);
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
+	APlatform_releaseEnv(vm, env, attached);
 
 	return s_uccess;
 }
@@ -276,16 +311,14 @@ Bool Platform_hasPhysicalKeyboard() {
 
 	struct android_app *app = (struct android_app*)Platform_instance->data;
 	JavaVM *vm = app->activity->vm;
-	JNIEnv *env = app->activity->env;
+	JNIEnv *env = NULL;
 
 	Bool attached = false;
 	Bool hasKeyboard = false;
 	jclass cls = NULL;
 
-	if ((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	if(!APlatform_acquireEnv(vm, &env, &attached, NULL))
+		return false;
 
 	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
@@ -299,10 +332,7 @@ Bool Platform_hasPhysicalKeyboard() {
 		(*env)->DeleteLocalRef(env, cls);
 	}
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
-
-	return hasKeyboard;
+	return APlatform_releaseEnv(vm, env, attached) && hasKeyboard;
 }
 
 Bool Platform_setKeyboardVisibleForced(Bool isVisible, Bool force) {
@@ -316,18 +346,16 @@ Bool Platform_setKeyboardVisibleForced(Bool isVisible, Bool force) {
 
 	struct android_app *app = (struct android_app*)Platform_instance->data;
 	JavaVM *vm = app->activity->vm;
-	JNIEnv *env = app->activity->env;
+	JNIEnv *env = NULL;
 
 	Bool attached = false;
 	Bool s_uccess = true;
 	Error err = Error_none(), *e_rr = &err;
+	jclass cls = NULL;
 
-	if ((*vm)->GetEnv(vm, (void**) &env, JNI_VERSION_1_6) != JNI_OK) {
-		(*vm)->AttachCurrentThread(vm, &env, NULL);
-		attached = true;
-	}
+	gotoIfError3(clean, APlatform_acquireEnv(vm, &env, &attached, e_rr));
 
-	jclass cls = (*env)->GetObjectClass(env, app->activity->clazz);
+	cls = (*env)->GetObjectClass(env, app->activity->clazz);
 
 	if(!cls)
 		retError(clean, Error_invalidState(0, "Couldn't find OxC3Activity"));
@@ -339,6 +367,11 @@ Bool Platform_setKeyboardVisibleForced(Bool isVisible, Bool force) {
 
 	(*env)->CallVoidMethod(env, app->activity->clazz, methodId, isVisible);
 
+	if((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		retError(clean, Error_invalidState(0, "OxC3Activity.toggleKeyboard threw"));
+	}
+
 clean:
 
 	if(cls)
@@ -347,8 +380,7 @@ clean:
 	if(!s_uccess)
 		Error_print(Platform_instance->alloc, e_rr, ELogLevel_Error, ELogOptions_Default);
 
-	if(attached)
-		(*vm)->DetachCurrentThread(vm);
+	APlatform_releaseEnv(vm, env, attached);
 
-	return true;
+	return s_uccess;
 }
