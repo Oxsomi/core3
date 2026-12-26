@@ -30,6 +30,22 @@ the [Formats table in STATUS.md](../STATUS.md#formats).
 A mesh file may carry more per vertex properties than the flat form holds. Those are parsed past and dropped, so
 reading and writing a file back gives its geometry, not the file.
 
+## Decoding
+
+`DecodeFormat_probe` identifies WAV, MP3, FLAC, PNG, JPEG, MP4 and Matroska signatures.
+`DecodeFormat_probeStream` checks the same signatures in a stream region. Both can look past an
+ID3v2 tag to distinguish MP3 from FLAC. Insufficient data or an unfamiliar signature gives
+`EDecodeFormat_Unknown`. Opening a decoder validates the header.
+
+`DecodeFormat_backendOrder` prefers built-in implementations for WAV, MP3, FLAC, PNG and JPEG.
+The remaining formats prefer OS support followed by an extension. `DecodeAudio_findBackend`
+checks capabilities and the interface version. WAV is the only registered backend.
+
+`DecodeAudio_open` takes its own stream reference and reports sample rate, channels, duration and
+frame count. `DecodeAudio_readFrames` produces interleaved F32 samples in [-1, 1] without downmixing.
+The WAV backend supports PCM and floating-point layouts accepted by `WAV_read`, converts samples
+with `WAVFile_cvt` and supports `DecodeAudio_seekFrame`. `DecodeAudio_close` releases the reference.
+
 ## OxC3's own formats
 
 All of them are [oiXX](file/oiXX.md) formats and share its header conventions: a magic number, a version, sized
