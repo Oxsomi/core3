@@ -47,6 +47,8 @@ typedef struct VirtualSection {
 
 	U64 lenExt;                //Dependent on platform if it contains the length of the section
 
+	U64 openStreams;           //Open streams on this section
+
 } VirtualSection;
 
 TList(VirtualSection);
@@ -101,7 +103,7 @@ typedef struct PlatformCPUInfo {
 //Platform_create makes them from the platform's allocator, and they stay until Platform_cleanup.
 
 typedef struct PlatformTypes {
-	RefPtrType memoryStream, encryptionStream, fileHandle, fileStream;
+	RefPtrType memoryStream, encryptionStream, fileHandle, fileStream, fileVirtualStream;
 } PlatformTypes;
 
 typedef struct Platform {
