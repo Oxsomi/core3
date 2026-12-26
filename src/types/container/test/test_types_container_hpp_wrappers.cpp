@@ -44,6 +44,7 @@
 //See test_types_container_hpp.cpp for why.
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "types/container/test/poison_alloc_shared.h"
 }}
 
 namespace {
@@ -167,6 +168,53 @@ extern "C" void Test_hppWrappers(oxc::c::Test *t) {
 
 		target.adopt(adopted);
 		Test_assert(t, "String: adopt owns", target == StringView("adopted") && !adopted.ptr);
+	}
+
+	//========================= String: self alias =========================
+
+	{
+		using namespace oxc::c;
+
+		//The poison allocator turns a read of freed memory into 0xDD bytes
+
+		PoisonAlloc poisonState = {};
+
+		{
+			const Allocator poisonAlloc = { &poisonState, Poison_alloc, Poison_free };
+			String s(poisonAlloc);
+
+			Test_assert(t, "String: append self seed", s.createCopy(StringView("abc"), e_rr));
+
+			Test_assert(t, "String: append self", s.append(s, e_rr) && s == StringView("abcabc"));
+
+			Test_assert(t, "String: copy own substring seed", s.createCopy(StringView("abcdef"), e_rr));
+
+			Test_assert(t, "String: copy own substring", s.createCopy(s.view().substr(1), e_rr) && s == StringView("bcdef"));
+
+			Test_assert(t, "String: format self seed", s.createCopy(StringView("abc"), e_rr));
+
+			Test_assert(t, "String: format over own data", s.format(e_rr, "[%s]", s.data()) && s == StringView("[abc]"));
+
+			Test_assert(t, "String: insert self seed", s.createCopy(StringView("abcdef"), e_rr));
+
+			Test_assert(t, "String: insert own view across the position",
+				s.insert(3, s.view().substr(1, 4), e_rr) && s == StringView("abcbcdedef")
+			);
+
+			//createCopy and format keep the old contents if they fail
+
+			Test_assert(t, "String: refused seed", s.createCopy(StringView("keep me"), e_rr));
+			poisonState.refuse = true;
+
+			Test_assert(t, "String: createCopy refused", !s.createCopy(StringView("new"), nullptr));
+			Test_assert(t, "String: createCopy refused keeps old", s == StringView("keep me"));
+			Test_assert(t, "String: format refused", !s.format(nullptr, "[%s]", "x"));
+			Test_assert(t, "String: format refused keeps old", s == StringView("keep me"));
+
+			poisonState.refuse = false;
+		}
+
+		Poison_release(&poisonState);
 	}
 
 	//========================= oxc::SmallString =========================

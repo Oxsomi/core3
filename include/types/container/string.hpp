@@ -247,11 +247,19 @@ namespace oxc {
 		}
 
 		//Creation.
-		//Each resets *this first, so a String can be refilled without leaking.
+		//Each releases the old contents, so a String can be refilled without leaking.
 
+		//from may view this String; the old contents stay if this fails.
 		[[nodiscard]] c::Bool createCopy(const StringView &from, c::Error *e_rr = nullptr) noexcept {
-			release();
-			return c::CharString_createCopy(from.handle(), alloc, &str, e_rr);
+			c::CharString local = c::CharString{};
+			const c::Bool res = c::CharString_createCopy(from.handle(), alloc, &local, e_rr);
+
+			if(res) {
+				release();
+				str = local;
+			}
+
+			return res;
 		}
 
 		[[nodiscard]] c::Bool createRepeated(c::C8 ch, c::U64 count, c::Error *e_rr = nullptr) noexcept {
@@ -260,14 +268,20 @@ namespace oxc {
 		}
 
 		//NEVER pass user generated content as the format; use "%.*s" with length + ptr instead.
+		//The arguments may view this String; the old contents stay if this fails.
 		[[nodiscard]] c::Bool format(c::Error *e_rr, const c::C8 *fmt, ...) noexcept {
-
-			release();
+			c::CharString local = c::CharString{};
 
 			va_list args;
 			va_start(args, fmt);
-			const c::Bool res = c::CharString_formatVariadic(alloc, &str, e_rr, fmt, args);
+			const c::Bool res = c::CharString_formatVariadic(alloc, &local, e_rr, fmt, args);
 			va_end(args);
+
+			if(res) {
+				release();
+				str = local;
+			}
+
 			return res;
 		}
 
