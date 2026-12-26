@@ -577,6 +577,7 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 	c::Test_graphicsBindfulPushConstants(t, deviceRef);
 	c::Test_graphicsPipelineCache(t, deviceRef);
 	c::Test_graphicsBindfulPushDescriptors(t, deviceRef);
+	Test_graphicsBindfulPushRebind(t, deviceRef);
 	c::Test_graphicsBindfulPushTexture(t, deviceRef);
 	c::Test_graphicsBindfulStaticSampler(t, deviceRef);
 	c::Test_graphicsBindfulStaticSamplerByValue(t, deviceRef);

@@ -556,3 +556,6 @@ Bool VkGraphicsDevice_buildPipeline(
 
 //Bytes in use in the device local or the host heap, and the OS budget for it (U64_MAX when either is unknown).
 U64 VkGraphicsDevice_getMemoryUsage(GraphicsDevice *device, Bool isDeviceLocal, U64 *budget);
+
+//Makes the next work op of every bind point send its tables, push constants and push descriptors again.
+void VkCommandBufferState_resetEmissionTrackers(VkCommandBufferState *state);

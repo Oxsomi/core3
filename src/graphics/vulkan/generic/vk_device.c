@@ -2123,6 +2123,18 @@ clean:
 	return s_uccess;
 }
 
+void VkCommandBufferState_resetEmissionTrackers(VkCommandBufferState *state) {
+
+	for(U8 bindfulI = 0; bindfulI < 3; ++bindfulI) {
+		state->lastBoundTable[bindfulI] = NULL;
+		state->lastBoundLayout[bindfulI] = VK_NULL_HANDLE;
+		state->lastPushLayout[bindfulI] = VK_NULL_HANDLE;
+		state->lastPushDescLayout[bindfulI] = VK_NULL_HANDLE;
+		state->pushConstantsEmitted[bindfulI] = false;
+		state->pushDescriptorsEmitted[bindfulI] = false;
+	}
+}
+
 void GraphicsDevice_rebindDescriptors(GraphicsDevice *device, VkCommandBuffer commandBuffer) {
 
 	//Without bindless there's no default pipeline layout, table or push descriptor set to bind.
@@ -3119,15 +3131,7 @@ Bool VkGraphicsDevice_flush(GraphicsDeviceRef *deviceRef, VkCommandBufferState *
 	// the remaining commands might never use.
 
 	commandBuffer->defaultDescriptorsBound = false;
-
-	for(U8 bindfulI = 0; bindfulI < 3; ++bindfulI) {
-		commandBuffer->lastBoundTable[bindfulI] = NULL;
-		commandBuffer->lastBoundLayout[bindfulI] = VK_NULL_HANDLE;
-		commandBuffer->lastPushLayout[bindfulI] = VK_NULL_HANDLE;
-		commandBuffer->pushConstantsEmitted[bindfulI] = false;
-		commandBuffer->lastPushDescLayout[bindfulI] = VK_NULL_HANDLE;
-		commandBuffer->pushDescriptorsEmitted[bindfulI] = false;
-	}
+	VkCommandBufferState_resetEmissionTrackers(commandBuffer);
 
 	//Reset temporary variables to avoid invalid caching behavior
 
