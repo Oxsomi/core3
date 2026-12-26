@@ -21,6 +21,10 @@ This document explains how the OxC3 modules layer, the conventions every module 
                  │ formats │────────▶│  audio  │ (wav)
                  └────┬────┘         └─────────┘
                       │
+                 ┌────┴────┐
+                 │  text   │ (TrueType parse, rasterize; CPU, integer only)
+                 └─────────┘
+                      │
       ┌───────────────┴───────────────┐
       │ types_container (allocating)  │  lists/strings/crypto/jobs/refptr
       ├───────────────────────────────┤
