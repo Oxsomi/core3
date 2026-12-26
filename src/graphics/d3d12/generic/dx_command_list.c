@@ -1266,6 +1266,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 					}
 
 					if(!DxUnifiedTexture_transition(
+						&deviceExt->trackedResources,
 						imageExt,
 						D3D12_BARRIER_SYNC_RESOLVE,
 						D3D12_BARRIER_ACCESS_RESOLVE_DEST,
@@ -1301,6 +1302,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 				}
 
 				if(!DxUnifiedTexture_transition(
+					&deviceExt->trackedResources,
 					imageExt,
 					D3D12_BARRIER_SYNC_RESOLVE,
 					D3D12_BARRIER_ACCESS_RESOLVE_SOURCE,
@@ -1775,6 +1777,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 				DeviceBuffer *sbtBuffer = DeviceBufferRef_ptr(info.shaderBindingTable);
 
 				if(!DxDeviceBuffer_transition(
+					&deviceExt->trackedResources,
 					DeviceBuffer_ext(sbtBuffer, Dx),
 					D3D12_BARRIER_SYNC_RAYTRACING,
 					D3D12_BARRIER_ACCESS_SHADER_RESOURCE,
@@ -1883,10 +1886,12 @@ void DX_WRAP_FUNC(CommandList_process)(
 
 					if (
 						!DxDeviceBuffer_transition(
+							&deviceExt->trackedResources,
 							callerBuf, D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_SOURCE,
 							&deviceExt->bufferTransitions, &depA, alloc, e_rr
 						) ||
 						!DxDeviceBuffer_transition(
+							&deviceExt->trackedResources,
 							argsBuf, D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_DEST,
 							&deviceExt->bufferTransitions, &depA, alloc, e_rr
 						)
@@ -1955,6 +1960,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 					D3D12_BARRIER_GROUP depB = (D3D12_BARRIER_GROUP) { .Type = D3D12_BARRIER_TYPE_BUFFER };
 
 					if(!DxDeviceBuffer_transition(
+						&deviceExt->trackedResources,
 						argsBuf, D3D12_BARRIER_SYNC_EXECUTE_INDIRECT, D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT,
 						&deviceExt->bufferTransitions, &depB, alloc, e_rr
 					))
@@ -2054,6 +2060,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 						);
 
 					gotoIfError3(nextTransition, DxDeviceBuffer_transition(
+						&deviceExt->trackedResources,
 
 						DeviceBuffer_ext(DeviceBufferRef_ptr(rtas.asBuffer), Dx),
 
@@ -2230,6 +2237,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 						++range.NumPlanes;
 
 					gotoIfError3(nextTransition, DxUnifiedTexture_transition(
+						&deviceExt->trackedResources,
 
 						imageExt,
 						pipelineStage,
@@ -2247,6 +2255,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 					DeviceBuffer *devBuffer = DeviceBufferRef_ptr(transition.resource);
 
 					gotoIfError3(nextTransition, DxDeviceBuffer_transition(
+						&deviceExt->trackedResources,
 						DeviceBuffer_ext(devBuffer, Dx),
 						pipelineStage,
 						access,

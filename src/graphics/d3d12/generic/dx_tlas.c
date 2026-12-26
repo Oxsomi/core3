@@ -311,6 +311,7 @@ Bool DX_WRAP_FUNC(TLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 
 			if(blas)
 				gotoIfError3(clean, DxDeviceBuffer_transition(
+					&deviceExt->trackedResources,
 					DeviceBuffer_ext(DeviceBufferRef_ptr(BLASRef_ptr(blas)->base.asBuffer), Dx),
 					D3D12_BARRIER_SYNC_BUILD_RAYTRACING_ACCELERATION_STRUCTURE,
 					D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_READ,
@@ -319,6 +320,7 @@ Bool DX_WRAP_FUNC(TLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 		}
 
 		gotoIfError3(clean, DxDeviceBuffer_transition(
+			&deviceExt->trackedResources,
 			DeviceBuffer_ext(DeviceBufferRef_ptr(tlas->base.asBuffer), Dx),
 			D3D12_BARRIER_SYNC_BUILD_RAYTRACING_ACCELERATION_STRUCTURE,
 			D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_WRITE |
@@ -327,6 +329,7 @@ Bool DX_WRAP_FUNC(TLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 		));
 
 		gotoIfError3(clean, DxDeviceBuffer_transition(
+			&deviceExt->trackedResources,
 			DeviceBuffer_ext(DeviceBufferRef_ptr(tlas->base.tempScratchBuffer), Dx),
 			D3D12_BARRIER_SYNC_BUILD_RAYTRACING_ACCELERATION_STRUCTURE, D3D12_BARRIER_ACCESS_UNORDERED_ACCESS,
 			&deviceExt->bufferTransitions, dependency, alloc, e_rr
