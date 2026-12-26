@@ -17,7 +17,7 @@ Last updated: 2026-10-24 (v3.2.107). Update this table in the same PR as the fea
 | TList / GenericList / strings / Unicode | ✅ | |
 | SHA256 / SHA384/512 / CRC32C / MD5 / CSPRNG | ✅ | Hardware SHA on supporting CPUs |
 | AES256/128-GCM | 🟡 | HW paths: AES-NI, VAES/AVX2, AVX512, ARM AESE. **No software fallback**, CPUs without crypto extensions (some budget ARMv8.0) are unsupported |
-| BigInt / U128 | ✅ | |
+| BigInt / U128 | ✅ | U128 mul/div/mod |
 | AllocationBuffer (GPU suballocator) | ✅ | Non-linear alignment supported |
 | JobQueue | ✅ | Deterministic single-thread mode |
 | Compression (Brotli) | 📄 | oiXX headers reserve flags; implementation is a disabled WIP. Readers must reject compressed files |
