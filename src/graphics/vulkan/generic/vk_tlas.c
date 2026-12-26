@@ -31,14 +31,17 @@
 #include "types/container/string.h"
 #include "types/base/constants.h"
 
+static_assert(!(sizeof(TLASInstance) & 15), "A build reads its instances from a 16 byte aligned address");
+
 Bool TLAS_getInstanceDataCpuInternal(const TLAS *tlas, U64 i, TLASInstanceData **result);
 
 //Writes the instance array into its mapped upload buffer and turns every BLAS reference into the device
 // address the build actually reads.
 //Split out of init because a refit has to do this again: the buffer is filled once at create, so an update
 // would otherwise rebuild the structure over the instances it already had.
+//With AllowUpdate there's a copy of the array per frame in flight, since an earlier frame's build can still read its own.
 
-static Bool VkTLAS_fillInstances(GraphicsDeviceRef *deviceRef, TLAS *tlas, Error *e_rr) {
+static Bool VkTLAS_fillInstances(GraphicsDeviceRef *deviceRef, TLAS *tlas, U64 copy, Error *e_rr) {
 
 	Bool s_uccess = true;
 	ELockAcquire acq = ELockAcquire_Invalid;
@@ -52,7 +55,7 @@ static Bool VkTLAS_fillInstances(GraphicsDeviceRef *deviceRef, TLAS *tlas, Error
 	//Directly copy the data is allowed, because it's not in flight and it's on the CPU
 
 	DeviceBuffer *tempInstanceBuf = DeviceBufferRef_ptr(tlas->tempInstanceBuffer);
-	void *mem = tempInstanceBuf->resource.mappedMemoryExt;
+	void *mem = (U8*) tempInstanceBuf->resource.mappedMemoryExt + copy * stride * instancesU64;
 
 	Buffer_memcpy(
 		Buffer_createRef(mem, stride * instancesU64),
@@ -110,7 +113,7 @@ static Bool VkTLAS_fillInstances(GraphicsDeviceRef *deviceRef, TLAS *tlas, Error
 		VkMappedMemoryRange mappedRange = (VkMappedMemoryRange) {
 			.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
 			.memory = (VkDeviceMemory) block.ext,
-			.offset = tempInstanceBuf->resource.blockOffset,
+			.offset = tempInstanceBuf->resource.blockOffset + copy * stride * instancesU64,
 			.size = stride * instancesU64
 		};
 
@@ -173,6 +176,8 @@ Bool VK_WRAP_FUNC(TLAS_init)(TLAS *tlas, Error *e_rr) {
 
 		if (!TLAS_hasFlag(tlas, ETLASFlag_UseDeviceMemory)) {
 
+			const U64 copies = tlas->base.flags & ERTASBuildFlags_AllowUpdate ? device->framesInFlight : 1;
+
 			gotoIfError3(clean, CharString_format(
 				alloc,
 				&tmp,
@@ -188,13 +193,13 @@ Bool VK_WRAP_FUNC(TLAS_init)(TLAS *tlas, Error *e_rr) {
 				EGraphicsResourceFlag_CPUAllocatedBit,
 				NULL,
 				&tmp,
-				stride * instancesU64,
+				stride * instancesU64 * copies,
 				&tlas->tempInstanceBuffer, e_rr
 			));
 
 			CharString_free(&tmp, alloc);
 
-			gotoIfError3(clean, VkTLAS_fillInstances(deviceRef, tlas, e_rr));
+			gotoIfError3(clean, VkTLAS_fillInstances(deviceRef, tlas, 0, e_rr));
 
 			instances = (DeviceData) { .buffer = tlas->tempInstanceBuffer, .len = stride * instancesU64 };
 		}
@@ -351,9 +356,25 @@ Bool VK_WRAP_FUNC(TLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 
 	//New instances only reach the GPU here, so a batch of transform changes costs one upload rather than
 	// one per change.
+	//A frame's own copy can be older than the last change, so it's filled even if nothing is dirty.
 
-	if(TLAS_hasFlag(tlas, ETLASFlag_InstancesDirty) && !TLAS_hasFlag(tlas, ETLASFlag_UseDeviceMemory))
-		gotoIfError3(clean, VkTLAS_fillInstances(deviceRef, tlas, e_rr));
+	if(!TLAS_hasFlag(tlas, ETLASFlag_UseDeviceMemory)) {
+
+		const Bool allowUpdate = tlas->base.flags & ERTASBuildFlags_AllowUpdate;
+		const U64 copy = allowUpdate ? device->fifId : 0;
+
+		if(allowUpdate || TLAS_hasFlag(tlas, ETLASFlag_InstancesDirty))
+			gotoIfError3(clean, VkTLAS_fillInstances(deviceRef, tlas, copy, e_rr));
+
+		if(allowUpdate) {
+
+			const U64 len = sizeof(TLASInstance) * tlas->cpuInstances.length;
+
+			tlasExt->geometry.geometry.instances.data = getVkLocation(
+				(DeviceData) { .buffer = tlas->tempInstanceBuffer, .len = len }, copy * len
+			);
+		}
+	}
 
 	//A structure that was already built refits itself in place, which both APIs allow and which is what
 	// keeps its bindless handle valid across an update.

@@ -1482,3 +1482,177 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 		Test_assert(t, "wait", dev.wait(e_rr));
 	}
 }
+
+// -- 30b. TLAS refit copies ----------------------------------------------------------------
+
+//Every frame in flight keeps the instances it was submitted with
+
+extern "C" void Test_graphicsTlasRefitCopies(oxc::c::Test *t, oxc::c::GraphicsDeviceRef *deviceRef) {
+
+	using namespace oxc::c;
+
+	Test_setModule(t, "Raytracing/TLAS refit");
+
+	gfx::Device dev = gfx::Device::share(deviceRef);
+	Error *e_rr = &t->err;
+
+	if(!(dev.info().capabilities.flags.features & EGraphicsFeatures_Raytracing)) {
+		Test_print(t, "Device lacks raytracing, skipping TLAS refit test");
+		return;
+	}
+
+	const U64 frames = dev.framesInFlight();
+
+	//One triangle in RGBA32f, which every raytracing device accepts
+
+	const F32 triangle[12] = { 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1 };
+
+	//auto, because the type name Buffer is ambiguous between oxc:: and oxc::c:: under the two using directives
+
+	auto triData = Buffer_createRefConst(triangle, sizeof(triangle));
+
+	gfx::DeviceBuffer positions;
+
+	const Bool positionsMade = dev.createBufferData(
+		EDeviceBufferUsage_ASReadExt, EGraphicsResourceFlag_None, "Refit positions", &triData, positions,
+		nullptr, e_rr
+	);
+
+	if(!Test_assert(t, "createPositions", positionsMade))
+		return;
+
+	const DeviceData positionData = positions.region();
+
+	const BLASGeometry geometry = BLASGeometry_unindexed(ETextureFormatId_RGBA32f, 0, 16, positionData);
+
+	const BLASCreateInfo blasInfo = BLASCreateInfo_single(ERTASBuildFlags_None, &geometry);
+
+	gfx::Blas blas;
+
+	const Bool blasMade = dev.createBlas(blasInfo, "Refit BLAS", blas, e_rr);
+
+	if(!Test_assert(t, "createBlas", blasMade))
+		return;
+
+	//Two instances, so copies that are one instance apart overlap. Every transform is different.
+
+	const TLASInstance instance = {
+		.transform = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } },
+		.data = {
+			.instanceId24_mask8 = 0xFFu << 24,
+			.sbtOffset24_flags8 = (U32) ETLASInstanceFlag_Default << 24,
+			.blasCpu = blas.handle()
+		}
+	};
+
+	TLASInstance first[2] = { instance, instance }, second[2] = { instance, instance };
+
+	first[1].transform[0][0] = 2;
+	second[0].transform[0][0] = 3;
+	second[1].transform[0][0] = 4;
+
+	gfx::Tlas tlas;
+
+	const Bool tlasMade = dev.createTlas(
+		(ERTASBuildFlags) (ERTASBuildFlags_DefaultTLAS | ERTASBuildFlags_AllowUpdate), first, 2, "Refit TLAS",
+		tlas, true, e_rr
+	);
+
+	if(!Test_assert(t, "createTlas", tlasMade))
+		return;
+
+	//The builds read the mapped upload buffer
+
+	const U8 *mapped = (const U8*) DeviceBufferRef_ptr(tlas.data()->tempInstanceBuffer)->resource.mappedMemoryExt;
+
+	if(!Test_assert(t, "mappedInstances", mapped != NULL))
+		return;
+
+	const auto holds = [&](U64 frame, const TLASInstance *expected) -> Bool {
+
+		Bool same = true;
+
+		for(U64 i = 0; i < 2; ++i)
+			same &= Buffer_eq(
+				Buffer_createRefConst(mapped + (frame * 2 + i) * sizeof(TLASInstance), sizeof(expected->transform)),
+				Buffer_createRefConst(&expected[i].transform, sizeof(expected->transform))
+			);
+
+		return same;
+	};
+
+	gfx::CommandList commandList;
+
+	const Bool listMade = dev.createCommandList(4 * KIBI, 64, 16, commandList, true, e_rr);
+
+	if(!Test_assert(t, "createList", listMade))
+		return;
+
+	const Bool listBegun = commandList.begin(true, e_rr);
+
+	if(!Test_assert(t, "begin", listBegun))
+		return;
+
+	{
+		gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+
+		const Bool scoped = (Bool) scope;
+		const Bool updated = scoped && scope.updateTlas(tlas, e_rr);
+		const Bool scopeEnded = scope.end(e_rr);
+
+		Test_assert(t, "updateTlasScope", scoped && updated && scopeEnded);
+	}
+
+	const Bool listEnded = commandList.end(e_rr);
+
+	if(!Test_assert(t, "end", listEnded))
+		return;
+
+	//No wait in between, so the first build can still be running when the second submit refills the instances
+
+	GraphicsDevice *device = deviceOf(deviceRef);
+
+	const U64 firstFrame = device->submitId % frames;
+
+	const Bool submitted = dev.submit({ &commandList }, {}, 0, 0, e_rr);
+
+	if(!Test_assert(t, "submitBuild", submitted))
+		return;
+
+	const Bool set = tlas.setInstances(second, 2, e_rr);
+
+	if(!Test_assert(t, "setInstances", set))
+		return;
+
+	const U64 secondFrame = device->submitId % frames;
+
+	const Bool submittedRefit = dev.submit({ &commandList }, {}, 0, 0, e_rr);
+
+	if(!Test_assert(t, "submitRefit", submittedRefit))
+		return;
+
+	const Bool firstKept = holds(firstFrame, first);
+	const Bool secondKept = holds(secondFrame, second);
+
+	Test_assert(t, "firstFrameCopyKept", firstKept);
+	Test_assert(t, "secondFrameCopyKept", secondKept);
+
+	//Every frame refills its own copy
+
+	const Bool waited = dev.wait(e_rr);
+
+	if(!Test_assert(t, "wait", waited))
+		return;
+
+	for(U64 i = 0; i < frames; ++i) {
+		const Bool submittedMore = dev.submit({ &commandList }, {}, 0, 0, e_rr);
+
+		if(!Test_assert(t, "submitMore", submittedMore))
+			return;
+	}
+
+	for(U64 i = 0; i < frames; ++i) {
+		const Bool refilled = holds(i, second);
+		Test_assert(t, "everyCopyRefilled", refilled);
+	}
+}

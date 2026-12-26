@@ -31,6 +31,8 @@
 #include "graphics/d3d12/direct3d12.h"
 #include "types/container/string.h"
 
+static_assert(!(sizeof(TLASInstance) & 15), "A build reads its instances from a 16 byte aligned address");
+
 void DX_WRAP_FUNC(TLAS_free)(TLAS *tlas) { (void) tlas; }        //No-op
 Bool TLAS_getInstanceDataCpuInternal(const TLAS *tlas, U64 i, TLASInstanceData **result);
 
@@ -38,20 +40,23 @@ Bool TLAS_getInstanceDataCpuInternal(const TLAS *tlas, U64 i, TLASInstanceData *
 // build actually reads.
 //Split out of init because a refit has to do this again: the buffer is filled once at create, so an update
 // would otherwise rebuild the structure over the instances it already had.
+//With AllowUpdate there's a copy of the array per frame in flight, since an earlier frame's build can still read its own.
 
-static void DxTLAS_fillInstances(TLAS *tlas) {
+static void DxTLAS_fillInstances(TLAS *tlas, U64 copy) {
 
 	const U64 instancesU64 = tlas->cpuInstances.length;
+	const U64 len = sizeof(TLASInstance) * instancesU64;
+	const U64 copyOffset = copy * len;
 
 	Buffer cpuDat = DeviceBufferRef_ptr(tlas->tempInstanceBuffer)->cpuData;
 	Buffer_memcpy(
-		cpuDat,
+		Buffer_createRef((U8*) cpuDat.ptr + copyOffset, len),
 		ListTLASInstance_bufferConst(tlas->cpuInstances)
 	);
 
 	//We have to transform the CPU-sided buffer to a GPU buffer address
 
-	U8 *mem = (U8*) cpuDat.ptr;
+	U8 *mem = (U8*) cpuDat.ptr + copyOffset;
 
 	for (U64 i = 0; i < instancesU64; ++i) {
 
@@ -77,18 +82,16 @@ static void DxTLAS_fillInstances(TLAS *tlas) {
 
 	if (instanceBuf->resource.mappedMemoryExt) {
 
-		const U64 len = sizeof(TLASInstance) * instancesU64;
-
 		Buffer_memcpy(
-			Buffer_createRef(instanceBuf->resource.mappedMemoryExt, len),
-			Buffer_createRefConst(cpuDat.ptr, len)
+			Buffer_createRef((U8*) instanceBuf->resource.mappedMemoryExt + copyOffset, len),
+			Buffer_createRefConst((U8*) cpuDat.ptr + copyOffset, len)
 		);
 
 		ID3D12ManualWriteTrackingResource *tracking =
 			(ID3D12ManualWriteTrackingResource*) instanceBuf->resource.debugExt;
 
 		if (tracking) {
-			D3D12_RANGE rangeD3D12 = (D3D12_RANGE) { .Begin = 0, .End = len };
+			D3D12_RANGE rangeD3D12 = (D3D12_RANGE) { .Begin = copyOffset, .End = copyOffset + len };
 			tracking->lpVtbl->TrackWrite(tracking, 0, &rangeD3D12);
 		}
 	}
@@ -162,6 +165,8 @@ Bool DX_WRAP_FUNC(TLAS_init)(TLAS *tlas, Error *e_rr) {
 
 		if (!TLAS_hasFlag(tlas, ETLASFlag_UseDeviceMemory)) {
 
+			const U64 copies = tlas->base.flags & ERTASBuildFlags_AllowUpdate ? device->framesInFlight : 1;
+
 			gotoIfError3(clean, CharString_format(
 				alloc,
 				&tmp,
@@ -177,13 +182,13 @@ Bool DX_WRAP_FUNC(TLAS_init)(TLAS *tlas, Error *e_rr) {
 				EGraphicsResourceFlag_CPUAllocated,
 				NULL,
 				&tmp,
-				stride * instancesU64,
+				stride * instancesU64 * copies,
 				&tlas->tempInstanceBuffer, e_rr
 			));
 
 			CharString_free(&tmp, alloc);
 
-			DxTLAS_fillInstances(tlas);
+			DxTLAS_fillInstances(tlas, 0);
 
 			instances = (DeviceData) { .buffer = tlas->tempInstanceBuffer, .len = stride * instancesU64 };
 		}
@@ -259,9 +264,25 @@ Bool DX_WRAP_FUNC(TLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 
 	//New instances only reach the GPU here, so a batch of transform changes costs one upload rather than
 	// one per change.
+	//A frame's own copy can be older than the last change, so it's filled even if nothing is dirty.
 
-	if(TLAS_hasFlag(tlas, ETLASFlag_InstancesDirty) && !TLAS_hasFlag(tlas, ETLASFlag_UseDeviceMemory))
-		DxTLAS_fillInstances(tlas);
+	if(!TLAS_hasFlag(tlas, ETLASFlag_UseDeviceMemory)) {
+
+		const Bool allowUpdate = tlas->base.flags & ERTASBuildFlags_AllowUpdate;
+		const U64 copy = allowUpdate ? device->fifId : 0;
+
+		if(allowUpdate || TLAS_hasFlag(tlas, ETLASFlag_InstancesDirty))
+			DxTLAS_fillInstances(tlas, copy);
+
+		if(allowUpdate) {
+
+			const U64 len = sizeof(TLASInstance) * tlas->cpuInstances.length;
+
+			tlasExt->inputs.InstanceDescs = getDxLocation(
+				(DeviceData) { .buffer = tlas->tempInstanceBuffer, .len = len }, copy * len
+			);
+		}
+	}
 
 	D3D12_GPU_VIRTUAL_ADDRESS dstAS = DeviceBufferRef_ptr(tlas->base.asBuffer)->resource.deviceAddress;
 
