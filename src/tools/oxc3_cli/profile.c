@@ -399,29 +399,45 @@ Bool CLI_profileFNV1A64(const ParsedArgs *args) {
 	return CLI_profileData(args, CLI_profileFNV1A64Impl);
 }
 
+//Times every SHA-256 implementation this CPU and build support (EHashImpl order) on the same data.
+
 Bool CLI_profileSHA256Impl(const ParsedArgs *args, Buffer buf, Error *e_rr) {
 
 	(void) args;
-	(void) e_rr;
+	static const C8 *const implNames[EHashImpl_Count] = { "HW", "SWSimd", "SWFallback" };
 
-	const Ns then = Time_now();
+	Bool s_uccess = true;
+	const EHashImplFlags supported = Buffer_sha256Supported();
 
-	U32 hash[8];
-	Buffer_sha256(buf, hash);
+	for(U8 i = 0; i < EHashImpl_Count; ++i) {
 
-	const Ns now = Time_now();
+		const EHashImplFlags only = (EHashImplFlags) (1 << i);
 
-	Log_debugLnx(
-		"Profile SHA256: %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). Random hash %08x%08x%08x%08x%08x%08x%08x%08x.",
-		Buffer_length(buf),
-		(F64) (now - then) / SECOND,
-		(F64) (now - then) / Buffer_length(buf),
-		(F64) Buffer_length(buf) / (now - then) * SECOND,
-		hash[0], hash[1], hash[2], hash[3],
-		hash[4], hash[5], hash[6], hash[7]
-	);
+		if(!(supported & only))
+			continue;
 
-	return true;
+		U32 hash[8] = { 0 };
+		const Ns then = Time_now();
+
+		gotoIfError3(clean, Buffer_sha256Impl(buf, only, hash, e_rr));
+
+		const Ns now = Time_now();
+
+		Log_debugLnx(
+			"Profile SHA256 (%s): %"PRIu64" bytes within %fs (%fns/byte, %fbytes/sec). "
+			"Random hash %08x%08x%08x%08x%08x%08x%08x%08x.",
+			implNames[i],
+			Buffer_length(buf),
+			(F64) (now - then) / SECOND,
+			(F64) (now - then) / Buffer_length(buf),
+			(F64) Buffer_length(buf) / (now - then) * SECOND,
+			hash[0], hash[1], hash[2], hash[3],
+			hash[4], hash[5], hash[6], hash[7]
+		);
+	}
+
+clean:
+	return s_uccess;
 }
 
 Bool CLI_profileSHA256(const ParsedArgs *args) {

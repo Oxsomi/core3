@@ -200,6 +200,14 @@ namespace oxc {
 			c::Buffer_sha256Fallback(self, output);
 		}
 
+		[[nodiscard]] static c::EHashImplFlags sha256Supported() noexcept {
+			return c::Buffer_sha256Supported();
+		}
+
+		[[nodiscard]] c::Bool sha256Impl(c::EHashImplFlags allowed, c::U32 output[8], c::Error *e_rr = nullptr) const noexcept {
+			return c::Buffer_sha256Impl(self, allowed, output, e_rr);
+		}
+
 		void sha512(c::U64 output[8]) const noexcept {
 			c::Buffer_sha512(self, output);
 		}
