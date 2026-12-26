@@ -248,6 +248,9 @@ typedef struct GraphicsDevice {
 
 	AtomicI64 noOverBudgetFallback;                         //Forbids taken (GraphicsDeviceRef_forbidOverBudgetFallback)
 	U64 budgetOverride;                                     //Tests only, set directly: the OS budget in bytes, 0 = the OS's
+	//Tests only, set directly: the submit fails right after the queue accepted it, like a failed present
+	Bool failAfterQueueSubmit;
+	U8 failAfterQueueSubmitPad[7];
 
 	ListWeakRefPtr pendingResources;                        //Resources pending copy from CPU to device next submit
 
@@ -720,6 +723,14 @@ Bool GraphicsDeviceRef_handleNextFrame(GraphicsDeviceRef *deviceRef, void *comma
 
 //Records the queued pullRegion reads into the command buffer; called by backends after the frame's commands.
 Bool GraphicsDeviceRef_flushPendingPulls(GraphicsDeviceRef *deviceRef, void *commandBuffer, Error *e_rr);
+
+//Retains the lists' resources in the frame's in flight set; backends call it after recording, before the queue takes the work.
+Bool GraphicsDeviceRef_retainCommandResources(
+	GraphicsDeviceRef *deviceRef,
+	const ListCommandListRef *commandLists,
+	Error *e_rr
+);
+
 Bool GraphicsDeviceRef_resizeStagingBuffer(GraphicsDeviceRef *deviceRef, U64 newSize, Error *e_rr);
 
 //The size a staging buffer of prevSize bytes grows to for an upload or readback of needed bytes: twice prevSize plus

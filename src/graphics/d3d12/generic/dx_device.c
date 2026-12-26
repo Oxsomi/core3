@@ -1613,6 +1613,10 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		recordingAllocator = NULL;
 	}
 
+	//Retained before the queue accepts the work, so no later failure can release what the GPU uses.
+
+	gotoIfError3(clean, GraphicsDeviceRef_retainCommandResources(deviceRef, commandLists, e_rr));
+
 	//Submit queue
 	//TODO: Multiple queues
 	//A frame of only swapchains records nothing, and a NULL entry is not a list ExecuteCommandLists accepts.
@@ -1627,6 +1631,11 @@ Bool DX_WRAP_FUNC(GraphicsDevice_submitCommands)(
 
 	for(U64 i = 0; i < (!swapchains ? 0 : swapchains->length); ++i)
 		TextureRef_getImplExtT(DxSwapchain, swapchains->ptr[i])->lastSubmitId = device->submitId;
+
+	//Tests only: fails like a present after the list executed, with the error Vulkan reports for an out of date one.
+
+	if(device->failAfterQueueSubmit)
+		retError(clean, Error_invalidState(4, "D3D12GraphicsDevice_submitCommands() failAfterQueueSubmit test hook"));
 
 	//Presents
 

@@ -2756,6 +2756,10 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, deviceExt->endCommandBuffer(commandBuffer), e_rr));
 	}
 
+	//Retained before the queue accepts the work, so no later failure can release what the GPU uses.
+
+	gotoIfError3(clean, GraphicsDeviceRef_retainCommandResources(deviceRef, commandLists, e_rr));
+
 	//Submit queue
 	//TODO: Multiple queues
 
@@ -2782,6 +2786,9 @@ Bool VK_WRAP_FUNC(GraphicsDevice_submitCommands)(
 	VkResult submitRes = deviceExt->queueSubmit(queue.queue, 1, &submitInfo, *fence);
 	VkGraphicsDevice_setFencePending(deviceExt, device->fifId, submitRes == VK_SUCCESS);
 	gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, submitRes, e_rr));
+
+	if(device->failAfterQueueSubmit)
+		gotoIfError3(clean, VkGraphicsDevice_check(deviceExt, VK_ERROR_OUT_OF_DATE_KHR, e_rr));
 
 	//Presents
 
