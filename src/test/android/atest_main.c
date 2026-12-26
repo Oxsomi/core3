@@ -57,6 +57,7 @@ ATEST_SUITE(formats_obj);
 ATEST_SUITE(formats_ply);
 ATEST_SUITE(formats_oiBC);
 ATEST_SUITE(formats_oiCA);
+ATEST_SUITE(formats_oiXX);
 ATEST_SUITE(formats_oiDL);
 ATEST_SUITE(formats_oiSB);
 ATEST_SUITE(formats_oiSH);
@@ -106,6 +107,7 @@ static const ATestSuite ATest_suites[] = {
 	{ "formats_ply",          OxC3_test_formats_ply,          false, false },
 	{ "formats_oiBC",         OxC3_test_formats_oiBC,         false, false },
 	{ "formats_oiCA",         OxC3_test_formats_oiCA,         false, false },
+	{ "formats_oiXX",         OxC3_test_formats_oiXX,         false, false },
 	{ "formats_oiDL",         OxC3_test_formats_oiDL,         false, false },
 	{ "formats_oiSB",         OxC3_test_formats_oiSB,         false, false },
 	{ "formats_oiSH",         OxC3_test_formats_oiSH,         false, false },

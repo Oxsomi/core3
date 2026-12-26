@@ -30,3 +30,16 @@ add_library(
 
 set_target_properties(OxC3_formats_oiXX PROPERTIES FOLDER Oxsomi/formats)
 target_link_libraries(OxC3_formats_oiXX PUBLIC OxC3_types_base OxC3_types_container)
+
+if(EnableTests AND OxC3TestExecutables)
+
+	include(../../../cmake/oxc3.cmake)
+
+	oxc3_add_test(
+		NAME     OxC3_formats_oiXX_test
+		FOLDER   Oxsomi/test/formats
+		LIBS     OxC3_types_container_test_util OxC3_formats_oiXX
+		INCLUDES "../../../include"
+	)
+
+endif()
