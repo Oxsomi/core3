@@ -183,15 +183,8 @@ namespace oxc {
 		class Instance {
 
 			RefPtr<c::GraphicsInstance> ref;
-			c::RefPtrType type{};              //must outlive the instance (GraphicsInstance_create keeps the pointer)
 
 		public:
-
-			//Immovable on purpose:
-			// create() hands the C API the ADDRESS of `type`,
-			// and the instance's RefPtr keeps reading through it for its whole life.
-			//Relocating the object (return by value, growing a vector) would leave the C side pointing at dead storage,
-			// so the compiler forbids it rather than the caller discovering it at runtime.
 
 			Instance() noexcept = default;
 			Instance(const Instance&) = delete;
@@ -207,8 +200,7 @@ namespace oxc {
 			// the platforms layer namespaces cleanly and that header already pulls platform.h into oxc::c;
 			// do NOT include platform.h at global scope alongside this header,
 			// since the two would then declare distinct types.
-			//It must outlive the instance, as must this Instance object:
-			// it owns the RefPtrType the C side keeps pointing at.
+			//The allocator must outlive the instance and its devices.
 
 			[[nodiscard]] static c::Bool create(
 				const c::GraphicsApplicationInfo &appInfo,
@@ -220,13 +212,18 @@ namespace oxc {
 			) noexcept {
 
 				result.release();
-				result.type = c::GraphicsInstance_makeType(api, alloc);
+				const c::RefPtrType type = c::GraphicsInstance_makeType(api, alloc);
 				c::GraphicsInstanceRef *raw = nullptr;
 
-				if(!c::GraphicsInstance_create(&appInfo, api, flags, alloc, &result.type, &raw, e_rr))
+				if(!c::GraphicsInstance_create(&appInfo, api, flags, alloc, &type, &raw, e_rr))
 					return false;
 
 				result.ref = RefPtr<c::GraphicsInstance>::adopt(raw);
+
+				//A device can keep this instance alive when the wrapper is reused.
+				result.ref.data()->instanceType = type;
+				raw->refPtrType = &result.ref.data()->instanceType;
+
 				return true;
 			}
 
@@ -284,15 +281,7 @@ namespace oxc {
 			[[nodiscard]] c::RefPtr *handle() const noexcept { return ref.handle(); }
 
 			//Reset in place, the object cannot be reassigned from a temporary (see above),
-			// so this is how a slot is emptied or refilled. create() rewrites type on the way back in.
-			//
-			//type is deliberately LEFT INTACT:
-			// the RefPtr stores &type by pointer and dereferences it for the free callback when its count reaches zero,
-			// and a Device holds a reference of its own (device.c RefPtr_inc(instanceRef)).
-			//Zeroing here would leave a device that outlives this call decrementing through a blanked type,
-			// no free callback, and a Buffer freed against a null allocator.
-			//For the same reason an Instance must OUTLIVE every Device made from it; releasing it early is safe,
-			// destroying it early is not.
+			// so this is how a slot is emptied or refilled.
 
 			void release() noexcept { ref.release(); }
 		};

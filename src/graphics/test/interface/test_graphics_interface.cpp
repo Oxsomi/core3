@@ -419,6 +419,31 @@ static void Test_graphicsInstance(c::Test *t) {
 
 	c::RefPtr_dec(&instRef);
 	Test_assert(t, "doubleDecSafe", instRef == NULL);
+
+	using namespace oxc::gfx;
+
+	const Allocator first = *alloc;
+	Instance instance;
+
+	if(!Test_assert(t, "wrappedInstance", Instance::create(
+		appInfo, EGraphicsApi_Count, EGraphicsInstanceFlags_None, &first, instance, &t->err
+	)))
+		return;
+
+	auto retained = oxc::RefPtr<GraphicsInstance>::share(instance.handle());
+
+	if(!Test_assert(t, "retainInstance", retained.valid()))
+		return;
+
+	instance.release();
+
+	if(!Test_assert(t, "reuseInstance", Instance::create(
+		appInfo, EGraphicsApi_Count, EGraphicsInstanceFlags_None, alloc, instance, &t->err
+	)))
+		return;
+
+	Test_assert(t, "originalAllocator", retained.handle()->refPtrType->alloc == &first);
+	Test_assert(t, "newAllocator", instance.handle()->refPtrType->alloc == alloc);
 }
 
 // -- 7-10. Device, DeviceBuffer and Swapchain ------------------------------------
@@ -437,9 +462,8 @@ static void Test_graphicsDeviceSingle(c::Test *t, c::GraphicsInstanceRef *instRe
 
 	//8. Device create / wait
 
-	//Device::create takes an Instance, which is deliberately neither copyable nor borrowable because it owns
-	// the RefPtrType the C side keeps pointing at, and this driver was handed a raw instance ref it does not
-	// own. Module 8 is about GraphicsDeviceRef_create itself, so the C entry point is what gets called and
+	//Device::create takes an Instance, but this driver only borrows a raw instance ref.
+	//Module 8 is about GraphicsDeviceRef_create itself, so the C entry point is what gets called and
 	// the handle adopts the result: share() takes a reference, the raw dec drops the one create() returned,
 	// and the device is owned by `dev` from there on.
 
