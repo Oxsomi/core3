@@ -95,6 +95,14 @@ static const char *vFileLarge      = "//" _OXC3_TEST_VFS_TARGET "/largedata/larg
 
 // -- 1. WindowManager lifecycle ------------------------------------------------
 
+#if _PLATFORM_TYPE == PLATFORM_LINUX
+
+	//Runs the manager's event pump against a local display whose peer is then closed.
+
+	void Test_platformsPump(Test *t, WindowManager *mgr);
+
+#endif
+
 static void Test_platformsWindowManager(Test *t) {
 
 	Test_setModule(t, "WindowManager");
@@ -107,6 +115,10 @@ static void Test_platformsWindowManager(Test *t) {
 	Test_assert(t, "isActive", mgr.isActive == WindowManager_magic);
 	Test_assert(t, "isAccessible", WindowManager_isAccessible(&mgr));
 	Test_assert(t, "owningThread set", mgr.owningThread == Thread_getId());
+
+	#if _PLATFORM_TYPE == PLATFORM_LINUX
+		Test_platformsPump(t, &mgr);
+	#endif
 
 	//Double-free must not crash (implementation should guard)
 	WindowManager_free(&mgr);
