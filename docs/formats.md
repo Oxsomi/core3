@@ -25,10 +25,26 @@ the [Formats table in STATUS.md](../STATUS.md#formats).
 | --- | --- | --- |
 | Images | BMP, DDS, HDR | BMP for 8-bit BGRA dumps; DDS for GPU ready textures in the modern DXGI formats, block compressed BC4 to BC7 included; HDR (Radiance RGBE) for environment captures in linear radiance |
 | Meshes | OBJ, PLY | Both read into and write out of the flat mesh form in `types/mesh`: a position, a packed normal and a uv per vertex, and a triangle list. PLY is ASCII or binary in either byte order. A binary PLY with a fixed stride vertex element can also be read on a `JobQueue` (`Ply_readParallel`), splitting the vertex and face records into chunks that decode in parallel and merge into the same bytes `Ply_read` would have produced; ascii, `ComputeNormals`, `QuantizePositions` and a few header shapes a BLAS source rarely has stay on the single pass |
-| Audio | WAV | Wave audio, its chunks found by walking the file through a stream rather than loading it whole |
+| Audio | WAV, FLAC | Wave audio, its chunks found by walking the file through a stream rather than loading it whole. FLAC: framing only, see below |
 
 A mesh file may carry more per vertex properties than the flat form holds. Those are parsed past and dropped, so
 reading and writing a file back gives its geometry, not the file.
+
+## FLAC
+
+`formats/flac` reads the framing of FLAC (Free Lossless Audio Codec) files, per RFC 9639: the stream's STREAMINFO
+metadata, each frame's header and the boundaries between frames.
+
+- **Stream info** (`formats/flac/flac.h`): `Flac_parseStreamInfo` reads the 34-byte STREAMINFO payload: block size
+  and frame size bounds, sample rate, channels, bits per sample and total samples. It refuses inverted bounds,
+  out-of-range fields and a length other than 34.
+- **Frame headers**: `Flac_parseFrameHeader` validates a frame header including its CRC-8
+  (polynomial 0x07): sync, reserved bit, blocking strategy, sample rate, channel and bit-depth codes and the coded
+  frame number, resolving the uncommon block size and sample rate fields when their code asks for them.
+- **Frame boundaries**: `Flac_findFrameLength` finds where the frame at the start of
+  the buffer ends: the next position that starts a valid frame header and carries the frame's CRC-16 (polynomial
+  0x8005) in the two bytes before it, false syncs inside the payload skipped and the end of the data accepted on the
+  same CRC-16 test.
 
 ## OxC3's own formats
 
