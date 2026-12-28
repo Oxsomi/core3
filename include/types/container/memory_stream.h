@@ -82,8 +82,8 @@ Bool MemoryStream_createFromBufferRegion(
 );
 
 //Move the logical stream bytes out, excluding spare capacity; output must be empty. An owned result is freed
-// with the stream's allocator; a ref stays the origin's. The caller's reference is released, so it must be
-// the only one.
+// with the stream's allocator. A ref stays the origin's. The caller must hold the only stream reference.
+// Success releases it. On failure the caller still owns it.
 Bool MemoryStream_move(MemoryStreamRef **stream, Buffer *output, Error *e_rr);
 
 #ifdef __cplusplus

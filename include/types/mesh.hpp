@@ -107,8 +107,7 @@ namespace oxc {
 			if(!in.valid())
 				return false;
 
-			//Four resizable sinks, each moved out into its Buffer afterwards; MemoryStream_move CONSUMES the
-			// reference, so ownership leaves the RefPtr rather than being released twice.
+			//Four resizable sinks, each moved out into its Buffer afterwards.
 
 			RefPtr<c::OxStream> sinks[4];
 			Buffer *targets[4] = { &positions, &indices, attributes, triangles };
@@ -139,16 +138,9 @@ namespace oxc {
 			if(!fn(in.handle(), &off, flags, &info, &output, alloc, e_rr))
 				return false;
 
-			for(c::U8 i = 0; i < 4; ++i) {
-
-				if(!targets[i])
-					continue;
-
-				c::MemoryStreamRef *moved = (c::MemoryStreamRef*) sinks[i].steal();
-
-				if(!c::MemoryStream_move(&moved, &targets[i]->handle(), e_rr))
+			for(c::U8 i = 0; i < 4; ++i)
+				if(targets[i] && !detail::moveSink(sinks[i], *targets[i], e_rr))
 					return false;
-			}
 
 			return true;
 		}

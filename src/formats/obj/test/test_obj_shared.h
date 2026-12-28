@@ -24,6 +24,7 @@
 #include "types/mesh/test/mesh_test.h"
 #include "types/base/string_base.h"
 
+void Test_objTransfer(Test *t);
 void Test_objCubeWithEverything(Test *t);
 void Test_objDedup(Test *t);
 void Test_objNegativeIndices(Test *t);

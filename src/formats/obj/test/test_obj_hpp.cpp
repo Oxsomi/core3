@@ -21,12 +21,12 @@
 //formats/obj/test/test_obj_hpp.cpp
 //
 //Type check for the C++ obj layer, in the shape test_bmp_hpp.cpp established: including the header is what
-// compiles the inline bodies, and naming the overloads inside an unevaluated sizeof adds the caller's half
-// without odr-using anything the platforms layer would have to be linked for.
+// compiles the inline bodies, and naming the overloads inside an unevaluated sizeof adds the caller's half.
 //
-//It is not registered in the suite's main on purpose: a compile time check has nothing to assert at runtime.
+//The suite runs the transfer checks below with the platforms library. The type check is compile-only.
 
 #include "formats/obj.hpp"
+#include "../../test_read_transfer.hpp"
 
 //NEVER defined, and they do not need to be: an unevaluated operand does not odr-use what it names.
 
@@ -60,4 +60,35 @@ extern "C" void Test_objHppTypeCheck() {
 		)) == sizeof(c::Bool),
 		"obj::read into Buffers must stay callable with every argument spelled out and must return c::Bool"
 	);
+}
+
+using namespace oxc::c;
+
+extern "C" void Test_objTransfer(Test *t) {
+
+	using namespace oxc::c;
+
+	Test_setModule(t, "OBJ/read");
+
+	static const C8 triangle[] = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+	const Buffer bytes = CharString_bufferConst(oxc::StringView(triangle, sizeof(triangle) - 1).handle());
+
+	Test_readTransfer(t, 9 * sizeof(F32), [&](const oxc::file::Types &types, oxc::Buffer &out, Error *err) {
+		MeshInfo info{};
+		oxc::Buffer indices(*types.memStream.type.alloc);
+		return oxc::obj::read(
+			bytes, types, out, indices, nullptr, nullptr, info, types.memStream.type.alloc, EMeshFlags_None, err
+		);
+	}, 3 * sizeof(U32));
+
+	const oxc::file::Types fileTypes(t->alloc);
+	oxc::Buffer shared(*t->alloc);
+	MeshInfo info{};
+	Error err = Error_none();
+
+	Test_assert(t, "one buffer cannot hold both outputs", !oxc::obj::read(
+		bytes, fileTypes, shared, shared, nullptr, nullptr, info, t->alloc, EMeshFlags_None, &err
+	) && err.genericError == EGenericError_InvalidParameter && err.paramId == 1 && !err.errorSubId);
+
+	Test_assert(t, "positions kept on duplicate output", Buffer_length(shared.handle()) == 9 * sizeof(F32));
 }

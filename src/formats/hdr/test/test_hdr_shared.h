@@ -33,6 +33,7 @@
 	#define HDR_TEST_THREADS 4
 #endif
 
+void Test_hdrTransfer(Test *t);
 void Test_HDRRoundTripBasic(Test *t);
 void Test_HDRRoundTripKeepRGBEMatchesDecoded(Test *t);
 void Test_HDRRoundTripSourceIsRGBE(Test *t);

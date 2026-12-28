@@ -43,7 +43,7 @@ if(EnableTests AND OxC3TestExecutables)
 	oxc3_add_test(
 		NAME     OxC3_formats_obj_test
 		FOLDER   Oxsomi/test/formats
-		LIBS     OxC3_types_container_test_util OxC3_types_mesh_test_util OxC3_formats_obj
+		LIBS     OxC3_types_container_test_util OxC3_types_mesh_test_util OxC3_formats_obj OxC3_platforms
 		INCLUDES "../../../include"
 	)
 
