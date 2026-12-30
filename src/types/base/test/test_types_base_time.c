@@ -85,4 +85,16 @@ void Test_time(Test *test) {
 	Test_assert(test, "nonleap century", Time_date(&date, false) == U64_MAX);
 	date = (Date) { .year = 2600, .month = 1, .day = 1 };
 	Test_assert(test, "date nanosecond overflow", Time_date(&date, false) == U64_MAX);
+
+	const U64 firstClocks = Time_clocks();
+	volatile U64 acc = 0;
+
+	for(U32 i = 0; i < 4096; ++i)
+		acc = acc + i;
+
+	const U64 secondClocks = Time_clocks();
+
+	Test_assert(test, "Time_clocks first sample is nonzero", firstClocks != 0);
+	Test_assert(test, "Time_clocks second sample is nonzero", secondClocks != 0);
+	Test_assert(test, "Time_clocks does not move backwards", secondClocks >= firstClocks);
 }
