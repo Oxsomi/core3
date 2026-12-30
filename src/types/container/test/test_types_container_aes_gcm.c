@@ -465,9 +465,9 @@ static void Test_aesExpertMisuse(Test *t) {
 	for (U8 i = 0; i < 8; ++i)
 		key.u32x8[i] = 0x89ABCDEFu * (i + 3);
 
-	alignas(16) U8 data[96] = { 0 };
+	alignas(16) U8 data[256] = { 0 };
 
-	for (U8 i = 0; i < sizeof(data); ++i)
+	for (U32 i = 0; i < sizeof(data); ++i)
 		data[i] = (U8) (i * 7 + 1);
 
 	AESEncryptionContext ctx = { 0 };
@@ -544,6 +544,15 @@ static void Test_aesExpertMisuse(Test *t) {
 		aesExpertPoisoned(t, "counter: finalize fails with a zero tag", &ctx, 0, 32);
 	}
 
+	if (aesCreateCtx(t, "counter max create", 0, U8_MAX, key, &ctx, &blockSizeMax, &use256Or512)) {
+
+		Test_assert(t, "U32_MAX refused", !Buffer_aesExpertEncUpdate(
+			&ctx, Buffer_createRef(data, 16), U32_MAX, blockSizeMax, use256Or512
+		));
+
+		aesExpertPoisoned(t, "counter max: finalize fails with a zero tag", &ctx, 0, 16);
+	}
+
 	//Batch arguments beyond create's choice are clamped: the one block context gives the one block result
 
 	alignas(16) U8 reference[96], clamped[96];
@@ -567,6 +576,20 @@ static void Test_aesExpertMisuse(Test *t) {
 			Test_assert(t, "clamped to create's batch", !I32x4_neq4(ctx.tag, referenceTag) && Buffer_eq(
 				Buffer_createRefConst(clamped, sizeof(clamped)), Buffer_createRefConst(reference, sizeof(reference))
 			));
+		}
+	}
+
+	//A 16-block AAD batch with use256Or512 == 1 stays inside the 8-block ghashN2 limit and matches the 1-block reference
+
+	if (aesCreateCtx(t, "wide aad ref", -1, 0, key, &ctx, &blockSizeMax, &use256Or512)) {
+
+		Buffer_aesExpertUpdateAAD(&ctx, Buffer_createRef(data, sizeof(data)), 1, 0);
+		Buffer_aesExpertFinalize(&ctx, sizeof(data), 0, I32x4_zero());
+		const I32x4 refTag = ctx.tag;
+
+		if (aesCreateCtx(t, "wide aad 16x1", -16, 3, key, &ctx, &blockSizeMax, &use256Or512)) {
+			Buffer_aesExpertUpdateAAD(&ctx, Buffer_createRef(data, sizeof(data)), 16, 1);
+			Test_assert(t, "wide aad 16-block matches ref", Buffer_aesExpertFinalize(&ctx, sizeof(data), 0, refTag));
 		}
 	}
 }
