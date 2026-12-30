@@ -48,5 +48,7 @@ OXC3_TEST_MAIN(types_base) {
 	Test_stringToken(&t);
 	Test_unicode(&t);
 
+	Test_testHarness(&t);
+
 	return Test_end(&t);
 }

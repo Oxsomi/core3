@@ -40,3 +40,4 @@ void Test_mathf(Test *test);
 void Test_mathd(Test *test);
 void Test_lockHpp(Test *test);       //Defined in the C++ TU test_types_base_lock_hpp.cpp
 void Test_thread(Test *test);
+void Test_testHarness(Test *test);
