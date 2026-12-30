@@ -26,10 +26,11 @@
 
 //Transforming a string to a U16, U32 or U64.
 //The first argument ends up as the low byte of the result.
+//Each argument passes through U8 before widening, so a signed C8 with bit 7 set never sign-extends.
 
-#define C8x2(x, y) ((((U16)y) << 8) | x)
-#define C8x4(x, y, z, w) ((((U32)C8x2(z, w)) << 16) | C8x2(x, y))
-#define C8x8(x, y, z, w, a, b, c, d) ((((U64)C8x4(a, b, c, d)) << 32) | C8x4(x, y, z, w))
+#define C8x2(x, y) ((U16) ((((U16) (U8) (y)) << 8) | (U8) (x)))
+#define C8x4(x, y, z, w) ((((U32) C8x2(z, w)) << 16) | C8x2(x, y))
+#define C8x8(x, y, z, w, a, b, c, d) ((((U64) C8x4(a, b, c, d)) << 32) | C8x4(x, y, z, w))
 
 #ifdef __cplusplus
 	extern "C" {
