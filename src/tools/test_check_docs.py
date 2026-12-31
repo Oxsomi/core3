@@ -194,6 +194,20 @@ class DocsTests(unittest.TestCase):
             "docs/a.md:1: 'Texture_' does not occur in the code"
         )
 
+    def test_prefix_past_end_of_sorted_words_is_rejected(self):
+        # All collected tokens ('A', 'Alpha_init', 'C') sort strictly before 'Zeta_',
+        # exercising bisect_left idx == len(sorted_words).
+        self.assertRejected(
+            {"src/A.C": "Alpha_init\n", "docs/a.md": "`Zeta_*`\n"},
+            "docs/a.md:1: 'Zeta_' does not occur in the code"
+        )
+
+    def test_prefix_with_empty_code_words_is_rejected(self):
+        self.assertRejected(
+            {"docs/a.md": "`Zeta_*`\n"},
+            "docs/a.md:1: 'Zeta_' does not occur in the code"
+        )
+
     def test_placeholder_is_accepted(self):
         self.assertAccepted({"docs/a.md": "Functions are `Type_verb` and `X_free`.\n\n```c\nEEnumName_Value\n```\n"})
 

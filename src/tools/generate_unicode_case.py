@@ -150,6 +150,9 @@ def parse_cases(text):
 
 	for line in text.splitlines():
 
+		if not line.strip():
+			continue
+
 		fields = line.split(";")
 
 		if len(fields) != 15:
