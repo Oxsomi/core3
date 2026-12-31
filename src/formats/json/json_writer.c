@@ -194,9 +194,39 @@ clean:
 	return s_uccess;
 }
 
+typedef struct JsonWriterSnapshot {
+	JsonWriter state;
+	U64 length;
+} JsonWriterSnapshot;
+
+static JsonWriterSnapshot JsonWriter_snapshot(const JsonWriter *w) {
+	return (JsonWriterSnapshot) {
+		.state = w ? *w : (JsonWriter) { 0 },
+		.length = w && w->out ? CharString_length(*w->out) : 0
+	};
+}
+
+static void JsonWriter_restore(JsonWriter *w, JsonWriterSnapshot snap) {
+
+	if(!w)
+		return;
+
+	*w = snap.state;
+
+	if(w->out && CharString_length(*w->out) > snap.length)
+		CharString_resize(w->out, snap.length, '\0', w->alloc, NULL);
+}
+
+static Bool JsonWriter_keyRollback(JsonWriter *w, JsonWriterSnapshot snap, Bool ok) {
+	if(!ok)
+		JsonWriter_restore(w, snap);
+	return ok;
+}
+
 static Bool JsonWriter_begin(JsonWriter *w, Bool isObject, Error *e_rr) {
 
 	Bool s_uccess = true;
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
 
 	//Before the prefix, which consumes a pending key or writes a comma
 	if(w && w->depth >= JsonWriter_MAX_DEPTH)
@@ -220,12 +250,16 @@ static Bool JsonWriter_begin(JsonWriter *w, Bool isObject, Error *e_rr) {
 	else w->objectMask &= ~bit;
 
 clean:
+	if(!s_uccess)
+		JsonWriter_restore(w, snap);
+
 	return s_uccess;
 }
 
 static Bool JsonWriter_end(JsonWriter *w, Bool isObject, Error *e_rr) {
 
 	Bool s_uccess = true;
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
 
 	if(!w || !w->out)
 		retError(clean, Error_nullPointer(0, "JsonWriter_end()::w and w->out are required"));
@@ -250,6 +284,9 @@ static Bool JsonWriter_end(JsonWriter *w, Bool isObject, Error *e_rr) {
 	--w->depth;
 
 clean:
+	if(!s_uccess)
+		JsonWriter_restore(w, snap);
+
 	return s_uccess;
 }
 
@@ -261,12 +298,16 @@ Bool JsonWriter_endArray(JsonWriter *w, Error *e_rr) { return JsonWriter_end(w, 
 Bool JsonWriter_keyString(JsonWriter *w, CharString key, Error *e_rr) {
 
 	Bool s_uccess = true;
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
 
 	gotoIfError3(clean, JsonWriter_keyPrefix(w, e_rr));
 	gotoIfError3(clean, JsonWriter_appendEscaped(w, key, e_rr));
 	gotoIfError3(clean, JsonWriter_appendRaw(w, w->pretty ? ": " : ":", e_rr));
 
 clean:
+	if(!s_uccess)
+		JsonWriter_restore(w, snap);
+
 	return s_uccess;
 }
 
@@ -286,11 +327,15 @@ clean:
 Bool JsonWriter_str(JsonWriter *w, CharString v, Error *e_rr) {
 
 	Bool s_uccess = true;
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
 
 	gotoIfError3(clean, JsonWriter_valuePrefix(w, e_rr));
 	gotoIfError3(clean, JsonWriter_appendEscaped(w, v, e_rr));
 
 clean:
+	if(!s_uccess)
+		JsonWriter_restore(w, snap);
+
 	return s_uccess;
 }
 
@@ -301,6 +346,7 @@ Bool JsonWriter_cstr(JsonWriter *w, const C8 *v, Error *e_rr) {
 Bool JsonWriter_hex(JsonWriter *w, Buffer v, Error *e_rr) {
 
 	Bool s_uccess = true;
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
 
 	gotoIfError3(clean, JsonWriter_valuePrefix(w, e_rr));
 
@@ -320,12 +366,16 @@ Bool JsonWriter_hex(JsonWriter *w, Buffer v, Error *e_rr) {
 	}
 
 clean:
+	if(!s_uccess)
+		JsonWriter_restore(w, snap);
+
 	return s_uccess;
 }
 
 Bool JsonWriter_raw(JsonWriter *w, const C8 *v, Error *e_rr) {
 
 	Bool s_uccess = true;
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
 
 	if(!v)
 		retError(clean, Error_nullPointer(1, "JsonWriter_raw()::v is required"));
@@ -334,6 +384,9 @@ Bool JsonWriter_raw(JsonWriter *w, const C8 *v, Error *e_rr) {
 	gotoIfError3(clean, JsonWriter_appendRaw(w, v, e_rr));
 
 clean:
+	if(!s_uccess)
+		JsonWriter_restore(w, snap);
+
 	return s_uccess;
 }
 
@@ -343,23 +396,25 @@ Bool JsonWriter_null(JsonWriter *w, Error *e_rr) { return JsonWriter_raw(w, "nul
 Bool JsonWriter_fmt(JsonWriter *w, Error *e_rr, const C8 *format, ...) {
 
 	Bool s_uccess = true;
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
 	CharString tmp = CharString_createNull();
 
-	if(!w || !format)
-		retError(clean, Error_nullPointer(!w ? 0 : 2, "JsonWriter_fmt()::w and format are required"));
+	if(!w || !w->out || !format)
+		retError(clean, Error_nullPointer(!w || !w->out ? 0 : 2, "JsonWriter_fmt()::w, w->out and format are required"));
 
 	va_list args;
 	va_start(args, format);
 	const Bool formatted = CharString_formatVariadic(w->alloc, &tmp, e_rr, format, args);
 	va_end(args);
 
-	if(!formatted)
-		retError(clean, Error_invalidState(0, "JsonWriter_fmt() couldn't format"));
-
+	gotoIfError3(clean, formatted);
 	gotoIfError3(clean, JsonWriter_valuePrefix(w, e_rr));
 	gotoIfError3(clean, CharString_appendString(w->out, &tmp, w->alloc, e_rr));
 
 clean:
+	if(!s_uccess)
+		JsonWriter_restore(w, snap);
+
 	CharString_free(&tmp, w ? w->alloc : NULL);
 	return s_uccess;
 }
@@ -411,49 +466,61 @@ Bool JsonWriter_f64(JsonWriter *w, F64 v, Error *e_rr) { return JsonWriter_numbe
 Bool JsonWriter_f32(JsonWriter *w, F32 v, Error *e_rr) { return JsonWriter_number(w, (F64) v, true, e_rr); }
 
 Bool JsonWriter_keyObject(JsonWriter *w, const C8 *key, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_beginObject(w, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_beginObject(w, e_rr));
 }
 
 Bool JsonWriter_keyArray(JsonWriter *w, const C8 *key, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_beginArray(w, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_beginArray(w, e_rr));
 }
 
 Bool JsonWriter_keyStr(JsonWriter *w, const C8 *key, CharString v, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_str(w, v, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_str(w, v, e_rr));
 }
 
 Bool JsonWriter_keyCstr(JsonWriter *w, const C8 *key, const C8 *v, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_cstr(w, v, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_cstr(w, v, e_rr));
 }
 
 Bool JsonWriter_keyBool(JsonWriter *w, const C8 *key, Bool v, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_bool(w, v, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_bool(w, v, e_rr));
 }
 
 Bool JsonWriter_keyNull(JsonWriter *w, const C8 *key, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_null(w, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_null(w, e_rr));
 }
 
 Bool JsonWriter_keyU64(JsonWriter *w, const C8 *key, U64 v, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_u64(w, v, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_u64(w, v, e_rr));
 }
 
 Bool JsonWriter_keyI64(JsonWriter *w, const C8 *key, I64 v, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_i64(w, v, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_i64(w, v, e_rr));
 }
 
 Bool JsonWriter_keyF64(JsonWriter *w, const C8 *key, F64 v, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_f64(w, v, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_f64(w, v, e_rr));
 }
 
 Bool JsonWriter_keyF32(JsonWriter *w, const C8 *key, F32 v, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_f32(w, v, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_f32(w, v, e_rr));
 }
 
 Bool JsonWriter_keyRaw(JsonWriter *w, const C8 *key, const C8 *v, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_raw(w, v, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_raw(w, v, e_rr));
 }
 
 Bool JsonWriter_keyHex(JsonWriter *w, const C8 *key, Buffer v, Error *e_rr) {
-	return JsonWriter_key(w, key, e_rr) && JsonWriter_hex(w, v, e_rr);
+	const JsonWriterSnapshot snap = JsonWriter_snapshot(w);
+	return JsonWriter_keyRollback(w, snap, JsonWriter_key(w, key, e_rr) && JsonWriter_hex(w, v, e_rr));
 }
