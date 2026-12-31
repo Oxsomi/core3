@@ -549,6 +549,16 @@ void Test_WAVConvertInvalidInfo(Test *t) {
 		);
 
 		Test_assert(t, "past the end", !WAVFile_convert(in, 4, 8, out, 0, info, 44100, false, t->alloc, NULL));
+		Test_assert(
+			t, "past the end with header leaves output untouched",
+			!WAVFile_convert(in, 4, 8, out, 0, info, 44100, true, t->alloc, NULL) &&
+			!Buffer_length(RefPtr_data(out, MemoryStream)->data)
+		);
+
+		const U64 f32Max = 0x7F7FFFFF;
+		const U64 f64Max = 0x7FEFFFFFFFFFFFFF;
+		Test_assert(t, "avg f32 max does not overflow", WAVFile_avg(f32Max, f32Max, 4, false) == f32Max);
+		Test_assert(t, "avg f64 max does not overflow", WAVFile_avg(f64Max, f64Max, 8, false) == f64Max);
 	}
 
 	RefPtr_dec(&in);
