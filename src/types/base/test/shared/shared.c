@@ -33,6 +33,10 @@ void Test_print(Test *test, const C8 *str) {
 	printf("-- %s: %s\n", Test_prefix(test), str);            //No access to Log, that's in container
 }
 
+static inline const C8 *Test_errorString(EGenericError err) {
+	return (U32) err <= (U32) EGenericError_Stderr ? EGenericError_TO_STRING[(U32) err] : "???";
+}
+
 void Test_printPlatformCreateFail(const Error *e) {
 
 	if (!e || !e->genericError) {
@@ -43,7 +47,7 @@ void Test_printPlatformCreateFail(const Error *e) {
 	printf(
 		"-- Fatal: Platform_create failed: %s (%s, sub %"PRIu32", param %"PRIu32": %"PRIX64" %"PRIX64")\n",
 		e->errorStr ? e->errorStr : "???",
-		EGenericError_TO_STRING[e->genericError],
+		Test_errorString(e->genericError),
 		e->errorSubId, e->paramId, e->paramValue0, e->paramValue1
 	);
 }
@@ -112,7 +116,9 @@ Bool Test_assert2(Test *test, const C8 *section, Bool value, const C8 *file, U64
 	++test->tests;
 	++test->totalTests;
 
-	if (value && !test->err.genericError) {
+	const Bool passed = value && !test->err.genericError;
+
+	if (passed) {
 		++test->succeeded;
 		++test->totalSucceeded;
 	}
@@ -133,8 +139,7 @@ Bool Test_assert2(Test *test, const C8 *section, Bool value, const C8 *file, U64
 	if (test->err.genericError)
 		printf(
 			"-- Error: %s (%s)\n",
-			test->err.genericError < EGenericError_Stderr + 1 ?
-				EGenericError_TO_STRING[test->err.genericError] : "???",
+			Test_errorString(test->err.genericError),
 			test->err.errorStr ? test->err.errorStr : "???"
 		);
 
@@ -147,5 +152,5 @@ Bool Test_assert2(Test *test, const C8 *section, Bool value, const C8 *file, U64
 	}
 
 	test->err = Error_none();
-	return value;
+	return passed;
 }
