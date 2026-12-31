@@ -129,10 +129,10 @@
 				CharString arg = CharString_createNull();
 				gotoIfError3(clean, ParsedArgs_getArg(args, EOperationHasParameter_CountShift, &arg, e_rr));
 
-				if(!CharString_parseU64(arg, &entry))
+				if(!CharString_parseU64(arg, &count))
 					retError(clean, Error_invalidParameter(0, 0, "CLI_graphicsCreate() expected count as U64"));
 
-				if(entry + count > infos.length)
+				if(count > infos.length - entry)
 					retError(clean, Error_invalidParameter(0, 0, "CLI_graphicsCreate() device index not found"));
 			}
 
