@@ -266,9 +266,11 @@ Bool AudioDeviceRef_wait(AudioDeviceRef *devRef, Bool waitForLoopingStream, cons
 
 	dev = AudioDeviceRef_ptr(devRef);
 
+	U64 clockFreq = 0;
+
 	while (true) {
 
-		Ns lastTime = Time_now();
+		Ns lastTime = Time_monotonic(&clockFreq);
 
 		gotoIfError3(clean, AudioDeviceRef_update(devRef, alloc, e_rr));
 		
@@ -301,11 +303,13 @@ Bool AudioDeviceRef_wait(AudioDeviceRef *devRef, Bool waitForLoopingStream, cons
 		if(!anyPlayingResource)        //Done
 			goto clean;
 			
-		SpinLock_unlock(&dev->pendingUpdateLock);
+		if(acq == ELockAcquire_Acquired)
+			SpinLock_unlock(&dev->pendingUpdateLock);
 		acq = ELockAcquire_Invalid;
 
 		Ns targetTime = 100 * MU;            //Avoid looping too aggressively
-		Ns diff = Time_now() - lastTime;
+		Ns now = Time_monotonic(&clockFreq);
+		Ns diff = (lastTime != U64_MAX && now != U64_MAX && now >= lastTime) ? (now - lastTime) : 0;
 
 		if(diff < targetTime)
 			Thread_sleep(targetTime - diff);
