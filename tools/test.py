@@ -176,6 +176,12 @@ def main():
 		run(exe, ["rand", "key", "-count", "2"], contains=["Random operation returned"])
 		run(exe, ["rand", "char", "-count", "3", "-length", "16", "--alphanumeric"], contains=["Random operation"])
 		run(exe, ["rand", "num", "-length", "8", "-bits", "32"], contains=["Random operation"])
+		rand_dec = p("rand_dec.txt")
+		run(exe, ["rand", "num", "-count", "3", "-length", "16", "-output", rand_dec])
+		rand_lines = read_bytes(rand_dec).decode("ascii", errors="replace").splitlines()
+		check(len(rand_lines) == 3 and all(len(ln) == 16 and ln.isdigit() for ln in rand_lines),
+			"rand num without -bits emits requested decimal digit count")
+		run(exe, ["rand", "num", "-bits", "0"], want_fail=True, contains=["nonzero"])
 		run(exe, ["rand", "data", "-length", "64"], contains=["Random operation"])
 
 		# ---- hash (known-answer, file==string) ----------------------------------------------------
