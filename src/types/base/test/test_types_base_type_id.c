@@ -55,4 +55,12 @@ void Test_typeId(Test *test) {
 	Test_assert(test, "ETypeId_getBytes U16x3", ETypeId_getBytes((TypeId) ETypeId_U16x3) == 6);
 	Test_assert(test, "ETypeId_getBytes F64x4x4", ETypeId_getBytes((TypeId) ETypeId_F64x4x4) == 128);
 	Test_assert(test, "ETypeId_getBytes B1x4", ETypeId_getBytes((TypeId) ETypeId_B1x4) == 1);
+
+	//Only integer and float data types are signed; object shares bit 0 and is not.
+
+	Test_assert(test, "EDataType_isSigned signed", EDataType_isSigned(EDataType_Int) && EDataType_isSigned(EDataType_Float));
+	Test_assert(test, "EDataType_isSigned non-signed", (
+		!EDataType_isSigned(EDataType_UInt) && !EDataType_isSigned(EDataType_Bool) &&
+		!EDataType_isSigned(EDataType_Char) && !EDataType_isSigned(EDataType_Object)
+	));
 }
