@@ -44,36 +44,40 @@ Platform_defineEntrypoint() {
 		Compiler_setPlatform(Platform_instance);
 	#endif
 
-	ListCharString args = Platform_instance->args;
-
 	//-raw keeps .hlsl/.hlsli as source instead of compiling them, for test data that gets read back as text.
-	//Stripped here so the positional arguments below still line up.
+	//Collect the positional arguments into a local view so Platform_instance->args is never mutated in place.
 
 	Bool keepShaderSource = false;
+	CharString posArgs[3] = { 0 };
+	U64 posCount = 0;
+	const CharString raw = CharString_createRefCStrConst("-raw");
 
-	for (U64 i = 0; i < args.length; ++i) {
+	for(U64 i = 0; i < Platform_instance->args.length; ++i) {
 
-		const CharString raw = CharString_createRefCStrConst("-raw");
+		const CharString arg = Platform_instance->args.ptr[i];
 
-		if(!CharString_equalsStringSensitive(&args.ptr[i], &raw))
+		if(!keepShaderSource && CharString_equalsStringSensitive(&arg, &raw)) {
+			keepShaderSource = true;
 			continue;
+		}
 
-		keepShaderSource = true;
-		ListCharString_popLocation(&args, i, NULL, NULL);
-		break;
+		if(posCount < 3)
+			posArgs[posCount] = arg;
+
+		++posCount;
 	}
 
 	//Both of these set status before leaving, because exiting 0 here means add_virtual_files' custom target
 	// reports success with no oiCA written, or with a stale one left in place from an earlier build.
 
 	#ifdef PACKAGE_SIMPLE
-		if (args.length != 2) {
+		if(posCount != 2) {
 			Log_debugLnx("Invalid arguments: Expected OxC3_package_simple input output");
 			status = -1;
 			goto clean;
 		}
 	#else
-		if (args.length < 2 || args.length > 3) {
+		if(posCount < 2 || posCount > 3) {
 			Log_debugLnx("Invalid arguments: Expected OxC3_package input output (optional: includeDir)");
 			status = -1;
 			goto clean;
@@ -104,13 +108,13 @@ Platform_defineEntrypoint() {
 	#endif
 
 	PackageSettings packageSettings = (PackageSettings) {
-		.input = args.ptr[0],
-		.output = args.ptr[1],
+		.input = posArgs[0],
+		.output = posArgs[1],
 		.encryptionKey = NULL,
 		.multipleModes = multipleModes,
 		.compileMode = compileMode,
 		.threadCount = (U32) Platform_getThreads(),
-		.includeDir = args.length == 3 ? args.ptr[2] : CharString_createNull(),
+		.includeDir = posCount == 3 ? posArgs[2] : CharString_createNull(),
 		.merge = true,
 		.extraWarnings = warnings,
 		.enableLogging = true,
