@@ -24,6 +24,7 @@
 
 namespace oxc { namespace c {
 	#include "formats/oiSB/sb_file.h"
+	#include "types/container/list_basic_types.h"
 	#include "types/test/test.h"
 }}
 
@@ -123,6 +124,89 @@ extern "C" void Test_SBFileReadRefusals(Test *t) {
 		Test_assert(t, rows[i].name, !Test_sbReadPatched(t, file, rows[i].off, rows[i].value, rows[i].extra, &err) &&
 			err.genericError == rows[i].g && err.paramId == rows[i].p && err.errorSubId == rows[i].s
 		);
+	}
+
+	//ESBType_name must safely return "" for out-of-range enum values
+
+	{
+		const C8 *hi = ESBType_name((ESBType) 256);
+		const C8 *neg = ESBType_name((ESBType) -1);
+		Test_assert(t, "ESBType_name OOB returns empty", hi && !hi[0] && neg && !neg[0]);
+	}
+
+	//SBFile_combine must deduplicate unflattened ND arrays and validate malformed indices
+
+	{
+		SBFile flat{}, nd{}, ab{}, ba{}, roundTrip{}, bad{};
+		StreamRef *rtStream = NULL;
+		const U32 d1[1] = { 9 }, d2[2] = { 3, 3 };
+		ListU32 flatArr0{}, flatArr1{}, ndArr0{}, ndArr1{};
+		U64 rtOff = 0, rtReadOff = 0;
+
+		if (
+			ListU32_createRefConst(d1, 1, &flatArr0, &t->err) &&
+			ListU32_createRefConst(d1, 1, &flatArr1, &t->err) &&
+			ListU32_createRefConst(d2, 2, &ndArr0, &t->err) &&
+			ListU32_createRefConst(d2, 2, &ndArr1, &t->err) &&
+			SBFile_create(ESBSettingsFlags_None, 512, t->alloc, &flat, &t->err) &&
+			SBFile_create(ESBSettingsFlags_None, 512, t->alloc, &nd, &t->err)
+		) {
+			CharString m0a = CharString_createRefCStrConst("m0"), m1a = CharString_createRefCStrConst("m1");
+			CharString m0b = CharString_createRefCStrConst("m0"), m1b = CharString_createRefCStrConst("m1");
+
+			const Bool built =
+				SBFile_addVariableAsType(
+					&flat, &m0a, 0, U16_MAX, ESBType_F32, ESBVarFlag_None, &flatArr0, t->alloc, &t->err
+				) &&
+				SBFile_addVariableAsType(
+					&flat, &m1a, 160, U16_MAX, ESBType_F32, ESBVarFlag_None, &flatArr1, t->alloc, &t->err
+				) &&
+				SBFile_addVariableAsType(
+					&nd, &m0b, 0, U16_MAX, ESBType_F32, ESBVarFlag_None, &ndArr0, t->alloc, &t->err
+				) &&
+				SBFile_addVariableAsType(
+					&nd, &m1b, 160, U16_MAX, ESBType_F32, ESBVarFlag_None, &ndArr1, t->alloc, &t->err
+				);
+
+			if(Test_assert(t, "build flat and nd", built)) {
+				Test_assert(t, "combine flat+nd", SBFile_combine(&flat, &nd, t->alloc, &ab, &t->err));
+				Test_assert(t, "combine nd+flat", SBFile_combine(&nd, &flat, t->alloc, &ba, &t->err));
+				Test_assert(t, "dedup unflattened arrays", ab.arrays.length == 1 && SBFile_equals(&ab, &ba));
+
+				if (
+					MemoryStream_create(0, EMemoryStreamFlags_WriteResize, &memType, &rtStream, &t->err) &&
+					SBFile_write(&ab, t->alloc, rtStream, &rtOff, &t->err) &&
+					SBFile_read(rtStream, &rtReadOff, false, t->alloc, &roundTrip, &t->err)
+				)
+					Test_assert(t, "combine roundtrip hash matches",
+						SBFile_equals(&ab, &roundTrip) && ab.hash == roundTrip.hash
+					);
+
+				else Test_assert(t, "combine roundtrip", false);
+
+				//Malformed parentId / arrayId / truncated names must be refused cleanly
+				nd.vars.ptrNonConst[0].parentId = 0;
+				Test_assert(t, "combine rejects OOB parentId", !SBFile_combine(&flat, &nd, t->alloc, &bad, NULL));
+				nd.vars.ptrNonConst[0].parentId = U16_MAX;
+
+				nd.vars.ptrNonConst[0].arrayDimOrArrayId = (U16) (0x8000 | 99);
+				Test_assert(t, "combine rejects OOB arrayId", !SBFile_combine(&flat, &nd, t->alloc, &bad, NULL));
+				nd.vars.ptrNonConst[0].arrayDimOrArrayId = (U16) 0x8000;
+
+				const U64 savedNames = nd.names.entryStrings.length;
+				nd.names.entryStrings.length = 0;
+				Test_assert(t, "combine rejects truncated names", !SBFile_combine(&flat, &nd, t->alloc, &bad, NULL));
+				nd.names.entryStrings.length = savedNames;
+			}
+		}
+
+		RefPtr_dec(&rtStream);
+		SBFile_free(&bad, t->alloc);
+		SBFile_free(&roundTrip, t->alloc);
+		SBFile_free(&ba, t->alloc);
+		SBFile_free(&ab, t->alloc);
+		SBFile_free(&nd, t->alloc);
+		SBFile_free(&flat, t->alloc);
 	}
 
 clean:

@@ -57,6 +57,26 @@ Bool SBFile_combine(const SBFile *a, const SBFile *b, const Allocator *alloc, SB
 	if(a->vars.length != b->vars.length || a->structs.length != b->structs.length)
 		retError(clean, Error_invalidState(0, "SBFile_combine() unrelated buffer layouts can't be merged"));
 
+	if(a->arrays.length > (U16) I16_MAX || b->arrays.length > (U16) I16_MAX)
+		retError(clean, Error_invalidState(0, "SBFile_combine()::arrays count out of bounds"));
+
+	const U64 nameCount = a->structs.length + a->vars.length;
+
+	if (
+		nameCount && (
+			a->names.settings.dataType != EDLDataType_String || b->names.settings.dataType != EDLDataType_String ||
+			a->names.entryStrings.length != nameCount || b->names.entryStrings.length != nameCount ||
+			a->names.entryStreams.length != nameCount || b->names.entryStreams.length != nameCount ||
+			!a->names.entryStrings.ptr || !b->names.entryStrings.ptr ||
+			!a->names.entryStreams.ptr || !b->names.entryStreams.ptr
+		)
+	)
+		retError(clean, Error_invalidState(0, "SBFile_combine()::names table doesn't match struct and variable counts"));
+
+	for(U64 i = 0; i < nameCount; ++i)
+		if(a->names.entryStreams.ptr[i].stream || b->names.entryStreams.ptr[i].stream)
+			retError(clean, Error_invalidState(0, "SBFile_combine()::names must be fully loaded"));
+
 	gotoIfError3(clean, SBFile_create(a->flags | ESBSettingsFlags_CreateNoReserve, a->bufferSize, alloc, combined, e_rr));
 	allocated = true;
 
@@ -112,8 +132,11 @@ Bool SBFile_combine(const SBFile *a, const SBFile *b, const Allocator *alloc, SB
 
 		U16 parent = U16_MAX;
 
-		if(var.parentId != U16_MAX)
+		if(var.parentId != U16_MAX) {
+			if(var.parentId >= i)
+				retError(clean, Error_invalidState(0, "SBFile_combine()::parentId out of bounds"));
 			parent = remapVars.ptr[var.parentId];
+		}
 
 		//Find in parent
 
@@ -155,6 +178,9 @@ Bool SBFile_combine(const SBFile *a, const SBFile *b, const Allocator *alloc, SB
 
 		if((var.arrayDimOrArrayId != 0) != (original.arrayDimOrArrayId != 0))
 			retError(clean, Error_invalidState(0, "SBFile_combine() has mismatching array arguments"));
+
+		if(var.structId != U16_MAX && (var.structId >= b->structs.length || original.structId >= a->structs.length))
+			retError(clean, Error_invalidState(0, "SBFile_combine()::structId out of bounds"));
 
 		if (
 			var.structId != U16_MAX && (
@@ -198,11 +224,29 @@ Bool SBFile_combine(const SBFile *a, const SBFile *b, const Allocator *alloc, SB
 		if (array1DB)
 			gotoIfError3(clean, ListU32_createRefConst(&array1DB, 1, &arrayB, e_rr));
 
-		if (array1DA >> 15)
-			arrayA = a->arrays.ptr[array1DA & (U32) I16_MAX];
+		if(array1DA >> 15) {
+			const U32 idxA = array1DA & (U32) I16_MAX;
 
-		if (array1DB >> 15)
-			arrayB = b->arrays.ptr[array1DB & (U32) I16_MAX];
+			if(idxA >= a->arrays.length)
+				retError(clean, Error_invalidState(0, "SBFile_combine()::arrayId out of bounds in a"));
+
+			arrayA = a->arrays.ptr[idxA];
+
+			if(!arrayA.length || arrayA.length > 32)
+				retError(clean, Error_invalidState(0, "SBFile_combine()::array dimensions invalid in a"));
+		}
+
+		if(array1DB >> 15) {
+			const U32 idxB = array1DB & (U32) I16_MAX;
+
+			if(idxB >= b->arrays.length)
+				retError(clean, Error_invalidState(0, "SBFile_combine()::arrayId out of bounds in b"));
+
+			arrayB = b->arrays.ptr[idxB];
+
+			if(!arrayB.length || arrayB.length > 32)
+				retError(clean, Error_invalidState(0, "SBFile_combine()::array dimensions invalid in b"));
+		}
 
 		//One of them might be flat and the other one might be dynamic
 
@@ -225,16 +269,29 @@ Bool SBFile_combine(const SBFile *a, const SBFile *b, const Allocator *alloc, SB
 			//We can't free the original array, because others might point to it too.
 			//And because existing arrayIds would have to be decreased.
 
-			if (arrayB.length != 1) {
+			if(arrayB.length != 1) {
 
-				gotoIfError3(clean, ListU32_createCopy(arrayB, alloc, &tmp, e_rr));
+				U64 matchIdx = U64_MAX;
 
-				if(combined->arrays.length + 1 >= (U16) I16_MAX)
-					retError(clean, Error_invalidState(0, "SBFile_combine() combined arrays exceeded 32768"));
+				for(U64 j = 0; j < combined->arrays.length; ++j)
+					if(ListU32_eq(arrayB, combined->arrays.ptr[j])) {
+						matchIdx = j;
+						break;
+					}
 
-				combined->vars.ptrNonConst[oldId].arrayDimOrArrayId = ((U16) combined->arrays.length) | 0x8000;
-				gotoIfError3(clean, ListListU32_pushBack(&combined->arrays, tmp, alloc, e_rr));
-				tmp = (ListU32) { 0 };
+				if(matchIdx != U64_MAX)
+					combined->vars.ptrNonConst[oldId].arrayDimOrArrayId = ((U16) matchIdx) | (U16) I16_MIN;
+
+				else {
+
+					if(combined->arrays.length >= (U16) I16_MAX)
+						retError(clean, Error_invalidState(0, "SBFile_combine() combined arrays exceeded 32767"));
+
+					gotoIfError3(clean, ListU32_createCopy(arrayB, alloc, &tmp, e_rr));
+					combined->vars.ptrNonConst[oldId].arrayDimOrArrayId = ((U16) combined->arrays.length) | (U16) I16_MIN;
+					gotoIfError3(clean, ListListU32_pushBack(&combined->arrays, tmp, alloc, e_rr));
+					tmp = (ListU32) { 0 };
+				}
 			}
 		}
 
