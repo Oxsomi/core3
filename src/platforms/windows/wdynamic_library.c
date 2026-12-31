@@ -47,7 +47,7 @@ Bool DynamicLibrary_load(CharString str, Bool isAppDir, DynamicLibrary *dynamicL
 
 	Bool s_uccess = true;
 	CharString loc = CharString_createNull();
-	wchar_t path[MAX_OXC_PATH + 1];
+	wchar_t path[MAX_OXC_PATH + 1 + 4];        //\\?\ prefix + MAX_OXC_PATH + null
 
 	if(!dynamicLib)
 		retError(clean, Error_invalidState(0, "DynamicLibrary_load()::dynamicLib is required"));

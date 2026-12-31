@@ -368,6 +368,10 @@ BOOL enumerateFiles(HMODULE mod, LPCWSTR unused, LPWSTR name, LONG_PTR param) {
 
 	(void) mod; (void) unused;
 
+	//Integer resource IDs are not string pointers; skip them rather than dereferencing an integer ID.
+	if(IS_INTRESOURCE(name))
+		return TRUE;
+
 	EnumerateFiles *sections = (EnumerateFiles*) param;
 
 	CharString str = CharString_createNull();
@@ -669,7 +673,7 @@ Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, 
 		retError(clean, Error_notFound(0, 0, "Keyboard_remap() scancode not found"));
 
 	wchar_t name[32];
-	I32 res = GetKeyNameTextW(scanCode << 16, name, sizeof(name));
+	I32 res = GetKeyNameTextW(scanCode << 16, name, (int) (sizeof(name) / sizeof(name[0])));
 
 	if(res > 0) {
 		gotoIfError3(clean, CharString_createFromUTF16((const U16*) name, res, alloc, result, e_rr));
