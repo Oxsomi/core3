@@ -45,6 +45,7 @@
 #include "types/base/string_read_helper.h"
 #include "types/base/error.h"
 #include "types/base/constants.h"
+#include "types/base/mathf.h"
 #include "types/math/tonemap.h"
 #include "formats/bmp/bmp_file.h"
 #include "formats/hdr/hdr_file.h"
@@ -420,8 +421,8 @@ Bool CLI_imageConvert(const ParsedArgs *args) {
 		CharString value = CharString_createNull();
 		ParsedArgs_getArg(args, EOperationHasParameter_ExposureShift, &value, NULL);
 
-		if(!CharString_parseDouble(value, &stops)) {
-			Log_errorLnx("CLI_imageConvert() -exposure has to be a number of stops, e.g. -1.5");
+		if(!CharString_parseDouble(value, &stops) || !F64_isValid(stops) || !F32_isValid((F32) F64_exp2(stops))) {
+			Log_errorLnx("CLI_imageConvert() -exposure has to be a finite number of stops, e.g. -1.5");
 			return false;
 		}
 	}

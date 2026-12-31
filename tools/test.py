@@ -630,6 +630,9 @@ def main():
 
 		run(exe, ["file", "convert", "-input", hdr, "-output", p("image_bad.bmp"), "-tonemap", "filmic"], want_fail=True)
 		run(exe, ["file", "convert", "-input", hdr, "-output", p("image_bad.png")], want_fail=True)
+		for bad in ("nan", "inf", "200"):
+			run(exe, ["file", "convert", "-input", hdr, "-output", p("image_bad.bmp"), "-exposure", bad],
+				want_fail=True, contains=["finite"])
 
 		# ---- virtual "//" files (probed) ----------------------------------------------------------
 		section("virtual files")

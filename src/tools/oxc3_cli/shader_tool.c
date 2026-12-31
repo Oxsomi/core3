@@ -108,7 +108,7 @@
 
 			else Log_debugLnx(
 				"\t%s: %.*s",
-				SHEntry_stageNames[entry->stage],
+				entry->stage < EGfxPipelineStage_Count ? SHEntry_stageNames[entry->stage] : "Unknown",
 				(int) CharString_length(entry->name), entry->name.ptr
 			);
 		}
@@ -185,11 +185,11 @@
 					Log_debugLnx("\t\t%s: %"PRIu64" bytes", EGfxBinaryType_names[j], Buffer_length(bin->binaries[j]));
 
 			for(U8 j = 0; j < ESHExtension_Count; ++j)
-				if(id->extensions & (1 << j))
+				if(id->extensions & ((U32) 1 << j))
 					Log_debugLnx("\t\tExtension: %s", ESHExtension_names[j]);
 
 			for(U8 j = 0; j < ESHExtension2_Count; ++j)
-				if(id->extensions2 & (1 << j))
+				if(id->extensions2 & ((U32) 1 << j))
 					Log_debugLnx("\t\tExtension: %s", ESHExtension2_names[j]);
 		}
 
