@@ -120,10 +120,21 @@ static Bool CLI_aesFromFile(CharString path, U32 outKey[8], Error *e_rr) {
 	Bool s_uccess = true;
 	const Allocator *alloc = Platform_instance->alloc;
 	Buffer file = Buffer_createNull();
+	FileInfo info = (FileInfo) { 0 };
+
+	//Bound key file size before reading so an accidentally passed large file cannot OOM.
+	//A raw key is 32 bytes; a 64-char hex key with optional "0x" prefix and surrounding whitespace fits in 256 bytes.
+
+	gotoIfError3(clean, File_getInfo(&path, &info, alloc, e_rr));
+
+	if(info.type != EFileType_File || info.fileSize > 256)
+		retError(clean, Error_invalidState(
+			0, "-aes-file: expected a key file of at most 256 bytes (32 raw bytes or 64 hex chars)."
+		));
 
 	//File_read applies the CLI's working-directory sandbox, same as any other path argument.
 
-	gotoIfError3(clean, File_read(&path, U64_MAX, 0, 0, NULL, &file, e_rr));
+	gotoIfError3(clean, File_read(&path, 1 * SECOND, 0, 0, NULL, &file, e_rr));
 
 	const U64 read = Buffer_length(file);
 
@@ -138,6 +149,7 @@ static Bool CLI_aesFromFile(CharString path, U32 outKey[8], Error *e_rr) {
 	}
 
 clean:
+	FileInfo_free(&info, alloc);
 	Buffer_clearAllSecure(file);        //file held key material
 	Buffer_free(&file, alloc);
 	return s_uccess;
@@ -529,6 +541,7 @@ clean:
 	if(err.genericError)
 		Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
+	Buffer_clearAllSecure(Buffer_createRef(keyV, sizeof(keyV)));
 	StreamCursor_close(&dataCursor, alloc);
 	CAFile_free(&caFile, alloc);
 	RefPtr_dec(&readStream);
@@ -1172,6 +1185,74 @@ static Bool CLI_diffEntryBA(const FileInfo *info, void *userData, const Allocato
 	return true;
 }
 
+static Buffer CLI_dlEntryLoadedBuffer(const DLFile *dl, U64 i) {
+	return dl->settings.dataType == EDLDataType_String ?
+		CharString_bufferConst(dl->entryStrings.ptr[i]) :
+		dl->entryBuffers.ptr[i];
+}
+
+static Bool CLI_dlEntryEquals(
+	const DLFile *dlA, const DLFile *dlB, U64 i, U64 size, const Allocator *alloc, Bool *equal, Error *e_rr
+) {
+
+	Bool s_uccess = true;
+	*equal = true;
+
+	if(!size)
+		return true;
+
+	const Bool loadedA = DLFile_isFullyLoaded(dlA, i);
+	const Bool loadedB = DLFile_isFullyLoaded(dlB, i);
+
+	if(loadedA && loadedB) {
+		*equal = Buffer_eq(CLI_dlEntryLoadedBuffer(dlA, i), CLI_dlEntryLoadedBuffer(dlB, i));
+		return true;
+	}
+
+	StreamCursor curA = (StreamCursor) { 0 }, curB = (StreamCursor) { 0 };
+	Buffer bufA = Buffer_createNull(), bufB = Buffer_createNull();
+	const DLEntryStream entA = dlA->entryStreams.ptr[i];
+	const DLEntryStream entB = dlB->entryStreams.ptr[i];
+	const Buffer memA = loadedA ? CLI_dlEntryLoadedBuffer(dlA, i) : Buffer_createNull();
+	const Buffer memB = loadedB ? CLI_dlEntryLoadedBuffer(dlB, i) : Buffer_createNull();
+	const U64 chunk = U64_min((U64) CLI_FILE_CHUNK, size);
+
+	if(!loadedA) {
+		gotoIfError3(clean, StreamCursor_create(entA.stream, CLI_STREAM_CACHE, false, alloc, &curA, e_rr));
+		gotoIfError3(clean, Buffer_createUninitializedBytes(chunk, alloc, &bufA, e_rr));
+	}
+
+	if(!loadedB) {
+		gotoIfError3(clean, StreamCursor_create(entB.stream, CLI_STREAM_CACHE, false, alloc, &curB, e_rr));
+		gotoIfError3(clean, Buffer_createUninitializedBytes(chunk, alloc, &bufB, e_rr));
+	}
+
+	for(U64 pos = 0; pos < size; pos += chunk) {
+
+		const U64 n = U64_min(chunk, size - pos);
+		Buffer sliceA = loadedA ? Buffer_createRefConst(memA.ptr + pos, n) : Buffer_createRefConst(bufA.ptr, n);
+		Buffer sliceB = loadedB ? Buffer_createRefConst(memB.ptr + pos, n) : Buffer_createRefConst(bufB.ptr, n);
+
+		if(!loadedA)
+			gotoIfError3(clean, StreamCursor_read(&curA, bufA, entA.dataOff + pos, 0, n, true, alloc, e_rr));
+
+		if(!loadedB)
+			gotoIfError3(clean, StreamCursor_read(&curB, bufB, entB.dataOff + pos, 0, n, true, alloc, e_rr));
+
+		if(!Buffer_eq(sliceA, sliceB)) {
+			*equal = false;
+			break;
+		}
+	}
+
+clean:
+	StreamCursor_close(&curA, alloc);
+	StreamCursor_close(&curB, alloc);
+	Buffer_free(&bufA, alloc);
+	Buffer_free(&bufB, alloc);
+	return s_uccess;
+}
+
 Bool CLI_fileDiff(const ParsedArgs *args) {
 
 	if(!args) return false;
@@ -1255,17 +1336,10 @@ Bool CLI_fileDiff(const ParsedArgs *args) {
 				continue;
 			}
 
-			//Equal size: compare content when both entries are fully loaded (small entries are).
+			//Equal size: compare bytes across both loaded and stream-backed entries, regardless of dataType.
 
-			if(!DLFile_isFullyLoaded(&dlA, i) || !DLFile_isFullyLoaded(&dlB, i)) {
-				++unchanged;        //Can't cheaply compare stream-backed entries of equal size
-				continue;
-			}
-
-			Bool eq =
-				dlA.settings.dataType == EDLDataType_String ?
-				CharString_equalsStringSensitive(&dlA.entryStrings.ptr[i], &dlB.entryStrings.ptr[i]) :
-				Buffer_eq(dlA.entryBuffers.ptr[i], dlB.entryBuffers.ptr[i]);
+			Bool eq = false;
+			gotoIfError3(clean, CLI_dlEntryEquals(&dlA, &dlB, i, sizeA, alloc, &eq, e_rr));
 
 			if(!eq) {
 				Log_debugLnx("  ~ entry[%"PRIu64"] (%"PRIu64" bytes, content differs)", i, sizeA);
@@ -1398,11 +1472,11 @@ Bool CLI_fileHexdump(const ParsedArgs *args) {
 		CLI_fileArg(args, EOperationHasParameter_StartOffsetShift, &tmp)
 	)
 		if(!CharString_parseDec(tmp, &start))
-			start = 0;
+			retError(clean, Error_invalidParameter(0, 0, "file hexdump: invalid -start value (expected decimal offset)."));
 
 	if(hasLength && CLI_fileArg(args, EOperationHasParameter_LengthShift, &tmp))
 		if(!CharString_parseDec(tmp, &length))
-			length = 0;
+			retError(clean, Error_invalidParameter(1, 0, "file hexdump: invalid -length value (expected decimal length)."));
 
 	FileInfo info = (FileInfo) { 0 };
 	gotoIfError3(clean, File_getInfo(&input, &info, alloc, e_rr));
@@ -1431,6 +1505,8 @@ Bool CLI_fileHexdump(const ParsedArgs *args) {
 	gotoIfError3(clean, StreamCursor_create(stream, CLI_STREAM_CACHE, false, alloc, &cur, e_rr));
 	gotoIfError3(clean, Buffer_createUninitializedBytes(CLI_FILE_CHUNK, alloc, &buf, e_rr));
 
+	const I32 topShift = (start + length > U32_MAX) ? 60 : 28;
+
 	for(U64 chunkOff = 0; chunkOff < length; chunkOff += CLI_FILE_CHUNK) {
 
 		const U64 n = U64_min((U64) CLI_FILE_CHUNK, length - chunkOff);
@@ -1440,12 +1516,12 @@ Bool CLI_fileHexdump(const ParsedArgs *args) {
 
 		for(U64 i = 0; i < n; i += 16) {
 
-			C8 line[80];
+			C8 line[96];
 			U64 c = 0;
 
 			//Offset
 
-			for(int shift = 28; shift >= 0; shift -= 4)
+			for(I32 shift = topShift; shift >= 0; shift -= 4)
 				line[c++] = C8_createHex((U8) ((start + chunkOff + i) >> shift) & 0xF);
 
 			line[c++] = ':';
@@ -1508,6 +1584,7 @@ Bool CLI_fileGmac(const ParsedArgs *args) {
 	StreamCursor cur = (StreamCursor) { 0 };
 	FileInfo info = (FileInfo) { 0 };
 	AESEncryptionContext ctx = (AESEncryptionContext) { 0 };
+	AESEncryptionKey aesKey = (AESEncryptionKey) { 0 };
 	U32 keyV[8] = { 0 };
 	Bool hasKey = false;
 	Bool s_uccess = true;
@@ -1524,8 +1601,6 @@ Bool CLI_fileGmac(const ParsedArgs *args) {
 
 	gotoIfError3(clean, File_getInfo(&input, &info, alloc, e_rr));
 	const U64 size = info.fileSize;
-
-	AESEncryptionKey aesKey = (AESEncryptionKey) { 0 };
 
 	for(U8 i = 0; i < 8; ++i)
 		aesKey.u32x8[i] = keyV[i];
@@ -1577,6 +1652,8 @@ clean:
 		Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
 
 	Buffer_clearAllSecure(Buffer_createRef(keyV, sizeof(keyV)));
+	Buffer_clearAllSecure(Buffer_createRef(&aesKey, sizeof(aesKey)));
+	Buffer_clearAllSecure(Buffer_createRef(&ctx, sizeof(ctx)));
 	StreamCursor_close(&cur, alloc);
 	RefPtr_dec(&stream);
 	Buffer_free(&buf, alloc);
