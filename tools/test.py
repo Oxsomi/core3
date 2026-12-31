@@ -203,6 +203,7 @@ def main():
 		section("archive convert")
 		src = p("src"); os.makedirs(os.path.join(src, "sub"))
 		write(os.path.join(src, "a.txt"), "alpha")
+		write(os.path.join(src, "empty.txt"), "")
 		write(os.path.join(src, "sub", "b.txt"), "beta-content")
 		ca = p("src.oiCA")
 		run(exe, ["file", "to", "-format", "oiCA", "-input", src, "-output", ca], contains=["Converted"])
@@ -212,6 +213,20 @@ def main():
 			read_bytes(os.path.join(out_dir, "sub", "b.txt")) == b"beta-content", "oiCA pack/unpack round-trip")
 		run(exe, ["file", "header", "-input", ca], contains=["oiCA"])
 		run(exe, ["file", "data", "-input", ca], contains=["a.txt"])
+		run(exe, ["file", "data", "-input", ca, "-entry", "empty.txt"], contains=["Section is empty."])
+		run(exe, ["file", "data", "-input", ca, "-entry", "empty.txt", "-length", "1"], want_fail=True)
+		ca_out = p("ca_data_out")
+		run(exe, ["file", "data", "-input", ca, "-output", ca_out])
+		check(read_bytes(os.path.join(ca_out, "a.txt")) == b"alpha" and
+			read_bytes(os.path.join(ca_out, "sub", "b.txt")) == b"beta-content",
+			"oiCA file data -output keeps extracted folder")
+		# Re-extracting into an existing directory (with existing subfolder) must also succeed.
+		run(exe, ["file", "data", "-input", ca, "-output", ca_out])
+		check(read_bytes(os.path.join(ca_out, "a.txt")) == b"alpha", "oiCA file data -output into existing folder")
+		run(exe, ["file", "data", "-input", ca, "-entry", "a.txt", "-start", "999", "-output", p("ca_oob.bin")],
+			want_fail=True)
+		run(exe, ["file", "data", "-input", ca, "-entry", "not-an-entry"], want_fail=True)
+		run(exe, ["file", "data", "-input", ca, "-entry", "999"], want_fail=True)
 
 		# oiDL from a folder: each entry holds a file's raw bytes.
 		# Assert the exact per-entry byte lengths.
@@ -222,6 +237,8 @@ def main():
 		run(exe, ["file", "to", "-format", "oiDL", "-input", dld, "-output", oiDLfolder], contains=["Converted"])
 		out = run(exe, ["file", "data", "-input", oiDLfolder], contains=["length = 3", "length = 6"])
 		check(out.count("length =") == 2, "oiDL folder -> exactly 2 data entries")
+		run(exe, ["file", "data", "-input", oiDLfolder, "-entry", "not-a-number"], want_fail=True)
+		run(exe, ["file", "data", "-input", oiDLfolder, "-entry", "7"], want_fail=True)
 
 		# oiDL from text with --ascii: one entry per newline-separated line (no trailing newline -> no empty entry).
 		lines = p("lines.txt")
@@ -509,6 +526,8 @@ def main():
 			# disassemble + assemble round-trip on a standalone .spv extracted from the oiSH
 			spv = p("s.spv")
 			run(exe, ["file", "data", "-input", soiSH, "--bin", "-compile-output", "spv", "-entry", "0", "-output", spv])
+			run(exe, ["file", "data", "-input", soiSH, "--bin", "--includes"], want_fail=True)
+			run(exe, ["file", "data", "-input", soiSH, "-entry", "999"], want_fail=True)
 			run(exe, ["shader", "disassemble", "-input", spv, "-output", p("s.spv.txt")])
 			run(exe, ["shader", "assemble", "-input", p("s.spv.txt"), "-output", p("s2.spv")], contains=["Assembled"])
 			run(exe, ["shader", "disassemble", "-input", p("s2.spv")], contains=["SPIR-V"])
