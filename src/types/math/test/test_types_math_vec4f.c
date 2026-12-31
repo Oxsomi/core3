@@ -333,4 +333,12 @@ void Test_vec4f(Test *test) {
 
 	Test_assert(test, "fma rounds once", fused == -1.42108547152020037174224853515625e-14f);
 
+	const F32x4 infA = F32x4_create4(inf, -inf, inf, inf);
+	const F32x4 infB = F32x4_create4(inf, -inf, -inf, 0);
+	const F32x4 nanB = F32x4_create4(quietNaN, 0, inf, -inf);
+
+	Test_assert(test, "eqApprox inf", F32x4_eqExact4(F32x4_eqApprox(infA, infB), F32x4_create4(1, 1, 0, 0)));
+	Test_assert(test, "neqApprox inf", F32x4_eqExact4(F32x4_neqApprox(infA, infB), F32x4_create4(0, 0, 1, 1)));
+	Test_assert(test, "eqApprox NaN", F32x4_eqExact4(F32x4_eqApprox(F32x4_xxxx4(quietNaN), nanB), F32x4_zero()));
+	Test_assert(test, "neqApprox NaN", F32x4_eqExact4(F32x4_neqApprox(F32x4_xxxx4(quietNaN), nanB), F32x4_one()));
 }
