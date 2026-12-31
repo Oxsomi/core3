@@ -95,6 +95,12 @@ typedef union TempInOutput {
 
 Bool Compiler_findEntry(const ListSHEntryRuntime *entry, CharString name, SHEntryRuntime **ptr, Error *e_rr) {
 
+	if(!entry || !ptr) {
+		if(e_rr)
+			*e_rr = Error_nullPointer(!entry ? 0 : 2, "Compiler_findEntry()::entry and ptr are required");
+		return false;
+	}
+
 	for(U64 i = 0; i < entry->length; ++i)
 		if (CharString_equalsStringSensitive(&entry->ptr[i].entry.name, &name)) {
 			*ptr = entry->ptrNonConst + i;
@@ -130,9 +136,13 @@ Bool Compiler_finalizeEntrypoint(
 	SHEntryRuntime *entry = NULL;
 	Bool didInit = false;
 
-	if(!localSize || !inputs || !outputs || !uniqueSemantics || !inputSemantics || !outputSemantics)
+	if (
+		!localSize || !inputs || !outputs || !uniqueSemantics ||
+		!inputSemantics || !outputSemantics || !entryName || !entries
+	)
 		retError(clean, Error_nullPointer(
-			0, "Compiler_finalizeEntrypoint() localSize, inputs, outputs, unique/output/inputSemantics are required"
+			0,
+			"Compiler_finalizeEntrypoint() localSize, inputs, outputs, semantics, entryName and entries are required"
 		));
 
 	//No payload bound here:
@@ -510,23 +520,15 @@ Bool Compiler_parseValue(
 				if (!CharString_parseU64(val, &ures))
 					retError(clean, Error_invalidParameter(0, 0, "Compiler_parseValue() expected an int value"));
 
-				//Easier than allowing I64_MIN
-
-				if(ures >> 63)
-					retError(clean, Error_invalidParameter(0, 0, "Compiler_parseValue() overflow on int value"));
-
-				I64 res = neg ? -(I64) ures : (I64) ures;
-
 				U8 bits = ETypeId_getDataTypeBytes(typeId) << 3;
-
 				U64 miBits = (U64) 1 << (bits - 1);
-				I64 mi = -(I64) miBits;
-				I64 ma = (I64) ((U64) miBits - 1);
 
-				if(bits != 64 && (neg ? (res < mi) : (res > ma)))
+				if(neg ? (ures > miBits) : (ures >= miBits))
 					retError(clean, Error_invalidParameter(
 						0, 0, "Compiler_parseValue() parsed int couldn't fit in the target bits"
 					));
+
+				I64 res = neg ? (I64) ((U64) 0 - ures) : (I64) ures;
 
 				switch(bits) {
 					default:    value->vi8[dstOff]  = (I8) res;        break;
@@ -609,7 +611,7 @@ Bool Compiler_parseValue(
 		//((0, 1), (2, 3), (4, 5))
 		//       ^       ^
 
-		if (i != w - 1) {
+		if(i != h - 1) {
 
 			if (!Compiler_skipWhitespace(str))
 				retError(clean, Error_invalidState(0, "Compiler_parseValue() ended unexpectedly"));
@@ -632,6 +634,7 @@ clean:
 
 Bool Compiler_registerUniform(
 	SHEntryRuntime &entry,
+	U32 uniformIdx,
 	const C8 *&str,
 	const Allocator *alloc,
 	Error *e_rr
@@ -714,20 +717,39 @@ Bool Compiler_registerUniform(
 
 	gotoIfError3(clean, Compiler_parseValue(&value, dstOff, typeId, str, e_rr));
 
-	//Validate if uniform already exists
+	//Validate uniform against existing declarations
 
-	for(U64 i = 0; i < entry.uniforms.length; ++i)
-		if (CharString_equalsStringSensitive(&entry.uniforms.ptr[i].name, &uniformName)) {
-			contains = true;
-			break;
-		}
-	
-	if (!didInit && contains) {
-		retError(clean, Error_invalidState(0, "Compiler_registerUniform() uniform already present"));
+	if(!didInit) {
+
+		for(U64 i = 0; i < entry.uniforms.length; ++i)
+			if(CharString_equalsStringSensitive(&entry.uniforms.ptr[i].name, &uniformName)) {
+				contains = true;
+				break;
+			}
+
+		if(contains)
+			retError(clean, Error_invalidState(0, "Compiler_registerUniform() uniform already present"));
 	}
 
-	else if(didInit && !contains)
-		retError(clean, Error_invalidState(0, "Compiler_registerUniform() uniform not present in previous definition"));
+	else {
+
+		if(uniformIdx >= entry.uniforms.length)
+			retError(clean, Error_invalidParameter(
+				0, 4, "Compiler_registerUniform() oxc::uniforms mismatches in count with previous definition"
+			));
+
+		const SHUniformRuntime existing = entry.uniforms.ptr[uniformIdx];
+
+		if(!CharString_equalsStringSensitive(&existing.name, &uniformName))
+			retError(clean, Error_invalidState(
+				0, "Compiler_registerUniform() uniform name or order mismatches previous definition"
+			));
+
+		if((TypeId) ETypeId_arr[existing.typeIdShort] != typeId)
+			retError(clean, Error_invalidState(
+				0, "Compiler_registerUniform() uniform type mismatches previous definition"
+			));
+	}
 
 	//Insert uniform
 
@@ -819,7 +841,7 @@ Bool Compiler_parseUniformsAnnot(SHEntryRuntime &entry, const C8 *&str, const Al
 	//oxc::uniforms ( B1 x = true )
 	//                  ^
 
-	gotoIfError3(clean, Compiler_registerUniform(entry, str, alloc, e_rr));
+	gotoIfError3(clean, Compiler_registerUniform(entry, 0, str, alloc, e_rr));
 	uniformCount = 1;
 
 	//[[oxc::uniforms(U32 x = 21, B1 y = false)]]
@@ -863,7 +885,7 @@ Bool Compiler_parseUniformsAnnot(SHEntryRuntime &entry, const C8 *&str, const Al
 		//oxc::uniforms(U32 x = 21, B1 y = false)
 		//                           ^
 
-		gotoIfError3(clean, Compiler_registerUniform(entry, str, alloc, e_rr));
+		gotoIfError3(clean, Compiler_registerUniform(entry, uniformCount, str, alloc, e_rr));
 		++uniformCount;
 	}
 
@@ -909,8 +931,10 @@ Bool Compiler_parse(
 	ListCharString stringsUTF8 = ListCharString{};        //One day, Microsoft will fix their stuff, I hope.
 	Compiler_defineStrings;
 
-	if (!result)
-		retError(clean, Error_nullPointer(3, "Compiler_parse()::result is required"));
+	if(!comp || !settings || !result)
+		retError(clean, Error_nullPointer(
+			!comp ? 0 : (!settings ? 1 : 3), "Compiler_parse()::comp, settings and result are required"
+		));
 
 	result->type = ECompileResultType_SHEntryRuntime;
 		
@@ -922,8 +946,8 @@ Bool Compiler_parse(
 
 	interfaces = (CompilerInterfaces*)comp->interfaces;
 
-	if (!interfaces->reflector || !interfaces->utils)
-		retError(clean, Error_nullPointer(3, "Compiler_parse()::interfaces->reflector & utils are required"));
+	if(!interfaces->reflector || !interfaces->utils)
+		retError(clean, Error_nullPointer(0, "Compiler_parse()::interfaces->reflector & utils are required"));
 
 	if (!CharString_length(settings->string))
 		retError(clean, Error_invalidParameter(1, 0, "Compiler_parse()::settings->string is required"));
@@ -1015,15 +1039,15 @@ Bool Compiler_parse(
 		&hlslReflectRes
 	);
 
-	if (hlslReflectRes) {
+	if(hlslReflectRes) {
 
 		OxComPtr<IDxcBlobUtf8> err;
-		hr = hlslReflectRes->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(&err), NULL);
+		HRESULT errHr = hlslReflectRes->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(&err), NULL);
 
-		if (FAILED(hr))
+		if(FAILED(errHr))
 			retError(clean, Error_invalidState(1, "Compiler_parse() fetch errors failed"));
 
-		if (err && err->GetStringLength()) {
+		if(err && err->GetStringLength()) {
 			CharString errs = CharString_createRefSizedConst(err->GetStringPointer(), err->GetStringLength(), false);
 			gotoIfError3(clean, Compiler_parseErrors(errs, alloc, &result->compileErrors, &hasErrors, e_rr));
 		}
@@ -1793,8 +1817,10 @@ Bool Compiler_reflect(
 	ListCharString stringsUTF8 = ListCharString{};
 	Compiler_defineStrings;
 
-	if (!reflection)
-		retError(clean, Error_nullPointer(3, "Compiler_reflect()::reflection is required"));
+	if(!comp || !settings || !reflection)
+		retError(clean, Error_nullPointer(
+			!comp ? 0 : (!settings ? 1 : 3), "Compiler_reflect()::comp, settings and reflection are required"
+		));
 
 	if (reflection->nodes.length || reflection->names.entryStrings.length)
 		retError(clean, Error_invalidOperation(0, "Compiler_reflect()::reflection isn't empty, might indicate memleak"));
@@ -1807,8 +1833,8 @@ Bool Compiler_reflect(
 
 	interfaces = (CompilerInterfaces*)comp->interfaces;
 
-	if (!interfaces->reflector || !interfaces->utils)
-		retError(clean, Error_nullPointer(3, "Compiler_reflect()::interfaces->reflector & utils are required"));
+	if(!interfaces->reflector || !interfaces->utils)
+		retError(clean, Error_nullPointer(0, "Compiler_reflect()::interfaces->reflector & utils are required"));
 
 	if (!CharString_length(settings->string))
 		retError(clean, Error_invalidParameter(1, 0, "Compiler_reflect()::settings->string is required"));
@@ -1893,15 +1919,15 @@ Bool Compiler_reflect(
 		&hlslReflectRes
 	);
 
-	if (hlslReflectRes) {
+	if(hlslReflectRes) {
 
 		OxComPtr<IDxcBlobUtf8> err;
-		hr = hlslReflectRes->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(&err), NULL);
+		HRESULT errHr = hlslReflectRes->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(&err), NULL);
 
-		if (FAILED(hr))
+		if(FAILED(errHr))
 			retError(clean, Error_invalidState(1, "Compiler_reflect() fetch errors failed"));
 
-		if (err && err->GetStringLength()) {
+		if(err && err->GetStringLength()) {
 			CharString errs = CharString_createRefSizedConst(err->GetStringPointer(), err->GetStringLength(), false);
 			gotoIfError3(clean, Compiler_parseErrors(errs, alloc, &compileErrors, &hasErrors, e_rr));
 		}
