@@ -72,10 +72,6 @@ Ns Time_monotonic(U64 *frequency) {
 	U64 Time_clocks() {
 		return (U64) (emscripten_get_now() * 1e6);
 	}
-#elif _COMPILER == COMPILER_CLANG || _COMPILER == COMPILER_CLANG_CL
-	U64 Time_clocks() {
-		return __builtin_readcyclecounter();
-	}
 #elif _ARCH == ARCH_ARM64
 
 	//MSVC has no inline asm on arm64, so it links time_clocks_arm64.asm instead.
@@ -94,7 +90,10 @@ Ns Time_monotonic(U64 *frequency) {
 		extern U64 Time_clocksAsm();
 		U64 Time_clocks() { return Time_clocksAsm(); }
 	#endif
-
+#elif _COMPILER == COMPILER_CLANG || _COMPILER == COMPILER_CLANG_CL
+	U64 Time_clocks() {
+		return __builtin_readcyclecounter();
+	}
 #else
 	U64 Time_clocks() {
 		return __rdtsc();
