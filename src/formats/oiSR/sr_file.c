@@ -106,6 +106,15 @@ const C8 *ESRInterpolation_name(ESRInterpolation mode) {
 	return names[mode];
 }
 
+static Bool srFileIsFilled(const SRFile *f) {
+	return DLFile_isAllocated(&f->names) || f->names.cache.ptr ||
+		f->names.entryStrings.ptr || f->names.entryStrings.length || f->names.entryStreams.length ||
+		f->nodes.ptr || f->nodes.length || f->symbols.ptr || f->symbols.length ||
+		f->annotations.ptr || f->annotations.length || f->registers.ptr || f->registers.length ||
+		f->enumValues.ptr || f->enumValues.length || f->types.ptr || f->types.length ||
+		f->arrayDims.ptr || f->arrayDims.length;
+}
+
 Bool SRFile_create(ESRSettingsFlags flags, U32 features, const Allocator *alloc, SRFile *srFile, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -114,7 +123,7 @@ Bool SRFile_create(ESRSettingsFlags flags, U32 features, const Allocator *alloc,
 	if(!srFile)
 		retError(clean, Error_nullPointer(3, "SRFile_create()::srFile is required"));
 
-	if(srFile->nodes.length || srFile->names.entryStrings.length)
+	if(srFileIsFilled(srFile))
 		retError(clean, Error_invalidOperation(0, "SRFile_create()::srFile isn't empty, might indicate memleak"));
 
 	Bool avoidReserve = flags & ESRSettingsFlags_CreateNoReserve;
@@ -160,7 +169,7 @@ Bool SRFile_createCopy(const SRFile *src, const Allocator *alloc, SRFile *srFile
 	if(!srFile || !src)
 		retError(clean, Error_nullPointer(!src ? 0 : 2, "SRFile_createCopy()::srFile and src are required"));
 
-	if(srFile->nodes.length || srFile->names.entryStrings.length)
+	if(srFileIsFilled(srFile))
 		retError(clean, Error_invalidParameter(2, 0, "SRFile_createCopy()::srFile is filled, indicates memleak"));
 
 	gotoIfError3(clean, DLFile_createCopy(&src->names, alloc, &srFile->names, e_rr));
@@ -260,6 +269,9 @@ U32 SRFile_findNodeByName(const SRFile *srFile, CharString name, ESRNodeType typ
 	if(!srFile)
 		return U32_MAX;
 
+	const U64 nameCount = srFile->names.settings.dataType == EDLDataType_String && srFile->names.entryStrings.ptr ?
+		srFile->names.entryStrings.length : 0;
+
 	for(U64 i = 0; i < srFile->nodes.length; ++i) {
 
 		U8 t = srFile->nodes.ptr[i].type;
@@ -270,7 +282,7 @@ U32 SRFile_findNodeByName(const SRFile *srFile, CharString name, ESRNodeType typ
 		Bool typeMatch = t == type || (type == ESRNodeType_Struct && t == ESRNodeType_Union);
 
 		if (
-			typeMatch && nameId != U32_MAX &&
+			typeMatch && nameId != U32_MAX && nameId < nameCount &&
 			CharString_equalsStringSensitive(&srFile->names.entryStrings.ptr[nameId], &name)
 		)
 			return (U32) i;
@@ -387,6 +399,8 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 	U32 builtinFileIds[16];
 	U64 builtinCounts[16] = { 0 };
 	U64 builtinFileCount = 0, builtinTotal = 0;
+	const U64 nameCount = srFile->names.settings.dataType == EDLDataType_String && srFile->names.entryStrings.ptr ?
+		srFile->names.entryStrings.length : 0;
 
 	for(U64 i = 0; i < srFile->nodes.length; ++i) {
 
@@ -401,13 +415,14 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 
 			if (
 				i < srFile->symbols.length && srFile->symbols.ptr[i].fileNameId != U32_MAX &&
+				srFile->symbols.ptr[i].fileNameId < nameCount &&
 				srFileIsBuiltin(srFile->names.entryStrings.ptr[srFile->symbols.ptr[i].fileNameId])
 			) {
 				builtin = true;
 				fileId = srFile->symbols.ptr[i].fileNameId;
 			}
 
-			else if(node.parent != U32_MAX && collapsedMask.ptr[node.parent])
+			else if(node.parent != U32_MAX && node.parent < srFile->nodes.length && collapsedMask.ptr[node.parent])
 				builtin = true;        //A descendant of a collapsed builtin node (e.g. a builtin function's parameters)
 
 			if(builtin) {
@@ -452,7 +467,7 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 
 		CharString name =
 			node.flags & ESRNodeFlag_ParamReturn ? CharString_createRefCStrConst("(return)") :
-			node.nameId == U32_MAX ? CharString_createRefCStrConst("(anonymous)") :
+			node.nameId == U32_MAX || node.nameId >= nameCount ? CharString_createRefCStrConst("(anonymous)") :
 			srFile->names.entryStrings.ptr[node.nameId];
 
 		//Parameter direction (in / out / inout), printed like HLSL as a qualifier before the name
@@ -484,14 +499,14 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 
 				//Underlying (resolved) name; falls back to the type class for nameless struct/object parameters.
 
-				CharString under = ty.typeNameId != U32_MAX ?
+				CharString under = ty.typeNameId != U32_MAX && ty.typeNameId < nameCount ?
 					srFile->names.entryStrings.ptr[ty.typeNameId] :
 					CharString_createRefCStrConst(ESRTypeClass_name((ESRTypeClass) ty.typeClass));
 
 				//Display name is the alias the user actually wrote (what a tooltip shows); falls back to the underlying.
 
-				CharString disp = ty.displayNameId != U32_MAX ?
-					srFile->names.entryStrings.ptr[ty.displayNameId] : under;
+				const Bool hasDisp = ty.displayNameId != U32_MAX && ty.displayNameId < nameCount;
+				CharString disp = hasDisp ? srFile->names.entryStrings.ptr[ty.displayNameId] : under;
 
 				//Multi-dimensional arrays list their per-dim lengths ("[2][3]"); single arrays fall back to the
 				// flattened `elements` ("[6]").
@@ -501,7 +516,7 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 					ty.arrayDimCount >= 2 && ty.arrayDimStart != U32_MAX &&
 					(U64) ty.arrayDimStart + ty.arrayDimCount <= srFile->arrayDims.length;
 
-				if(isVerbose && ty.displayNameId != U32_MAX)
+				if(isVerbose && hasDisp)
 					Log_debug(
 						alloc, ELogOptions_None, " (%.*s : %s %"PRIu8"x%"PRIu8" elems=%"PRIu32" aka %.*s",
 						(int) CharString_length(disp), disp.ptr,
@@ -521,8 +536,10 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 					Log_debug(alloc, ELogOptions_None, " (%.*s", (int) CharString_length(disp), disp.ptr);
 
 					if(multiDim)
-						for(U8 k = 0; k < ty.arrayDimCount; ++k)
-							Log_debug(alloc, ELogOptions_None, "[%"PRIu32"]", srFile->arrayDims.ptr[ty.arrayDimStart + k]);
+						for(U8 k = 0; k < ty.arrayDimCount; ++k) {
+							const U32 dim = srFile->arrayDims.ptr[(U64) ty.arrayDimStart + k];
+							Log_debug(alloc, ELogOptions_None, "[%"PRIu32"]", dim);
+						}
 
 					else if(ty.elements)
 						Log_debug(alloc, ELogOptions_None, "[%"PRIu32"]", ty.elements);
@@ -536,8 +553,10 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 
 					if(multiDim) {
 						Log_debug(alloc, ELogOptions_None, " dims=");
-						for(U8 k = 0; k < ty.arrayDimCount; ++k)
-							Log_debug(alloc, ELogOptions_None, "[%"PRIu32"]", srFile->arrayDims.ptr[ty.arrayDimStart + k]);
+						for(U8 k = 0; k < ty.arrayDimCount; ++k) {
+							const U32 dim = srFile->arrayDims.ptr[(U64) ty.arrayDimStart + k];
+							Log_debug(alloc, ELogOptions_None, "[%"PRIu32"]", dim);
+						}
 					}
 
 					if(ty.defNodeId != U32_MAX)
@@ -551,7 +570,7 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 				if(ty.baseNodeId != U32_MAX && ty.baseNodeId < srFile->nodes.length) {
 					U32 baseName = srFile->nodes.ptr[ty.baseNodeId].nameId;
 
-					if(baseName != U32_MAX) {
+					if(baseName != U32_MAX && baseName < nameCount) {
 						CharString bn = srFile->names.entryStrings.ptr[baseName];
 						Log_debug(alloc, ELogOptions_None, " : %.*s", (int) CharString_length(bn), bn.ptr);
 					}
@@ -560,7 +579,7 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 				break;
 			}
 
-		if(node.semanticId != U32_MAX) {
+		if(node.semanticId != U32_MAX && node.semanticId < nameCount) {
 			CharString semantic = srFile->names.entryStrings.ptr[node.semanticId];
 			Log_debug(alloc, ELogOptions_None, " : %.*s", (int) CharString_length(semantic), semantic.ptr);
 		}
@@ -591,7 +610,10 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 						if(multiDim) {
 							Log_debug(alloc, ELogOptions_None, " dims=");
 							for(U8 k = 0; k < reg.arrayDimCount; ++k)
-								Log_debug(alloc, ELogOptions_None, "[%"PRIu32"]", srFile->arrayDims.ptr[reg.arrayDimStart + k]);
+								Log_debug(
+									alloc, ELogOptions_None, "[%"PRIu32"]",
+									srFile->arrayDims.ptr[(U64) reg.arrayDimStart + k]
+								);
 						}
 
 						Log_debug(alloc, ELogOptions_None, "]");
@@ -603,7 +625,10 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 
 						if(multiDim)
 							for(U8 k = 0; k < reg.arrayDimCount; ++k)
-								Log_debug(alloc, ELogOptions_None, "[%"PRIu32"]", srFile->arrayDims.ptr[reg.arrayDimStart + k]);
+								Log_debug(
+									alloc, ELogOptions_None, "[%"PRIu32"]",
+									srFile->arrayDims.ptr[(U64) reg.arrayDimStart + k]
+								);
 					}
 
 					break;
@@ -636,7 +661,7 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 
 			SRSymbol sym = srFile->symbols.ptr[i];
 
-			if(sym.fileNameId != U32_MAX) {
+			if(sym.fileNameId != U32_MAX && sym.fileNameId < nameCount) {
 
 				CharString file = srFile->names.entryStrings.ptr[sym.fileNameId];
 
@@ -679,7 +704,7 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 		//Annotations render as indented pseudo-children (one per line) right under the node instead of trailing its
 		// header, so they're easy to spot and a multi-line value (e.g. oxc::uniforms) doesn't wreck the tree layout.
 
-		if(isVerbose && node.annotationCount) {
+		if(isVerbose && node.annotationCount && node.annotationStart != U32_MAX) {
 
 			const U64 annDepth = depth + 1 < SHORTSTRING_LEN - 1 ? depth + 1 : SHORTSTRING_LEN - 1;
 
@@ -690,7 +715,14 @@ void SRFile_print(const SRFile *srFile, U64 indenting, Bool isVerbose, Bool coll
 
 			for(U16 a = 0; a < node.annotationCount; ++a) {
 
-				SRAnnotation an = srFile->annotations.ptr[node.annotationStart + a];
+				if((U64) node.annotationStart + a >= srFile->annotations.length)
+					break;
+
+				SRAnnotation an = srFile->annotations.ptr[(U64) node.annotationStart + a];
+
+				if(an.nameId >= nameCount)
+					continue;
+
 				CharString anName = srFile->names.entryStrings.ptr[an.nameId];
 
 				Log_debug(alloc, ELogOptions_None, "%s%s", annIndent, an.isBuiltin ? "[" : "[[");
