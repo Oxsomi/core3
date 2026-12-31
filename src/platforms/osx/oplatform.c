@@ -91,48 +91,78 @@ Bool Platform_initUnixExt(Error *e_rr) {
 
 	//Grab file data
 
-	fileSize = lseek(fd, 0, SEEK_END);
+	const off_t seekSize = lseek(fd, 0, SEEK_END);
+
+	if(seekSize < (off_t) sizeof(struct mach_header_64))
+		retError(clean, Error_invalidState(0, "Platform_initUnixExt() executable size is invalid"));
+
+	fileSize = (U64) seekSize;
 	ptr = (C8*) mmap(NULL, fileSize, PROT_READ, MAP_SHARED, fd, 0);
 
-	if(ptr == (const C8*) MAP_FAILED)
+	if(ptr == (const C8*) MAP_FAILED) {
+		ptr = NULL;
 		retError(clean, Error_invalidState(0, "Platform_initUnixExt() executable couldn't be mapped"));
+	}
 
 	//Read sections
 
 	Bool anySection = false;
 	const struct mach_header_64 *header = (const struct mach_header_64*) ptr;
-	const struct load_command *lc = (const struct load_command*)((const C8*) ptr + sizeof(struct mach_header_64));
 
-	for (U32 i = 0; i < header->ncmds; i++) {
+	if(header->magic != MH_MAGIC_64 || (U64) header->sizeofcmds > fileSize - sizeof(struct mach_header_64))
+		retError(clean, Error_invalidState(0, "Platform_initUnixExt() invalid 64-bit Mach-O header"));
 
-		if (lc->cmd == LC_SEGMENT_64) {
+	const U64 cmdsEnd = sizeof(struct mach_header_64) + header->sizeofcmds;
+	U64 cmdOff = sizeof(struct mach_header_64);
+
+	for(U32 j = 0; j < header->ncmds; ++j) {
+
+		if(cmdOff > cmdsEnd || cmdsEnd - cmdOff < sizeof(struct load_command))
+			retError(clean, Error_invalidState(0, "Platform_initUnixExt() Mach-O load command out of bounds"));
+
+		const struct load_command *lc = (const struct load_command*) (ptr + cmdOff);
+
+		if(lc->cmdsize < sizeof(struct load_command) || (lc->cmdsize & 3) || lc->cmdsize > cmdsEnd - cmdOff)
+			retError(clean, Error_invalidState(0, "Platform_initUnixExt() Mach-O load command size out of bounds"));
+
+		if(lc->cmd == LC_SEGMENT_64) {
+
+			if(lc->cmdsize < sizeof(struct segment_command_64) || (cmdOff & 7))
+				retError(clean, Error_invalidState(0, "Platform_initUnixExt() Mach-O segment command truncated"));
 
 			const struct segment_command_64 *seg = (const struct segment_command_64*) lc;
-			const struct section_64 *sec = (const struct section_64*)((const C8*) seg + sizeof(struct segment_command_64));
 
-			for (U32 j = 0; j < seg->nsects; j++) {
+			if((U64) seg->nsects > (lc->cmdsize - sizeof(struct segment_command_64)) / sizeof(struct section_64))
+				retError(clean, Error_invalidState(0, "Platform_initUnixExt() Mach-O segment sections out of bounds"));
 
-				if(seg->segname[0] != '+')        //Packages are marked with + in front, not @ (see cmake/oxc3.cmake)
-					continue;
+			if(seg->segname[0] == '+') {        //Packages are marked with + in front, not @
 
-				gotoIfError3(clean, CharString_format(
-					Platform_instance->alloc, &tmpStr, e_rr, "%s/%s", seg->segname + 1, sec[j].sectname
-				));
+				const struct section_64 *sec = (const struct section_64*) ((const C8*) seg + sizeof(struct segment_command_64));
 
-				VirtualSection section = (VirtualSection) { .path = tmpStr };
-				section.lenExt = sec[j].size;
-				section.dataExt = ptr + sec[j].offset;
+				for(U32 k = 0; k < seg->nsects; ++k) {
 
-				gotoIfError3(clean, ListVirtualSection_pushBack(
-					&Platform_instance->virtualSections, section, Platform_instance->alloc, e_rr
-				));
+					if((U64) sec[k].offset > fileSize || sec[k].size > fileSize - sec[k].offset)
+						retError(clean, Error_invalidState(0, "Platform_initUnixExt() Mach-O section out of bounds"));
 
-				tmpStr = CharString_createNull();
-				anySection = true;
+					gotoIfError3(clean, CharString_format(
+						Platform_instance->alloc, &tmpStr, e_rr, "%.15s/%.16s", seg->segname + 1, sec[k].sectname
+					));
+
+					VirtualSection section = (VirtualSection) { .path = tmpStr };
+					section.lenExt = sec[k].size;
+					section.dataExt = ptr + sec[k].offset;
+
+					gotoIfError3(clean, ListVirtualSection_pushBack(
+						&Platform_instance->virtualSections, section, Platform_instance->alloc, e_rr
+					));
+
+					tmpStr = CharString_createNull();
+					anySection = true;
+				}
 			}
 		}
 
-		lc = (const struct load_command*)((const C8*) lc + lc->cmdsize);
+		cmdOff += lc->cmdsize;
 	}
 
 	//Keep file open until end of program.

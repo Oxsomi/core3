@@ -93,44 +93,84 @@ Bool Platform_initUnixExt(Error *e_rr) {
 
 	//Grab file data
 
-	fileSize = lseek(fd, 0, SEEK_END);
+	const off_t seekSize = lseek(fd, 0, SEEK_END);
+
+	if(seekSize < (off_t) sizeof(Elf64_Ehdr))
+		retError(clean, Error_invalidState(0, "Platform_initUnixExt() executable size is invalid"));
+
+	fileSize = (U64) seekSize;
 	ptr = (C8*) mmap(NULL, fileSize, PROT_READ, MAP_SHARED, fd, 0);
 
-	if(ptr == (const C8*) MAP_FAILED)
+	if(ptr == (const C8*) MAP_FAILED) {
+		ptr = NULL;
 		retError(clean, Error_invalidState(0, "Platform_initUnixExt() executable couldn't be mapped"));
+	}
 
 	//Read sections
 
 	Bool anySection = false;
 
 	const Elf64_Ehdr *elf = (const Elf64_Ehdr*) ptr;
-	const Elf64_Shdr *shdr = (const Elf64_Shdr*) (ptr + elf->e_shoff);
-	const C8 *strings = (const C8*) (ptr + shdr[elf->e_shstrndx].sh_offset);
 
-	const CharString packages = CharString_createRefCStrConst("packages/");
+	if (
+		elf->e_ident[EI_MAG0] != ELFMAG0 || elf->e_ident[EI_MAG1] != ELFMAG1 ||
+		elf->e_ident[EI_MAG2] != ELFMAG2 || elf->e_ident[EI_MAG3] != ELFMAG3 ||
+		elf->e_ident[EI_CLASS] != ELFCLASS64
+	)
+		retError(clean, Error_invalidState(0, "Platform_initUnixExt() executable is not a 64-bit ELF binary"));
 
-	for(U64 i = 0; i < elf->e_shnum; ++i) {
+	if(elf->e_shnum && elf->e_shoff) {
 
-		CharString sectionName = CharString_createRefCStrConst(&strings[shdr[i].sh_name]);
+		if (
+			elf->e_shentsize != sizeof(Elf64_Shdr) ||
+			(elf->e_shoff % _Alignof(Elf64_Shdr)) ||
+			elf->e_shoff > fileSize ||
+			(U64) elf->e_shnum > (fileSize - elf->e_shoff) / sizeof(Elf64_Shdr) ||
+			elf->e_shstrndx >= elf->e_shnum
+		)
+			retError(clean, Error_invalidState(0, "Platform_initUnixExt() ELF section table is out of bounds"));
 
-		if(!CharString_startsWithStringSensitive(&sectionName, &packages, 0))
-			continue;
+		const Elf64_Shdr *shdr = (const Elf64_Shdr*) (ptr + elf->e_shoff);
+		const Elf64_Shdr shstr = shdr[elf->e_shstrndx];
 
-		sectionName.ptr += sizeof("packages");        //sizeof includes null terminator so no need for packages/
-		sectionName.lenAndNullTerminated -= sizeof("packages");
+		if(shstr.sh_offset > fileSize || shstr.sh_size > fileSize - shstr.sh_offset)
+			retError(clean, Error_invalidState(0, "Platform_initUnixExt() ELF section string table is out of bounds"));
 
-		gotoIfError3(clean, CharString_createCopy(sectionName, Platform_instance->alloc, &tmpStr, e_rr));
+		const C8 *strings = (const C8*) (ptr + shstr.sh_offset);
 
-		VirtualSection section = (VirtualSection) { .path = tmpStr };
-		section.lenExt = shdr[i].sh_size;
-		section.dataExt = ptr + shdr[i].sh_offset;
+		const CharString packages = CharString_createRefCStrConst("packages/");
 
-		gotoIfError3(clean, ListVirtualSection_pushBack(
-			&Platform_instance->virtualSections, section, Platform_instance->alloc, e_rr
-		));
+		for(U64 j = 0; j < elf->e_shnum; ++j) {
 
-		tmpStr = CharString_createNull();
-		anySection = true;
+			if(shdr[j].sh_name >= shstr.sh_size)
+				continue;
+
+			CharString sectionName = CharString_createRefAutoConst(
+				&strings[shdr[j].sh_name], shstr.sh_size - shdr[j].sh_name
+			);
+
+			if(!CharString_startsWithStringSensitive(&sectionName, &packages, 0))
+				continue;
+
+			if(shdr[j].sh_offset > fileSize || shdr[j].sh_size > fileSize - shdr[j].sh_offset)
+				retError(clean, Error_invalidState(0, "Platform_initUnixExt() ELF package section is out of bounds"));
+
+			sectionName.ptr += sizeof("packages");        //sizeof includes null terminator so no need for packages/
+			sectionName.lenAndNullTerminated -= sizeof("packages");
+
+			gotoIfError3(clean, CharString_createCopy(sectionName, Platform_instance->alloc, &tmpStr, e_rr));
+
+			VirtualSection section = (VirtualSection) { .path = tmpStr };
+			section.lenExt = shdr[j].sh_size;
+			section.dataExt = ptr + shdr[j].sh_offset;
+
+			gotoIfError3(clean, ListVirtualSection_pushBack(
+				&Platform_instance->virtualSections, section, Platform_instance->alloc, e_rr
+			));
+
+			tmpStr = CharString_createNull();
+			anySection = true;
+		}
 	}
 
 	//Keep file open until end of program.
@@ -285,8 +325,10 @@ static const U16 EKey_toScanCode[EKey_Count] = {
 
 Bool Keyboard_remap(const Keyboard *keyboard, EKey key, const Allocator *alloc, CharString *result, Error *e_rr) {
 
-	(void) keyboard;
 	Bool s_uccess = true;
+
+	if(!keyboard || !result)
+		retError(clean, Error_nullPointer(!keyboard ? 0 : 3, "Keyboard_remap()::keyboard and result are required"));
 
 	if((U32) key >= EKey_Count)
 		retError(clean, Error_outOfBounds(0, (U64) key, EKey_Count, "Keyboard_remap() key out of range"));
