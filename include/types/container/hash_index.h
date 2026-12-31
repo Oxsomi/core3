@@ -161,6 +161,9 @@ __forceinline__ static U64 HashIndex_find(
 	if(!index || !info || !info->hash || !info->compare || !key)
 		return U64_MAX;
 
+	if(index->count && !info->getKey && !entries)
+		return U64_MAX;
+
 	if (!index->slots.length) {
 
 		for(U64 i = 0; i < index->count; ++i)
