@@ -32,7 +32,6 @@
 #include "graphics/d3d12/dx_device.h"
 #include "graphics/d3d12/dx_buffer.h"
 #include "types/container/string.h"
-#include "types/container/string.h"
 
 //Building a texture's SRV or UAV is the same work whether it lands in a descriptor table or in the push
 // ring a texture push descriptor takes its single entry table from.
@@ -65,7 +64,8 @@ void DxDescriptorTable_writeTexture(
 			case EDepthStencilFormat_D16:  dxFormat = DXGI_FORMAT_R16_UNORM;  break;
 
 			case EDepthStencilFormat_D32S8X24Ext:
-				dxFormat = d->texture.planeId ? DXGI_FORMAT_X32_TYPELESS_G8X24_UINT : DXGI_FORMAT_R32_FLOAT;
+				dxFormat = d->texture.planeId ?
+					DXGI_FORMAT_X32_TYPELESS_G8X24_UINT : DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
 				break;
 
 			case EDepthStencilFormat_D24S8Ext:

@@ -41,6 +41,7 @@ static const VkMemoryPropertyFlags cached = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
 static Bool VkDeviceMemoryAllocator_findMemory(
 	VkGraphicsDevice *deviceExt,
 	Bool cpuSided,
+	Bool requireHostVisible,
 	Bool readback,
 	U32 memoryBits,
 	U32 *outMemoryId,
@@ -81,7 +82,10 @@ static Bool VkDeviceMemoryAllocator_findMemory(
 		for (U32 i = 0; i < 3; ++i)
 			properties[i] |= local;
 
-		++propertyId;
+		//Only allow the non-HOST_VISIBLE device-local fallback when the allocation does not require CPU access.
+
+		if(!requireHostVisible && !readback)
+			++propertyId;
 	}
 
 	//Allocate from the heaps we selected
@@ -240,7 +244,7 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 	for(U8 attempt = 0; attempt < 2; ++attempt) {        //The device local pick, then at most one host memory retry
 
 		gotoIfError3(clean, VkDeviceMemoryAllocator_findMemory(
-			deviceExt, cpuSided, readback, memReq.memoryTypeBits, &memoryId, &prop, e_rr
+			deviceExt, cpuSided, requestedCpu || attempt > 0, readback, memReq.memoryTypeBits, &memoryId, &prop, e_rr
 		));
 
 		//Host memory on a dedicated device never takes a type of a device local heap, which is video memory
@@ -340,7 +344,7 @@ Bool VK_WRAP_FUNC(DeviceMemoryAllocator_allocate)(
 			Error err1 = Error_none();
 
 			if(VkDeviceMemoryAllocator_findMemory(
-				deviceExt, true, readback, memReq.memoryTypeBits, &hostId, &hostProp, &err1
+				deviceExt, true, true, readback, memReq.memoryTypeBits, &hostId, &hostProp, &err1
 			)) {
 
 				if(GraphicsDevice_logOnce(allocator->device, EGraphicsDeviceMessage_OverBudget))
