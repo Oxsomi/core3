@@ -105,6 +105,21 @@ extern "C" void Test_platformKeyboardPlatformRows(Test *t) {
 
 			else Test_assert(t, row.name, !ok && err.genericError == row.expected && !err.paramId && !err.errorSubId);
 		}
+
+		String nullOut(*t->alloc);
+		auto nullErr = oxc::Error::none();
+		Test_assert(
+			t, "nullKeyboardRefused",
+			!Keyboard_remap(nullptr, EKey_A, t->alloc, &nullOut.handle(), &nullErr) &&
+			nullErr.genericError == EGenericError_NullPointer && !nullErr.paramId
+		);
+
+		nullErr = oxc::Error::none();
+		Test_assert(
+			t, "nullResultRefused",
+			!Keyboard_remap(&kb, EKey_A, t->alloc, nullptr, &nullErr) &&
+			nullErr.genericError == EGenericError_NullPointer && nullErr.paramId == 3
+		);
 	}
 
 clean:

@@ -51,11 +51,11 @@ Bool DynamicLibrary_isValidPath(CharString str) {
 		CharString loc = CharString_createNull();
 
 		if(!dynamicLib)
-			retError(clean, Error_invalidState(0, "DynamicLibrary_load()::dynamicLib is required"));
+			retError(clean, Error_nullPointer(2, "DynamicLibrary_load()::dynamicLib is required"));
 
 		if(*dynamicLib)
 			retError(clean, Error_invalidParameter(
-				1, 0, "DynamicLibrary_load()::dynamicLib was already set, indicates memleak"
+				2, 0, "DynamicLibrary_load()::dynamicLib was already set, indicates memleak"
 			));
 
 		Bool isVirtual = false;
@@ -70,6 +70,9 @@ Bool DynamicLibrary_isValidPath(CharString str) {
 			&str, &isVirtual, 0, &Platform_instance->workDirectory, Platform_instance->alloc, &loc, e_rr
 		));
 
+		if(isVirtual || !CharString_length(loc))
+			retError(clean, Error_invalidParameter(0, 0, "DynamicLibrary_load() virtual or empty paths are not supported"));
+
 		if(!(*dynamicLib = dlopen(loc.ptr, RTLD_LAZY)))
 			retError(clean, Error_invalidState(0, "DynamicLibrary_load() dlopen failed"));
 
@@ -83,15 +86,17 @@ Bool DynamicLibrary_isValidPath(CharString str) {
 		Bool s_uccess = true;
 
 		if(!dynamicLib)
-			retError(clean, Error_invalidState(0, "DynamicLibrary_loadSystem()::dynamicLib is required"));
+			retError(clean, Error_nullPointer(1, "DynamicLibrary_loadSystem()::dynamicLib is required"));
 
 		if(*dynamicLib)
 			retError(clean, Error_invalidParameter(
 				1, 0, "DynamicLibrary_loadSystem()::dynamicLib was already set, indicates memleak"
 			));
 
-		if(!CharString_isNullTerminated(str))
-			retError(clean, Error_invalidParameter(0, 0, "DynamicLibrary_loadSystem()::str must be null-terminated"));
+		if(!CharString_length(str) || !CharString_isNullTerminated(str))
+			retError(clean, Error_invalidParameter(
+				0, 0, "DynamicLibrary_loadSystem()::str must be a non-empty null-terminated library name"
+			));
 
 		//Only allow a bare library name so this can't be abused to load an arbitrary .so from a caller-chosen
 		//path; reject any path separator, leaving resolution to the loader's standard search path.
@@ -115,7 +120,9 @@ Bool DynamicLibrary_isValidPath(CharString str) {
 		CharString tmp = CharString_createNull();
 
 		if(!dynamicLib || !ptr)
-			retError(clean, Error_invalidState(!dynamicLib ? 0 : 2, "DynamicLibrary_load()::dynamicLib and ptr are required"));
+			retError(clean, Error_nullPointer(
+				!dynamicLib ? 0 : 2, "DynamicLibrary_loadSymbol()::dynamicLib and ptr are required"
+			));
 
 		if(!CharString_isNullTerminated(str))
 			gotoIfError3(clean, CharString_createCopy(str, Platform_instance->alloc, &tmp, e_rr));

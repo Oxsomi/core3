@@ -23,6 +23,7 @@
 
 #include <stdlib.h>
 
+#include "types/base/error.hpp"
 #include "types/container/string.hpp"
 #include "platforms/platform.hpp"
 
@@ -30,6 +31,9 @@
 #include <unistd.h>
 
 namespace oxc { namespace c {
+	extern "C" {
+		#include "platforms/dynamic_library.h"
+	}
 	#include "types/test/test.h"
 }}
 
@@ -38,6 +42,28 @@ using namespace oxc::c;
 extern "C" void Test_platformMemoryPlatformRows(Test *t) {
 
 	using namespace oxc;
+
+	#ifdef SUPPORTS_DYNAMIC_LINKING
+	{
+		DynamicLibrary dl = nullptr;
+		auto err = oxc::Error::none();
+
+		const CharString virtualPath = StringView("//pkg/libtest.so").handle();
+		Test_assert(
+			t, "dylibVirtualRefused",
+			!DynamicLibrary_load(virtualPath, false, &dl, &err) && !dl &&
+			err.genericError == EGenericError_InvalidParameter
+		);
+
+		err = oxc::Error::none();
+		const CharString emptyName = StringView("").handle();
+		Test_assert(
+			t, "dylibSystemEmptyRefused",
+			!DynamicLibrary_loadSystem(emptyName, &dl, &err) && !dl &&
+			err.genericError == EGenericError_InvalidParameter
+		);
+	}
+	#endif
 
 	const U64 available = Platform_getAvailableRAM();
 
