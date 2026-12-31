@@ -52,8 +52,9 @@
 
 typedef struct CapturedStackTrace {
 
-	//Module and symbol
+	//Frame address, module and symbol
 
+	const void *addr;
 	CharString mod, sym;
 
 	//File and line don't have to be specified, for external calls
@@ -164,6 +165,7 @@ void Log_printCapturedStackTraceCustom(
 					break;
 				}
 
+			capture->addr = stackTrace[i];
 			capture->lin = line.LineNumber;
 			++captureCount;
 		}
@@ -202,12 +204,12 @@ void Log_printCapturedStackTraceCustom(
 		Error formatErr = Error_none();
 
 		if(!CharString_length(capture.sym))
-			CharString_format(alloc, &tmp, &formatErr, "%p\n", stackTrace[i]);
+			CharString_format(alloc, &tmp, &formatErr, "%p\n", capture.addr);
 
 		else if(capture.lin)
 			CharString_format(alloc, &tmp, &formatErr,
 				"%p: %.*s!%.*s (%.*s, Line %"PRIu32")\n",
-				stackTrace[i],
+				capture.addr,
 				(int) CharString_length(capture.mod), capture.mod.ptr,
 				(int) CharString_length(capture.sym), capture.sym.ptr,
 				(int) CharString_length(capture.fil), capture.fil.ptr,
@@ -217,7 +219,7 @@ void Log_printCapturedStackTraceCustom(
 		else
 			CharString_format(alloc, &tmp, &formatErr,
 				"%p: %.*s!%.*s\n",
-				stackTrace[i],
+				capture.addr,
 				(int) CharString_length(capture.mod), capture.mod.ptr,
 				(int) CharString_length(capture.sym), capture.sym.ptr
 			);
@@ -340,10 +342,10 @@ void Log_log(const Allocator *alloc, ELogLevel lvl, ELogOptions options, const C
 	if(CharString_length(copy) >= U32_MAX)
 		goto skipConsole;
 
-	if(debugger)
-		OutputDebugStringW(tmp.ptr);
+	if(debugger && tmp.ptr)
+		OutputDebugStringW((const wchar_t*) tmp.ptr);
 
-	if(!stdOut)
+	if(!stdOut || stdOut == INVALID_HANDLE_VALUE)
 		goto skipConsole;
 
 	//We have to lock to ensure that the console text is the right color.
@@ -408,7 +410,7 @@ skipConsole:
 
 CharString Error_formatPlatformError(const Allocator *alloc, const Error *e_rr) {
 
-	if(e_rr->paramValue0 == ERROR_SUCCESS)
+	if(!e_rr || e_rr->paramValue0 == ERROR_SUCCESS)
 		return CharString_createNull();
 
 	wchar_t *lpBuffer = NULL;
