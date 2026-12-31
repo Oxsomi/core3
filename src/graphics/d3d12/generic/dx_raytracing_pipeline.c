@@ -83,8 +83,6 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineRaytracingInternal)(
 	U32 binaryCount = (U32) binaryIndices->length;
 	U32 groupCount = (U32) pipelineRt->groups.length;
 
-	gotoIfError3(clean, Buffer_createEmptyBytes(raytracingShaderAlignment * stageCount, alloc, &shaderTable, e_rr));
-
 	//Reserve mem
 
 	gotoIfError3(clean, ListD3D12_HIT_GROUP_DESC_resize(&hitGroups, groupCount, alloc, e_rr));
@@ -93,8 +91,8 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineRaytracingInternal)(
 	gotoIfError3(clean, ListD3D12_STATE_SUBOBJECT_resize(&stateObjects, 3 + hitGroups.length + libraries.length, alloc, e_rr));
 	gotoIfError3(clean, ListU32_resize(&binaryOffset, libraries.length, alloc, e_rr));
 
-	U64 groupNameStart = stageCount * 2;        //Only if group size > stageCount, otherwise reuses strings
-	U64 strings = groupNameStart + (I64) stageCount;
+	U64 groupNameStart = stageCount * 2;
+	U64 strings = groupNameStart + groupCount;
 
 	gotoIfError3(clean, ListListU16_resize(&nameArr, strings, alloc, e_rr));
 
@@ -205,6 +203,9 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineRaytracingInternal)(
 		}
 	}
 
+	const U64 sbtSlots = (U64) groupCount + pipelineRt->missCount + pipelineRt->raygenCount + pipelineRt->callableCount;
+	gotoIfError3(clean, Buffer_createEmptyBytes(raytracingShaderAlignment * sbtSlots, alloc, &shaderTable, e_rr));
+
 	//Resolve offsets so binaries export linearly
 
 	U64 tempCounter = 0;
@@ -249,7 +250,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineRaytracingInternal)(
 			stage->groupId += pipelineRt->missCount;
 
 		else if(stage->stageType == EPipelineStage_CallableExt)
-			stage->groupId += pipelineRt->raygenCount;
+			stage->groupId += pipelineRt->missCount + pipelineRt->raygenCount;
 	}
 
 	//Resolve hit groups
@@ -360,7 +361,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineRaytracingInternal)(
 		Buffer dst = Buffer_createNull();
 		gotoIfError3(clean, Buffer_createSubset(
 			shaderTable,
-			stage.groupId * raytracingShaderAlignment,
+			(U64) stage.groupId * raytracingShaderAlignment,
 			raytracingShaderIdSize,
 			false,
 			&dst, e_rr
@@ -381,7 +382,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineRaytracingInternal)(
 		Buffer dst = Buffer_createNull();
 		gotoIfError3(clean, Buffer_createSubset(
 			shaderTable,
-			j * raytracingShaderAlignment,
+			(U64) j * raytracingShaderAlignment,
 			raytracingShaderIdSize,
 			false,
 			&dst, e_rr
