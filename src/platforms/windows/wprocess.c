@@ -252,7 +252,8 @@ static Bool Process_spawn(
 	//Poll both pipes and the process together; reading both avoids the deadlock where the child blocks
 	// filling one pipe while we block reading the other.
 
-	const Ns start = Time_now();
+	U64 clockFreq = 0;
+	const Ns start = Time_monotonic(&clockFreq);
 	Bool timedOut = false;
 
 	for(;;) {
@@ -266,15 +267,18 @@ static Bool Process_spawn(
 		if(exited && !outRd && !errRd)
 			break;
 
-		if(!any) {
+		if(!exited && !timedOut && maxTimeout && maxTimeout != U64_MAX && start != U64_MAX) {
 
-			if(maxTimeout && maxTimeout != U64_MAX && Time_now() - start > maxTimeout) {
+			const Ns now = Time_monotonic(&clockFreq);
+
+			if(now != U64_MAX && now >= start && now - start >= maxTimeout) {
 				TerminateProcess(pi.hProcess, 1);
 				timedOut = true;
 			}
-
-			Sleep(1);
 		}
+
+		if(!any)
+			Sleep(1);
 	}
 
 	DWORD exitCode = 0;
