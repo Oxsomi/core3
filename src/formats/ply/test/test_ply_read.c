@@ -576,5 +576,19 @@ void Test_plyHostile(Test *t) {
 	Test_assert(t, "negativeBinaryCount", !r.ok);
 	MeshResult_free(t, &r);
 
+	//A header declaring vertex or face more than once is refused before any body byte is read
+
+	expectRefused(t, "duplicateVertex",
+		"ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
+		"element vertex 1\nproperty float x\nend_header\n0 0 0\n1 0 0\n0 1 0\n0\n"
+	);
+
+	expectRefused(t, "duplicateFace",
+		"ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
+		"element face 1\nproperty list uchar int vertex_indices\n"
+		"element face 1\nproperty list uchar int vertex_indices\n"
+		"end_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n3 0 1 2\n"
+	);
+
 	#undef PLY_CASE
 }

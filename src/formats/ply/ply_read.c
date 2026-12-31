@@ -172,6 +172,7 @@ static Bool Ply_parseHeader(
 
 	Bool sawFormat = false, sawEnd = false;
 	Bool sawU = false, sawV = false;
+	Bool hasVertex = false, hasFace = false;
 	U32 sawSemantics = 0;         //Bit per EPlySemantic the current element has named
 	PlyElement *current = NULL;
 
@@ -237,12 +238,27 @@ static Bool Ply_parseHeader(
 			sawSemantics = 0;
 
 			if(Ply_tokenIs(a, "vertex")) {
+
+				if(hasVertex)
+					retError(clean, Error_invalidParameter(
+						0, 22, "Ply_read() the header declares more than one vertex element"
+					));
+
+				hasVertex = true;
 				current->isVertex = true;
 				header->vertexCount = (U32) count;
 			}
 
-			else if(Ply_tokenIs(a, "face"))
+			else if(Ply_tokenIs(a, "face")) {
+
+				if(hasFace)
+					retError(clean, Error_invalidParameter(
+						0, 23, "Ply_read() the header declares more than one face element"
+					));
+
+				hasFace = true;
 				current->isFace = true;
+			}
 
 			continue;
 		}
