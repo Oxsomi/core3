@@ -25,6 +25,7 @@
 #include "formats/oiSH/sh_binaries.h"
 #include "formats/oiSH/sh_entries.h"
 #include "formats/oiSH/sh_file.h"
+#include "formats/oiSR/sr_file.h"
 #include "platforms/platform.h"
 #include "types/container/string.h"
 #include "types/container/buffer.h"
@@ -542,6 +543,53 @@ void Test_shaderCompilerPermutations(Test *t) {
 		SHFile_free(&sh, alloc);
 		ListBuffer_freeUnderlying(&out, alloc);
 		err = Error_none();
+	}
+
+	//--- Multi-row uniform validation (type/order/duplicate), I64_MIN parsing, and NULL argument guards ---
+
+	{
+		Compiler comp = (Compiler) { 0 };
+		CompileResult r = (CompileResult) { 0 };
+		SRFile sr = (SRFile) { 0 };
+		Error e2 = Error_none();
+		CharString src = CharString_createNull();
+		CompilerSettings st = (CompilerSettings) { .path = CharString_createRefCStrConst("inline.hlsl") };
+		Bool ok = !Compiler_parse(NULL, &st, alloc, &r, &e2) && !Compiler_reflect(NULL, &st, alloc, &sr, &e2);
+
+		if(Test_assert(t, "Compiler_create for uniform row validation", Compiler_create(alloc, &comp, &err))) {
+			static const C8 *const rows[] = {
+				"[[oxc::uniforms(U32 A=1,U16 B=2)]][[oxc::uniforms(U16 A=3,U16 B=4)]]",
+				"[[oxc::uniforms(U32 A=1,U16 B=2)]][[oxc::uniforms(U16 B=4,U32 A=3)]]",
+				"[[oxc::uniforms(U32 A=1,U16 B=2)]][[oxc::uniforms(U32 A=3,U32 A=4)]]",
+				"[[oxc::uniforms(U32 A=1)]][[oxc::uniforms(U32 A=2,U16 B=3)]]",
+				"[[oxc::uniforms(I64 V=9223372036854775808)]]",
+				"[[oxc::uniforms(I64 V=-9223372036854775809)]]",
+				"[[oxc::uniforms(I64 V=-9223372036854775808)]]"
+			};
+
+			I64 parsedMin = 0;
+
+			for(U64 i = 0; i < 7; ++i) {
+				CharString_free(&src, alloc);
+				CompileResult_free(&r, alloc);
+				ok &= CharString_format(alloc, &src, &e2, "%s[shader(\"compute\")][numthreads(1,1,1)]void main(){}", rows[i]);
+				st.string = src;
+				const Bool p = Compiler_parse(&comp, &st, alloc, &r, &e2) && r.isSuccess;
+				ok &= i < 6 ? !p : (p && r.shEntriesRuntime.length == 1 && r.shEntriesRuntime.ptr[0].uniformData.length == 8);
+			}
+
+			if(ok) {
+				const U8 *dat = r.shEntriesRuntime.ptr[0].uniformData.ptr;
+				Buffer_memcpy(Buffer_createRef(&parsedMin, 8), Buffer_createRefConst(dat, 8));
+			}
+
+			Test_assert(t, "multi-row uniform validation, I64_MIN, and NULL guards", ok && parsedMin == I64_MIN);
+			Compiler_free(&comp, alloc);
+		}
+
+		CharString_free(&src, alloc);
+		SRFile_free(&sr, alloc);
+		CompileResult_free(&r, alloc);
 	}
 
 	Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
