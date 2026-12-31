@@ -231,6 +231,33 @@ def main():
 		out = run(exe, ["file", "data", "-input", oiDLtext], contains=["length = 5", "length = 4"])
 		check(out.count("length =") == 3, "oiDL --ascii -> exactly 3 line entries")
 
+		# oiDL from text with --utf8 (including -split) and from a folder with --utf8.
+		utf8Lines = p("utf8_lines.txt")
+		write(utf8Lines, "one\ntwo\nthree")
+		oiDLutf8 = p("utf8_lines.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", utf8Lines, "-output", oiDLutf8, "--utf8"], contains=["Converted"])
+		outUtf8 = run(exe, ["file", "data", "-input", oiDLutf8], contains=["length = 3", "length = 5"])
+		check(outUtf8.count("length =") == 3, "oiDL --utf8 -> exactly 3 line entries")
+
+		oiDLutf8Split = p("utf8_split.oiDL")
+		utf8Csv = p("utf8_csv.txt"); write(utf8Csv, "aa,bbb,cccc")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", utf8Csv, "-output", oiDLutf8Split, "--utf8", "-split", ","], contains=["Converted"])
+		outSplit = run(exe, ["file", "data", "-input", oiDLutf8Split], contains=["length = 2", "length = 3", "length = 4"])
+		check(outSplit.count("length =") == 3, "oiDL --utf8 -split -> exactly 3 entries")
+
+		oiDLutf8Folder = p("dld_utf8.oiDL")
+		run(exe, ["file", "to", "-format", "oiDL", "-input", dld, "-output", oiDLutf8Folder, "--utf8"], contains=["Converted"])
+		outUtf8Folder = run(exe, ["file", "data", "-input", oiDLutf8Folder], contains=["length = 3", "length = 6"])
+		check(outUtf8Folder.count("length =") == 2, "oiDL folder --utf8 -> exactly 2 string entries")
+
+		# oiCA with a single empty folder must extract that folder rather than silently doing nothing.
+		singleFolderSrc = p("single_folder_src"); os.makedirs(os.path.join(singleFolderSrc, "onlydir"))
+		singleFolderCA = p("single_folder.oiCA")
+		singleFolderOut = p("single_folder_out")
+		run(exe, ["file", "to", "-format", "oiCA", "-input", singleFolderSrc, "-output", singleFolderCA], contains=["Converted"])
+		run(exe, ["file", "from", "-format", "oiCA", "-input", singleFolderCA, "-output", singleFolderOut], contains=["Converted"])
+		check(os.path.isdir(os.path.join(singleFolderOut, "onlydir")), "oiCA single-folder archive extracts folder")
+
 		# oiDL to a .txt joins the entries with newlines; an entry over the in-memory limit stays streamed.
 		bigLine = "x" * 200000
 		bigTxt = p("bigline.txt"); write(bigTxt, bigLine + "\nend")

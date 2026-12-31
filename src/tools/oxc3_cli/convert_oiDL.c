@@ -52,8 +52,10 @@ Bool addFileToDLFile(const FileInfo *file, void *namesGeneric, const Allocator *
 
 	gotoIfError3(clean, CharString_createCopy(file->path, alloc, &copy, e_rr));
 	gotoIfError3(clean, ListCharString_pushBack(names, copy, alloc, e_rr));
+	copy = CharString_createNull();
 
 clean:
+	CharString_free(&copy, alloc);
 	return s_uccess;
 }
 
@@ -115,10 +117,7 @@ Bool CLI_convertToDL(const CLIConvert *convert, Error *e_rr) {
 
 	//Check validity
 
-	if(convert->args->parameters & EOperationHasParameter_SplitBy && !(convert->args->flags & EOperationFlags_Ascii)) {
-
-		//TODO: Support split UTF8, in DLFile first, otherwise split can't work
-
+	if((convert->args->parameters & EOperationHasParameter_SplitBy) && settings.dataType != EDLDataType_String) {
 		retError(clean, Error_invalidParameter(
 			0, 1,
 			"CLI_convertToDL() oiDL doesn't support splitting by a character if it's not a string list."
@@ -135,7 +134,7 @@ Bool CLI_convertToDL(const CLIConvert *convert, Error *e_rr) {
 		//Create oiDL from text file.
 		//Splitting by enter or custom string
 
-		if (convert->args->flags & EOperationFlags_Ascii) {
+		if(settings.dataType == EDLDataType_String) {
 
 			CharString str = CharString_createRefSizedConst((const C8*) buf.ptr, Buffer_length(buf), false);
 
@@ -196,7 +195,9 @@ Bool CLI_convertToDL(const CLIConvert *convert, Error *e_rr) {
 		for (U64 i = 0; i < paths.length; ++i) {
 
 			CharString stri = paths.ptr[i];
-			CharString_cutBeforeLastSensitive(&stri, '/', &basePath);
+
+			if(!CharString_cutBeforeLastSensitive(&stri, '/', &basePath))
+				basePath = stri;
 
 			CharString tmp = CharString_createNull();
 
@@ -260,7 +261,20 @@ Bool CLI_convertToDL(const CLIConvert *convert, Error *e_rr) {
 	//Now we're left with only data entries
 	//Create simple oiDL with all of them
 
-	gotoIfError3(clean, DLFile_createBufferList(&settings, &buffers, alloc, &file, e_rr));
+	if(settings.dataType == EDLDataType_String) {
+
+		gotoIfError3(clean, DLFile_create(&settings, 0, alloc, &file, e_rr));
+
+		for(U64 i = 0; i < buffers.length; ++i) {
+			CharString entry = CharString_createRefSizedConst(
+				(const C8*) buffers.ptr[i].ptr, Buffer_length(buffers.ptr[i]), false
+			);
+
+			gotoIfError3(clean, DLFile_addEntryString(&file, &entry, alloc, e_rr));
+		}
+	}
+
+	else gotoIfError3(clean, DLFile_createBufferList(&settings, &buffers, alloc, &file, e_rr));
 
 	//Convert to binary
 

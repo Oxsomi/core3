@@ -306,15 +306,11 @@ Bool CLI_convertFromCA(const CLIConvert *convert, Error *e_rr) {
 	));
 
 	U64 entryCount = CAFile_fileObjectCount(&file, CAHandle_Root, true);
-	Bool outputAsSingle = entryCount == 1;
+	CAHandle only = entryCount == 1 ? CAFile_fileObjectAt(&file, CAHandle_Root, 0) : CAHandle_Invalid;
+	Bool outputAsSingle = entryCount == 1 && CAHandle_isFile(only);
 
-	if (outputAsSingle) {
-
-		CAHandle only = CAFile_fileObjectAt(&file, CAHandle_Root, 0);
-
-		if(CAHandle_isFile(only))
-			gotoIfError3(clean, CLI_extractArchiveEntry(&file, only, convert->output, alloc, e_rr));
-	}
+	if(outputAsSingle)
+		gotoIfError3(clean, CLI_extractArchiveEntry(&file, only, convert->output, alloc, e_rr));
 
 	else {
 

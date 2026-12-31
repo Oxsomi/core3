@@ -46,7 +46,9 @@ Bool CLI_convert(const ParsedArgs *args, Bool isTo) {
 
 	FileInfo info = (FileInfo) { 0 };
 
+	U32 encryptionKeyV[8] = { 0 };
 	U32 *encryptionKey = NULL;            //Only if we have aes should encryption key be set.
+	CLIConvert convert = (CLIConvert) { 0 };
 
 	Error err = Error_none(), *e_rr = &err;
 
@@ -77,7 +79,6 @@ Bool CLI_convert(const ParsedArgs *args, Bool isTo) {
 
 	//Parse encryption key (-aes / -aes-file / -aes-stdin)
 
-	U32 encryptionKeyV[8] = { 0 };
 	Bool hasKey = false;
 
 	gotoIfError3(clean, CLI_getAesKey(args, encryptionKeyV, &hasKey, e_rr));
@@ -87,7 +88,9 @@ Bool CLI_convert(const ParsedArgs *args, Bool isTo) {
 
 	//Now convert it
 
-	CLIConvert convert = { .args = args, .input = &inputArg, .inputInfo = &info, .output = &outputArg, .hasKey = hasKey };
+	convert = (CLIConvert) {
+		.args = args, .input = &inputArg, .inputInfo = &info, .output = &outputArg, .hasKey = hasKey
+	};
 
 	if(encryptionKey)
 		Buffer_memcpy(
@@ -125,8 +128,10 @@ Bool CLI_convert(const ParsedArgs *args, Bool isTo) {
 
 clean:
 
-	if(encryptionKey)
+	if(encryptionKey) {
 		Buffer_clearAllSecure(Buffer_createRef(encryptionKeyV, sizeof(encryptionKeyV)));
+		Buffer_clearAllSecure(Buffer_createRef(convert.encKey, sizeof(convert.encKey)));
+	}
 
 	if (!s_uccess)
 		Log_errorLnx("File conversion failed!");
