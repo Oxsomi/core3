@@ -19,54 +19,56 @@
 
 find_package(Python3)
 
-add_custom_target(check_style ALL
-	COMMAND ${CMAKE_COMMAND} -E echo "-- Running OxC3 style check..."
-	COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_check_style.py
-	COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_style.py ${CMAKE_SOURCE_DIR} --no-todo-report
-	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-	COMMENT "OxC3 style check"
-	VERBATIM
-)
-
-set_target_properties(check_style PROPERTIES FOLDER Oxsomi/tools)
-
-if(EnableTests AND Python3_Interpreter_FOUND)
-	add_test(
-		NAME OxC3_style_test
-		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_check_style.py"
+if(Python3_Interpreter_FOUND)
+	add_custom_target(check_style ALL
+		COMMAND ${CMAKE_COMMAND} -E echo "-- Running OxC3 style check..."
+		COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_check_style.py
+		COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_style.py ${CMAKE_SOURCE_DIR} --no-todo-report
+		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+		COMMENT "OxC3 style check"
+		VERBATIM
 	)
-endif()
 
-add_custom_target(check_docs ALL
-	COMMAND ${CMAKE_COMMAND} -E echo "-- Running OxC3 docs check..."
-	COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_check_docs.py
-	COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_docs.py ${CMAKE_SOURCE_DIR}
-	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-	COMMENT "OxC3 docs check"
-	VERBATIM
-)
+	set_target_properties(check_style PROPERTIES FOLDER Oxsomi/tools)
 
-set_target_properties(check_docs PROPERTIES FOLDER Oxsomi/tools)
+	if(EnableTests)
+		add_test(
+			NAME OxC3_style_test
+			COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_check_style.py"
+		)
+	endif()
 
-if(EnableTests AND Python3_Interpreter_FOUND)
-	add_test(
-		NAME OxC3_docs_test
-		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_check_docs.py"
+	add_custom_target(check_docs ALL
+		COMMAND ${CMAKE_COMMAND} -E echo "-- Running OxC3 docs check..."
+		COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_check_docs.py
+		COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_docs.py ${CMAKE_SOURCE_DIR}
+		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+		COMMENT "OxC3 docs check"
+		VERBATIM
 	)
+
+	set_target_properties(check_docs PROPERTIES FOLDER Oxsomi/tools)
+
+	if(EnableTests)
+		add_test(
+			NAME OxC3_docs_test
+			COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_check_docs.py"
+		)
+	endif()
+
+	# The generated oxc:: wrappers are committed, so nobody needs the generator to read them.
+	# This catches the case where the C header they're derived from changed and they weren't regenerated.
+
+	add_custom_target(check_generated_hpp ALL
+		COMMAND ${CMAKE_COMMAND} -E echo "-- Checking generated C++ wrappers are up to date..."
+		COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/generate_hpp.py --check
+		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+		COMMENT "OxC3 generated header check"
+		VERBATIM
+	)
+
+	set_target_properties(check_generated_hpp PROPERTIES FOLDER Oxsomi/tools)
 endif()
-
-# The generated oxc:: wrappers are committed, so nobody needs the generator to read them.
-# This catches the case where the C header they're derived from changed and they weren't regenerated.
-
-add_custom_target(check_generated_hpp ALL
-	COMMAND ${CMAKE_COMMAND} -E echo "-- Checking generated C++ wrappers are up to date..."
-	COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/generate_hpp.py --check
-	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-	COMMENT "OxC3 generated header check"
-	VERBATIM
-)
-
-set_target_properties(check_generated_hpp PROPERTIES FOLDER Oxsomi/tools)
 
 # A suite run after building is judged by cmake/run_test.cmake, so its verdicts get a test of their own.
 # It runs under ctest only, since a test runs after building only when it hangs off a target and this one has none.

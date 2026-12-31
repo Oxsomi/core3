@@ -19,7 +19,7 @@
 
 # CLI, useful for manually calling CLI utility functions
 
-file(GLOB headers CONFIGURE_DEPENDS "../.../../include/tools/oxc3_cli/*.h")
+file(GLOB headers CONFIGURE_DEPENDS "../../../include/tools/oxc3_cli/*.h")
 file(GLOB sources CONFIGURE_DEPENDS "*.c")
 
 add_library(
