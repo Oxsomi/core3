@@ -213,6 +213,9 @@ CharString Error_formatPlatformError(const Allocator *alloc, const Error *e_rr) 
 
 		for(U64 m = 0; m < moduleCount; ++m) {
 
+			if(!modules[m][0])
+				continue;
+
 			//Pass module paths as arguments so shell syntax and path length cannot alter the command.
 			C8 *arguments[71] = { 0 };
 			C8 addresses[64][32];

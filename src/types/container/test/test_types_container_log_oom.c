@@ -25,6 +25,7 @@
 #include "types/base/buffer_base.h"
 #include "types/base/allocator.h"
 #include "types/base/error.h"
+#include "types/base/platform_types.h"
 
 //An allocator that always fails, simulating the process being out of memory
 
@@ -120,4 +121,10 @@ void Test_logOOM(Test *t) {
 		while(state.live)
 			LogFail_free(&state, state.buffers[state.live - 1]);
 	}
+
+	#if _PLATFORM_TYPE != PLATFORM_WEB
+		const void *mixedTrace[2] = { (const void*) (U64) 0x1000, trace[0] };
+		Log_printCapturedStackTraceCustom(t->alloc, mixedTrace, 2, ELogLevel_Debug, ELogOptions_NewLine | ELogOptions_NoBreak);
+		Test_assert(t, "stacktrace handles unresolved leading frame", true);
+	#endif
 }
