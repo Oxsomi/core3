@@ -650,6 +650,33 @@ def main():
 		run(exe, ["file", "diff", "-input", aCA, "-input2", aDL], want_fail=True)     # oiCA vs oiDL
 		run(exe, ["file", "cmp", "-input", hello], want_fail=True)                    # missing -input2
 		run(exe, ["hash", "string", "-format", "NOPE", "-input", "x"], want_fail=True)  # bad format
+		run(exe, ["file", "hexdump", "-input", hello, "-start", "nope"], want_fail=True)
+		run(exe, ["file", "hexdump", "-input", hello, "-length", "nope"], want_fail=True)
+
+		# Stream-backed oiDL diff must detect content changes in large equal-size entries, and string vs data must not crash.
+		bigDiffA, bigDiffB = p("big_diff_a.txt"), p("big_diff_b.txt")
+		write(bigDiffA, "A" * 200000)
+		write(bigDiffB, "A" * 199999 + "B")
+		bigDiffADL, bigDiffBDL = p("big_diff_a.oiDL"), p("big_diff_b.oiDL")
+		run(
+			exe, ["file", "to", "-format", "oiDL", "-input", bigDiffA, "-output", bigDiffADL, "--ascii"],
+			contains=["Converted"]
+		)
+		run(
+			exe, ["file", "to", "-format", "oiDL", "-input", bigDiffB, "-output", bigDiffBDL, "--ascii"],
+			contains=["Converted"]
+		)
+		run(exe, ["file", "diff", "-input", bigDiffADL, "-input2", bigDiffBDL], contains=["1 modified", "0 unchanged"])
+
+		strSmall, datSmall = p("str_small.txt"), p("dat_small.bin")
+		write(strSmall, "hello"); write(datSmall, "world")
+		strSmallDL, datSmallDL = p("str_small.oiDL"), p("dat_small.oiDL")
+		run(
+			exe, ["file", "to", "-format", "oiDL", "-input", strSmall, "-output", strSmallDL, "--ascii"],
+			contains=["Converted"]
+		)
+		run(exe, ["file", "to", "-format", "oiDL", "-input", datSmall, "-output", datSmallDL], contains=["Converted"])
+		run(exe, ["file", "diff", "-input", strSmallDL, "-input2", datSmallDL], contains=["1 modified"])
 
 	finally:
 		shutil.rmtree(work, ignore_errors=True)
