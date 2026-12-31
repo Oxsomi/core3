@@ -63,7 +63,7 @@
 			CharString number = CharString_createRefSizedConst(str.ptr, CharString_length(str) - 1, false);
 			F64 num = 0;
 
-			if (!CharString_parseDouble(number, &num) || num < 0 || num > 100) {
+			if(!CharString_parseDouble(number, &num) || !F64_isValid(num) || num < 0 || num > 100) {
 				Log_errorLnx("Couldn't parse -threads x%, x is expected to be a F64 between (0-100)% or 0 -> threadCount - 1");
 				return false;
 			}
@@ -100,6 +100,11 @@
 		CharString compileMode = CharString_createNull();
 		if(!ParsedArgs_getArg(args, EOperationHasParameter_ShaderOutputModeShift, &compileMode, NULL))
 			return false;
+
+		if(!CharString_length(compileMode)) {
+			Log_errorLnx("Couldn't parse -m x, where x is spv, dxil or all (or for example spv,dxil)");
+			return false;
+		}
 
 		ListCharString splits = (ListCharString) { 0 };
 

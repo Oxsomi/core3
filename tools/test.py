@@ -499,6 +499,14 @@ def main():
 			write(sh, "[shader(\"compute\")]\n[numthreads(1,1,1)]\nvoid main() {}\n")
 			# compile (format detected from .hlsl); the compiler emits one oiSH per binary type
 			run(exe, ["shader", "compile", "-input", sh, "-output", p("s.oiSH")], contains=["success"])
+			run(
+				exe, ["shader", "compile", "-input", sh, "-output", p("s_bad_t.oiSH"), "-threads", "nan%"],
+				want_fail=True, contains=["Couldn't parse -threads"]
+			)
+			run(
+				exe, ["shader", "compile", "-input", sh, "-output", p("s_bad_m.oiSH"), "-compile-output", ""],
+				want_fail=True, contains=["Couldn't parse -m"]
+			)
 			soiSH = p("s.oiSH.spv.oiSH")
 			run(exe, ["shader", "entrypoints", "-input", soiSH], contains=["entrypoint", "main"])
 			run(exe, ["shader", "feature_set", "-input", soiSH], contains=["shader model"])
