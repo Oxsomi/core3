@@ -125,13 +125,15 @@ Bool BMP_read(StreamRef *streamRef, U64 *off, U64 *dataOffset, BMPInfo *info, co
 	if(*off > stream->size || fileSize > stream->size - *off)
 		retError(clean, Error_invalidParameter(0, 8, "BMP_read()::*off + fileSize out of bounds for stream"));
 
-	info->isFlipped = isFlipped;
-	info->xPixPerM = bmp.info.xPixPerM;
-	info->yPixPerM = bmp.info.yPixPerM;
-	info->discardAlpha = bmp.info.bitCount == 24;
-	info->w = (U32) bmp.info.width;
-	info->h = (U32) bmp.info.height;
-	info->textureFormatId = ETextureFormatId_BGRA8;
+	*info = (BMPInfo) {
+		.w = (U32) bmp.info.width,
+		.h = (U32) bmp.info.height,
+		.xPixPerM = bmp.info.xPixPerM,
+		.yPixPerM = bmp.info.yPixPerM,
+		.textureFormatId = ETextureFormatId_BGRA8,
+		.isFlipped = isFlipped,
+		.discardAlpha = bmp.info.bitCount == 24
+	};
 
 	*dataOffset = *off + bmp.header.offsetData;
 	*off += fileSize;

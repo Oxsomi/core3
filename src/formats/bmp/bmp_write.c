@@ -77,11 +77,16 @@ Bool BMP_write(
 
 	//BMP's file size is a signed 32-bit value, so this is checked before anything is reserved or written
 
-	if(expectedLen + sizeof(BMPHeadersCombined) > (U64) I32_MAX)
+	const U64 totalSize = expectedLen + sizeof(BMPHeadersCombined);
+
+	if(totalSize > (U64) I32_MAX)
 		retError(clean, Error_invalidParameter(0, 0, "BMP_write() BMP has an image limit of 2GiB"));
 
-	if (!streamRef) {
-		off += expectedLen + sizeof(BMPHeadersCombined);
+	if(off > U64_MAX - totalSize)
+		retError(clean, Error_overflow(1, off, U64_MAX - totalSize, "BMP_write()::startOffset + file size overflows"));
+
+	if(!streamRef) {
+		off += totalSize;
 		goto clean;
 	}
 
@@ -94,8 +99,8 @@ Bool BMP_write(
 	if(inputOffset > inputStream->size || inputStream->size - inputOffset < expectedLen)
 		retError(clean, Error_outOfBounds(1, inputOffset, inputStream->size, "BMP_write()::off out of bounds"));
 
-	if (stream->reserve)
-		gotoIfError3(clean, stream->reserve(stream, off + sizeof(BMPHeadersCombined) + expectedLen, alloc, e_rr));
+	if(stream->reserve)
+		gotoIfError3(clean, stream->reserve(stream, off + totalSize, alloc, e_rr));
 
 	const BMPHeadersCombined header = (BMPHeadersCombined) {
 		.header = (BMPHeader) {

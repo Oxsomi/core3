@@ -117,6 +117,41 @@ void Test_BMPWriteZeroDimensions(Test *t) {
 		BMPInfo zeroH = { .w = 4, .h = 0, .isFlipped = true, .textureFormatId = ETextureFormatId_BGRA8 };
 		Test_assert(t, "zero h fails", !BMP_write(outSr, &off, &zeroH, t->alloc, dataSr, 0, true, NULL));
 
+		//Offset + file size overflow (both size-query and streamed paths)
+		off = U64_MAX - 16;
+		BMPInfo validInfo = { .w = 2, .h = 2, .isFlipped = true, .textureFormatId = ETextureFormatId_BGRA8 };
+		Error ovfErr = Error_none();
+
+		Test_assert(t, "offset overflow query fails",
+			!BMP_write(NULL, &off, &validInfo, t->alloc, NULL, 0, true, &ovfErr) &&
+			ovfErr.genericError == EGenericError_Overflow && off == U64_MAX - 16
+		);
+
+		ovfErr = Error_none();
+
+		Test_assert(t, "offset overflow streamed leaves output untouched",
+			!BMP_write(outSr, &off, &validInfo, t->alloc, dataSr, 0, true, &ovfErr) &&
+			ovfErr.genericError == EGenericError_Overflow &&
+			off == U64_MAX - 16 && !RefPtr_data(outSr, OxStream)->size
+		);
+
+		//BMP_read must zero BMPInfo padding bytes deterministically
+		StreamRef *pxSr = NULL;
+
+		if(Test_assert(t, "create 2x2 pixels", MemoryStream_create(16, EMemoryStreamFlags_IsWritable, &type, &pxSr, &t->err))) {
+
+			U64 writeOff = 0, readOff = 0, dataOff = 0;
+			BMPInfo readInfo;
+			Buffer_setAllToU8(Buffer_createRef(&readInfo, sizeof(readInfo)), 0xFF, NULL);
+
+			Test_assert(t, "write 2x2 bmp", BMP_write(outSr, &writeOff, &validInfo, t->alloc, pxSr, 0, true, &t->err));
+			Test_assert(t, "read zeroes padding",
+				BMP_read(outSr, &readOff, &dataOff, &readInfo, t->alloc, &t->err) && !readInfo.padding
+			);
+
+			RefPtr_dec(&pxSr);
+		}
+
 	doneZeroDim:
 		RefPtr_dec(&outSr);
 		RefPtr_dec(&dataSr);
