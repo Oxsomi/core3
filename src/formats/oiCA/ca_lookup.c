@@ -332,8 +332,10 @@ static Bool CAFile_foreachHelper(
 		Bool success = callback(&info, object, alloc, e_rr);
 		FileInfo_free(&info, alloc);
 
-		if (!success || (e_rr && e_rr->genericError))
+		if(!success || (e_rr && e_rr->genericError)) {
+			s_uccess = false;
 			goto clean;
+		}
 
 		if (recurse)
 			gotoIfError3(clean, CAFile_foreachHelper(caFile, child, callback, object, true, alloc, e_rr));
@@ -351,8 +353,10 @@ static Bool CAFile_foreachHelper(
 		Bool success = callback(&info, object, alloc, e_rr);
 		FileInfo_free(&info, alloc);
 
-		if (!success || (e_rr && e_rr->genericError))
+		if(!success || (e_rr && e_rr->genericError)) {
+			s_uccess = false;
 			goto clean;
+		}
 	}
 
 clean:

@@ -33,11 +33,10 @@ typedef struct ForeachCollector {
 	CharString paths[64];
 	U64        count;
 	U64        stopAfter;    //Stop after this many callbacks (0 = never)
+	Bool       setErrOnStop; //Set *e_rr and still return true when stopAfter triggers
 } ForeachCollector;
 
 static Bool foreachCb(const FileInfo *info, void *obj, const Allocator *alloc, Error *e_rr) {
-
-	(void) e_rr;
 
 	ForeachCollector *c = (ForeachCollector *)obj;
 
@@ -46,8 +45,15 @@ static Bool foreachCb(const FileInfo *info, void *obj, const Allocator *alloc, E
 
 	++c->count;
 
-	if (c->stopAfter && c->count >= c->stopAfter)
+	if(c->stopAfter && c->count >= c->stopAfter) {
+
+		if(c->setErrOnStop && e_rr) {
+			*e_rr = Error_invalidOperation(0, "test callback error");
+			return true;
+		}
+
 		return false;
+	}
 
 	return true;
 }
@@ -123,8 +129,37 @@ void Test_CAForeach(Test *t) {
 		r = empty;
 		r.stopAfter = 1;
 
-		CAFile_foreach(&ca, root, foreachCb, &r, true, t->alloc, NULL);
+		Test_assert(t, "early abort returns false", !CAFile_foreach(&ca, root, foreachCb, &r, true, t->alloc, NULL));
 		Test_assert(t, "early abort count 1", r.count == 1);
+
+		for(U64 i = 0; i < r.count; ++i)
+			CharString_free(&r.paths[i], t->alloc);
+
+		r = empty;
+		r.stopAfter = 2;
+
+		Test_assert(t, "nested abort stops outer walk", !CAFile_foreach(&ca, root, foreachCb, &r, true, t->alloc, NULL));
+		Test_assert(t, "nested abort count 2", r.count == 2);
+
+		for(U64 i = 0; i < r.count; ++i)
+			CharString_free(&r.paths[i], t->alloc);
+
+		r = empty;
+		r.stopAfter = 3;
+
+		Test_assert(t, "file-loop abort stops outer walk", !CAFile_foreach(&ca, root, foreachCb, &r, true, t->alloc, NULL));
+		Test_assert(t, "file-loop abort count 3", r.count == 3);
+
+		for(U64 i = 0; i < r.count; ++i)
+			CharString_free(&r.paths[i], t->alloc);
+
+		r = empty;
+		r.stopAfter = 3;
+		r.setErrOnStop = true;
+		Error cbErr = Error_none();
+
+		Test_assert(t, "callback e_rr stops walk", !CAFile_foreach(&ca, root, foreachCb, &r, true, t->alloc, &cbErr));
+		Test_assert(t, "callback e_rr propagated", cbErr.genericError == EGenericError_InvalidOperation && r.count == 3);
 
 		//Recursive from a subfolder
 
