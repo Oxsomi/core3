@@ -22,6 +22,7 @@
 
 #include "formats/oiPL/pl_file.h"
 #include "types/container/stream.h"
+#include "types/container/container_types.h"
 #include "types/math/vec4i.h"
 #include "types/base/error.h"
 
@@ -56,8 +57,6 @@ Bool PLFile_write(const PLFile *plFile, const Allocator *alloc, StreamRef *strea
 
 	gotoIfError3(clean, DLFile_validateNames(&plFile->names, e_rr));
 
-	OxStream *stream = streamRef ? RefPtr_data(streamRef, OxStream) : NULL;
-
 	U64 headerSize = sizeof(PLHeader);
 
 	if(!(plFile->flags & EPLSettingsFlags_HideMagicNumber))
@@ -67,14 +66,24 @@ Bool PLFile_write(const PLFile *plFile, const Allocator *alloc, StreamRef *strea
 	headerSize += plFile->hasPushConstant ? sizeof(PLDescriptorBinding) : 0;
 	headerSize += ListPLSamplerInfo_bytes(plFile->samplers);
 
-	if (!stream) {
+	if(offset > U64_MAX - headerSize || offset + headerSize > U64_MAX - 15)
+		retError(clean, Error_overflow(
+			3, offset, U64_MAX - headerSize - 15, "PLFile_write()::startOffset + header overflows"
+		));
+
+	if(!streamRef) {
 		offset += headerSize;
 		offset = (offset + 15) & ~(U64) 15;
 		gotoIfError3(clean, DLFile_write(&plFile->names, alloc, NULL, NULL, I32x4_zero(), &offset, e_rr));
 		goto clean;
 	}
 
+	if(streamRef->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+		retError(clean, Error_invalidParameter(2, 0, "PLFile_write()::streamRef is of invalid type"));
+
 	gotoIfError3(clean, StreamCursor_create(streamRef, 0, true, alloc, &cursor, e_rr));
+
+	OxStream *stream = RefPtr_data(streamRef, OxStream);
 
 	if(stream->reserve)
 		gotoIfError3(clean, stream->reserve(stream, offset + headerSize + 15, alloc, e_rr));

@@ -23,6 +23,7 @@
 //One table of PLDescriptorBinding_validate refusals; each row asserts genericError, paramId and errorSubId.
 
 #include "types/math/vec4f.hpp"
+#include "types/container/ref_ptr.hpp"
 
 namespace oxc { namespace c {
 	#include "formats/oiPL/pl_file.h"
@@ -127,4 +128,41 @@ extern "C" void Test_PLBindingRefusals(Test *t) {
 	cb.registerType = EGfxRegisterType_ConstantBuffer;
 	cb.strideOrLength = (U32) (64 * KIBI);
 	Test_assert(t, "cbSizeExactFit", PLDescriptorBinding_validate(&cb, U64_MAX, U64_MAX, false, NULL));
+
+	PLFile pl = {};
+	Error err = Error_none();
+	U64 off = U64_MAX - 8;
+
+	if(Test_assert(t, "plCreateForOverflow", PLFile_create(EPLSettingsFlags_None, t->alloc, &pl, &t->err))) {
+
+		Test_assert(t, "plWriteOffsetOverflow",
+			!PLFile_write(&pl, t->alloc, NULL, &off, &err) &&
+			err.genericError == EGenericError_Overflow &&
+			off == U64_MAX - 8
+		);
+
+		const RefPtrType badType = {
+			.typeId = (TypeId) 0xBEEF,
+			.lengthAndAlignment = RefPtrType_pack(1, 1),
+			.alloc = t->alloc,
+			.freeInvoke = [](void *, const void *) {}
+		};
+
+		RefPtr *badRef = NULL;
+		off = 0;
+		err = Error_none();
+
+		if(Test_assert(t, "badRefCreate", RefPtr_create(&badType, &badRef, &t->err))) {
+
+			Test_assert(t, "plWriteRejectsNonStreamRefPtr",
+				!PLFile_write(&pl, t->alloc, badRef, &off, &err) &&
+				err.genericError == EGenericError_InvalidParameter &&
+				!off
+			);
+
+			RefPtr_dec(&badRef);
+		}
+
+		PLFile_free(&pl, t->alloc);
+	}
 }

@@ -42,8 +42,8 @@ Bool DLFile_createInternal(
 	Bool s_uccess = true;
 	U8 didAlloc = 0;
 
-	if(!dlFile)
-		retError(clean, Error_nullPointer(0, "DLFile_create()::dlFile is required"));
+	if(!settings || !dlFile)
+		retError(clean, Error_nullPointer(!settings ? 0 : 3, "DLFile_create()::settings and dlFile are required"));
 
 	if(DLFile_isAllocated(dlFile))
 		retError(clean, Error_invalidOperation(0, "DLFile_create()::dlFile isn't empty, might indicate memleak"));

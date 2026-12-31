@@ -72,6 +72,11 @@ void Test_DLCreateFree(Test *t) {
 
 	Test_assert(t, "Null dlFile", !DLFile_create(&s, 0, t->alloc, NULL, NULL));
 
+	{
+		DLFile f = { 0 };
+		Test_assert(t, "Null settings", !DLFile_create(NULL, 0, t->alloc, &f, NULL));
+	}
+
 	{                        //Invalid compression type
 		DLSettings bad = s;
 		bad.compressionType = (XXCompressionType)0xFF;
