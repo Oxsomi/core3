@@ -123,6 +123,22 @@ static void Test_memoryStreamCreate(Test *t, const RefPtrType *type) {
 	else Test_assert(t, "FromBufferRegion owned: setup", false);
 
 	Buffer_free(&owned, t->alloc);
+
+	const RefPtrType smallType = Stream_inheritType(t->alloc, 0);
+	Buffer smallBuf = Buffer_createNull();
+	Test_assert(t, "Undersized MemoryStream type refused",
+		!MemoryStream_createFromBuffer(&smallBuf, EMemoryStreamFlags_None, &smallType, &stream, NULL)
+	);
+
+	RefPtr_dec(&stream);
+	err = Error_none();
+	Test_assert(t, "Empty buffer region refuses IsResizable",
+		!MemoryStream_createFromBufferRegion(
+			Buffer_createNull(), 0, 0, EMemoryStreamFlags_IsResizable, type, &stream, &err
+		) && err.genericError == EGenericError_ConstData
+	);
+
+	RefPtr_dec(&stream);
 }
 
 static void Test_memoryStreamMove(Test *t, const RefPtrType *type) {
@@ -141,6 +157,17 @@ static void Test_memoryStreamMove(Test *t, const RefPtrType *type) {
 		Test_assert(t, "Create from buffer", false);
 		return;
 	}
+
+	Error moveErr = Error_none();
+	Buffer moved = Buffer_createNull();
+	RefPtr *extraRef = stream;
+	RefPtr_inc(extraRef);
+	Test_assert(t, "Shared stream refused by move",
+		!MemoryStream_move(&stream, &moved, &moveErr) &&
+		moveErr.genericError == EGenericError_InvalidState && stream && !moved.ptr
+	);
+
+	RefPtr_dec(&extraRef);
 
 	if (MemoryStream_move(&stream, &buf2, &t->err)) {
 		Test_assert(t, "OxStream is null after move", !stream);

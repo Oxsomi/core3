@@ -207,8 +207,11 @@ Bool MemoryStream_createFromBuffer(
 ) {
 	Bool s_uccess = true;
 
-	if (!buffer)
+	if(!buffer)
 		retError(clean, Error_nullPointer(0, "MemoryStream_createFromBuffer()::buffer is required"));
+
+	if(!type || type->typeId != (TypeId) EContainerTypeId_Stream || RefPtrType_length(type) < sizeof(MemoryStream))
+		retError(clean, Error_invalidParameter(2, 0, "MemoryStream_createFromBuffer()::type is invalid or too small"));
 
 	if((flags & EMemoryStreamFlags_IsWritable) && Buffer_isConstRef(*buffer))
 		retError(clean, Error_constData(
@@ -292,6 +295,9 @@ Bool MemoryStream_createFromBufferRegion(
 ) {
 	Bool s_uccess = true;
 
+	if(flags & EMemoryStreamFlags_IsResizable)
+		retError(clean, Error_constData(3, 0, "MemoryStream_createFromBufferRegion()::region streams cannot be resizable"));
+
 	buffer = Buffer_createRefFromBuffer(buffer, Buffer_isConstRef(buffer));
 
 	gotoIfError3(clean, Buffer_offset(&buffer, offset, e_rr));
@@ -321,10 +327,13 @@ Bool MemoryStream_move(MemoryStreamRef **streamRef, Buffer *output, Error *e_rr)
 
 	Bool s_uccess = true;
 
-	if (!streamRef || !*streamRef || (*streamRef)->refPtrType->typeId != (TypeId)EContainerTypeId_Stream)
+	if (
+		!streamRef || !*streamRef || !(*streamRef)->refPtrType ||
+		(*streamRef)->refPtrType->typeId != (TypeId) EContainerTypeId_Stream
+	)
 		retError(clean, Error_nullPointer(0, "MemoryStream_move()::streamRef is required"));
 
-	if (!output)
+	if(!output)
 		retError(clean, Error_nullPointer(1, "MemoryStream_move()::output is required"));
 
 	if(output->ptr)
@@ -332,8 +341,11 @@ Bool MemoryStream_move(MemoryStreamRef **streamRef, Buffer *output, Error *e_rr)
 
 	MemoryStream *stream = RefPtr_data(*streamRef, MemoryStream);
 
-	if (!(stream->parent.streamType & EStreamType_Memory))
+	if(!(stream->parent.streamType & EStreamType_Memory))
 		retError(clean, Error_invalidParameter(0, 0, "MemoryStream_move()::streamRef must be a MemoryStream"));
+
+	if(AtomicI64_load(&(*streamRef)->refCount) != 1)
+		retError(clean, Error_invalidState(0, "MemoryStream_move()::streamRef is still referenced elsewhere"));
 
 	//What moves out is the stream's SIZE, not its allocation. A resizable stream that reserved ahead of its writes,
 	// which a reader whose output size is unknown until the end does geometrically, is holding more than was ever
