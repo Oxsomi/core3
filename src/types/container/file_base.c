@@ -177,11 +177,20 @@ Bool File_resolve(
 			continue;
 		}
 
-		//In this case, we have to pop ListCharString[j], so that's only possible if that's still there
+		//.. pops the previous component, unless that component is the root itself
 
 		if (CharString_equalsStringSensitive(&res.ptr[i], &back)) {
 
-			if(!i)
+			//Refuse to pop the root component (an empty leading-slash element or a drive prefix).
+
+			const Bool atRoot = !i || (
+				i == 1 && (
+					CharString_isEmpty(res.ptr[0]) ||
+					(CharString_length(res.ptr[0]) == 2 && C8_isAlpha(res.ptr[0].ptr[0]) && res.ptr[0].ptr[1] == ':')
+				)
+			);
+
+			if(atRoot)
 				retError(clean, Error_invalidParameter(
 					0, 0, "File_resolve()::loc tried to exit working directory, this is not allowed for security reasons"
 				));
@@ -203,7 +212,7 @@ Bool File_resolve(
 		//If we start with /, it's still valid for non Windows systems.
 
 		#ifndef _WIN32
-			if(!i && CharString_isEmpty(res.ptr[i]))
+			if(!i && !*isVirtual && CharString_isEmpty(res.ptr[i]))
 				continue;
 		#endif
 
@@ -247,10 +256,16 @@ Bool File_resolve(
 	//Re-assemble path now
 
 	CharString tmp = CharString_createNull();
-	ListCharString tmpList = ListCharString_createRefFromList(res);
-	tmpList.length = fakeSplitLen;
-	const ListCharStringConcat concat = { .arr = &tmpList, .alloc = alloc, .result = &tmp };
-	gotoIfError3(clean, ListCharString_concat(&concat, '/', e_rr));
+
+	if(fakeSplitLen == 1 && !*isVirtual && CharString_isEmpty(res.ptr[0]))
+		gotoIfError3(clean, CharString_createCopy(CharString_createRefCStrConst("/"), alloc, &tmp, e_rr));
+
+	else {
+		ListCharString tmpList = ListCharString_createRefFromList(res);
+		tmpList.length = fakeSplitLen;
+		const ListCharStringConcat concat = { .arr = &tmpList, .alloc = alloc, .result = &tmp };
+		gotoIfError3(clean, ListCharString_concat(&concat, '/', e_rr));
+	}
 
 	CharString_free(result, alloc);        //This can't be done before concat, because the string is still in use.
 	*result = tmp;
