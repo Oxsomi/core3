@@ -124,11 +124,17 @@ static Bool RangeStream_read(OxStream *stream, U64 offset, U64 length, Buffer bu
 	Bool s_uccess = true;
 	RangeStream *range = (RangeStream*) stream;
 
-	if (!length && offset <= stream->size)
+	if(Buffer_isConstRef(buf))
+		retError(clean, Error_constData(3, 0, "RangeStream_read()::buf is const"));
+
+	if(!length && offset <= stream->size)
 		length = stream->size - offset;
 
-	if (offset > stream->size || stream->size - offset < length)
+	if(offset > stream->size || stream->size - offset < length)
 		retError(clean, Error_outOfBounds(1, offset, stream->size, "RangeStream_read() out of bounds"));
+
+	if(!length)
+		goto clean;
 
 	OxStream *source = RefPtr_data(range->source, OxStream);
 	gotoIfError3(clean, source->read(source, range->offset + offset, length, buf, alloc, e_rr));
@@ -157,8 +163,14 @@ Bool Stream_createRange(
 
 	Bool s_uccess = true;
 
-	if (!source || !stream)
+	if(!source || !stream)
 		retError(clean, Error_nullPointer(!source ? 0 : 4, "Stream_createRange()::source and stream are required"));
+
+	if(!source->refPtrType || source->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+		retError(clean, Error_invalidParameter(0, 0, "Stream_createRange()::source isn't a stream"));
+
+	if(!type || type->typeId != (TypeId) EContainerTypeId_Stream || RefPtrType_length(type) < sizeof(RangeStream))
+		retError(clean, Error_invalidParameter(3, 0, "Stream_createRange()::type is invalid or too small"));
 
 	const OxStream *src = RefPtr_data(source, OxStream);
 
@@ -364,7 +376,8 @@ Bool StreamCursor_closeAndKeepCache(StreamCursor *cursor, const Allocator *alloc
 
 	gotoIfError3(clean, StreamCursor_flush(cursor, alloc, e_rr));
 
-	if (cursor) {                    //Move cache data for next cursor
+	if(cursor) {                    //Wipe sensitive data before handing cache buffer to caller
+		StreamCursor_wipeCache(cursor);
 		*cache = cursor->cacheData;
 		cursor->cacheData = Buffer_createNull();
 	}
@@ -454,12 +467,12 @@ Bool StreamCursor_resize(StreamCursor *cursor, U64 newSize, Bool disableFlush, c
 	if (!cursor || !cursor->cacheData.ptr)
 		retError(clean, Error_nullPointer(0, "StreamCursor_resize()::cursor is required"));
 
-	if (newSize < 32 * KIBI)
-		retError(clean, Error_invalidParameter(1, 0, "StreamCursor_resize()::newSize is too small"));
+	if(newSize < 32 * KIBI || (newSize >> 48))
+		retError(clean, Error_invalidParameter(1, 0, "StreamCursor_resize()::newSize out of bounds"));
 
 	U64 prevLen = Buffer_length(cursor->cacheData);
 
-	if (prevLen == newSize)
+	if(prevLen == newSize)
 		goto clean;
 
 	//Flush to function first
@@ -467,9 +480,12 @@ Bool StreamCursor_resize(StreamCursor *cursor, U64 newSize, Bool disableFlush, c
 	if(!disableFlush)
 		gotoIfError3(clean, StreamCursor_flush(cursor, alloc, e_rr));
 
+	Buffer newCache = Buffer_createNull();
+	gotoIfError3(clean, Buffer_createUninitializedBytes(newSize, alloc, &newCache, e_rr));
+
 	StreamCursor_wipeCache(cursor);
 	Buffer_free(&cursor->cacheData, alloc);
-	gotoIfError3(clean, Buffer_createUninitializedBytes(newSize, alloc, &cursor->cacheData, e_rr));
+	cursor->cacheData = newCache;
 	cursor->lastLocation = cursor->lastWriteLocation = U64_MAX;
 
 clean:
@@ -783,8 +799,8 @@ Bool StreamCursor_read(
 
 	U64 streamEnd = 0;
 
-	if (cursor->lastLocation != U64_MAX)
-		streamEnd = U64_min(cursor->lastLocation + streamLen, stream->size);
+	if(cursor->lastLocation != U64_MAX && cursor->lastWriteLocation != U64_MAX)
+		streamEnd = U64_min(U64_min(cursor->lastLocation + streamLen, cursor->lastWriteLocation), stream->size);
 
 	//If the reading src is in our stream, we can read it directly for the remaining bytes
 
@@ -814,19 +830,18 @@ Bool StreamCursor_read(
 
 	//The part that can't fit in the stream but needs to go into the target, we can load directly
 
-	if (length > streamLen || bypassCache) {
+	if(bufLen && (length > streamLen || bypassCache)) {
 
 		U64 len = bypassCache ? length : length - streamLen;
 
-		if (bufLen)
-			gotoIfError3(clean, stream->read(
-				stream,
-				srcOff,
-				len,
-				Buffer_createRef(buf.ptrNonConst + dstOff, len),
-				alloc,
-				e_rr
-			));
+		gotoIfError3(clean, stream->read(
+			stream,
+			srcOff,
+			len,
+			Buffer_createRef(buf.ptrNonConst + dstOff, len),
+			alloc,
+			e_rr
+		));
 
 		dstOff += len;
 		srcOff += len;
