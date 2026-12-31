@@ -27,6 +27,7 @@ namespace oxc { namespace c {
 	#include "types/base/constants.h"
 	#include "types/container/buffer.h"
 	#include "types/test/test.h"
+	#include "formats/oiDL/dl_entry.h"
 	#include "formats/oiSR/sr_file.h"
 	#include "test_oiSR_shared.h"
 }}
@@ -367,4 +368,99 @@ extern "C" void Test_SRReadReasons(Test *t) {
 	assertTamper(t, &type, "unsupported feature bit", 10, 0x02, 2);
 	assertTamper(t, &type, "symbol flag without feature", 5, 0x01, 3);
 	assertTrailing(t, &type);
+
+	//Malformed SRFile with OOB indices must not read out of bounds in SRFile_print or SRFile_findNodeByName
+
+	{
+		SRFile bad{};
+
+		SRNode n0 = {
+			.nameId = 99, .semanticId = 99, .parent = 99, .fwdBckDeclareNode = U32_MAX,
+			.annotationStart = U32_MAX, .annotationCount = 2, .type = ESRNodeType_Variable
+		};
+
+		SRSymbol s0 = { .fileNameId = 99, .line = 1, .lineCount = 1, .columnStart = 1, .columnEnd = 2 };
+
+		SRType t0{};
+		t0.nodeId = 0;
+		t0.typeNameId = 99;
+		t0.displayNameId = 99;
+		t0.defNodeId = U32_MAX;
+		t0.baseNodeId = 0;
+		t0.typeClass = ESRTypeClass_Scalar;
+		SRAnnotation a0 = { .nameId = 99, .isBuiltin = false };
+
+		bad.flags = ESRSettingsFlags_HasSymbols;
+
+		const Bool builtBad =
+			ListSRNode_pushBack(&bad.nodes, n0, t->alloc, &t->err) &&
+			ListSRSymbol_pushBack(&bad.symbols, s0, t->alloc, &t->err) &&
+			ListSRType_pushBack(&bad.types, t0, t->alloc, &t->err) &&
+			ListSRAnnotation_pushBack(&bad.annotations, a0, t->alloc, &t->err);
+
+		if(Test_assert(t, "build malformed SRFile", builtBad)) {
+			CharString query = CharString_createRefCStrConst("x");
+			Test_assert(t, "findNodeByName OOB nameId safe",
+				SRFile_findNodeByName(&bad, query, ESRNodeType_Variable) == U32_MAX
+			);
+
+			SRFile_print(&bad, 0, true, true, t->alloc);
+			bad.nodes.ptrNonConst[0].annotationStart = 0;
+			SRFile_print(&bad, 0, true, true, t->alloc);
+
+			//Non-string names DLFile union must not be read as entryStrings
+			DLSettings dataSet = { .dataType = EDLDataType_Data, .flags = EDLSettingsFlags_HideMagicNumber };
+			Buffer dataEntry = Buffer_createRefConst("abc", 3);
+			const Bool builtData =
+				DLFile_create(&dataSet, 0, t->alloc, &bad.names, &t->err) &&
+				DLFile_addEntry(&bad.names, &dataEntry, t->alloc, &t->err);
+
+			if(Test_assert(t, "build Data names DLFile", builtData)) {
+				bad.nodes.ptrNonConst[0].nameId = 0;
+				Test_assert(t, "findNodeByName rejects Data names",
+					SRFile_findNodeByName(&bad, query, ESRNodeType_Variable) == U32_MAX
+				);
+
+				SRFile_print(&bad, 0, true, true, t->alloc);
+			}
+		}
+
+		SRFile_free(&bad, t->alloc);
+	}
+
+	//Pre-populated auxiliary lists in output SRFile must be rejected without freeing caller allocations
+
+	{
+		SRFile src{}, filled{};
+		StreamRef *s = nullptr;
+		U64 off = 0, ro = 0;
+		Error err = Error_none();
+
+		if(srBuildMinimal(t, &src) && srWriteToStream(t, &src, &type, &s, &off)) {
+			SRAnnotation ann = { .nameId = 0, .isBuiltin = true };
+
+			if(Test_assert(t, "prep filled ann", ListSRAnnotation_pushBack(&filled.annotations, ann, t->alloc, &t->err))) {
+				Test_assert(t, "create rejects pre-populated annotations",
+					!SRFile_create(ESRSettingsFlags_None, ESRFeature_All, t->alloc, &filled, &err) &&
+					err.genericError == EGenericError_InvalidOperation && filled.annotations.length == 1
+				);
+
+				err = Error_none();
+				Test_assert(t, "createCopy rejects pre-populated annotations",
+					!SRFile_createCopy(&src, t->alloc, &filled, &err) &&
+					err.genericError == EGenericError_InvalidParameter && filled.annotations.length == 1
+				);
+
+				err = Error_none();
+				Test_assert(t, "read rejects pre-populated annotations",
+					!SRFile_read(s, &ro, false, t->alloc, &filled, &err) &&
+					err.genericError == EGenericError_InvalidParameter && filled.annotations.length == 1
+				);
+			}
+		}
+
+		SRFile_free(&filled, t->alloc);
+		SRFile_free(&src, t->alloc);
+		RefPtr_dec(&s);
+	}
 }
