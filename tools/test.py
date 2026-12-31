@@ -199,6 +199,19 @@ def main():
 		run(exe, ["file", "header", "-input", enc], contains=["oiCA"])
 		run(exe, ["file", "data", "-input", enc, "-aes", AES_KEY], contains=["plain.txt"])
 
+		# encr without -output derives <input>.oiCA without mutating caller args (both -aes and --aes-stdin)
+		plainAuto, decAuto = p("plain_auto.txt"), p("plain_auto.dec")
+		write(plainAuto, "Auto output test\n")
+		run(exe, ["file", "encr", "-input", plainAuto, "-aes", AES_KEY], contains=["Converted"])
+		run(exe, ["file", "decr", "-input", plainAuto + ".oiCA", "-output", decAuto, "-aes", AES_KEY], contains=["Converted"])
+		check(read_bytes(decAuto) == read_bytes(plainAuto), "encr without -output generates <input>.oiCA")
+		plainAutoStdin, decAutoStdin = p("plain_auto_stdin.txt"), p("plain_auto_stdin.dec")
+		write(plainAutoStdin, "Auto stdin test\n")
+		codeAuto, _ = call(exe, ["file", "encr", "-input", plainAutoStdin, "--aes-stdin"], stdin=AES_KEY)
+		check(codeAuto == 0, "encr without -output via --aes-stdin succeeds")
+		run(exe, ["file", "decr", "-input", plainAutoStdin + ".oiCA", "-output", decAutoStdin, "-aes", AES_KEY], contains=["Converted"])
+		check(read_bytes(decAutoStdin) == read_bytes(plainAutoStdin), "encr --aes-stdin without -output decrypts back")
+
 		# ---- archive convert round-trips (oiCA / oiDL / combine) -----------------------------------
 		section("archive convert")
 		src = p("src"); os.makedirs(os.path.join(src, "sub"))
