@@ -47,7 +47,9 @@ typedef enum EDataTypeStride {
 	EDataTypeStride_64
 } EDataTypeStride;
 
-static inline Bool EDataType_isSigned(EDataType type) { return type & EDataType_IsSigned; }
+static inline Bool EDataType_isSigned(EDataType type) {
+	return type == EDataType_Int || type == EDataType_Float;
+}
 
 //Layout is as follows:
 //U13 library id (0x1000-0x1FFF are reserved for default library)
