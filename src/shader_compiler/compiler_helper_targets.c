@@ -139,7 +139,9 @@ Bool registerFile(const FileInfo *file, void *shaderFilesGeneric, const Allocato
 					shaderFiles->hasCombineFlag ? oiSHCombineSuffix : oiSHSuffixes[i]
 				));
 
-				gotoIfError3(clean, File_add(&tempStr, EFileType_File, true, alloc, e_rr));
+				if(CharString_length(shaderFiles->output))
+					gotoIfError3(clean, File_add(&tempStr, EFileType_File, true, alloc, e_rr));
+
 				gotoIfError3(clean, ListCharString_pushBack(shaderFiles->allOutputs, tempStr, alloc, e_rr));
 				tempStr = CharString_createNull();
 				foundFirstMode = true;
@@ -181,6 +183,7 @@ Bool Compiler_getTargetsFromFile(
 	CharString resolved = CharString_createNull();
 	CharString resolved2 = CharString_createNull();
 	CharString tempStr = CharString_createNull();
+	CharString inputCopy = CharString_createNull();
 	Buffer temp = Buffer_createNull();        //File_read with a NULL type allocates it from the platform's allocator
 
 	Error errTmp = Error_none(), *e_rr = &errTmp;
@@ -246,33 +249,50 @@ Bool Compiler_getTargetsFromFile(
 
 	//We need to add multiple compile modes
 
-	else for(U8 i = 0; i < EGfxBinaryType_Count; ++i) {
+	else {
 
-		if(!((compileModeU64 >> i) & 1))
-			continue;
+		if(isFolder) *isFolder = false;
 
-		//Replace output's .hlsl by .spv.hlsl or .dxil.hlsl
+		Bool foundFirstMode = false;
 
-		const CharString hlslSuffix = CharString_createRefCStrConst(".hlsl");
+		for(U8 i = 0; i < EGfxBinaryType_Count; ++i) {
 
-		gotoIfError3(clean, CharString_format(
-			alloc, &tempStr, e_rr, "%.*s%s",
-			output ? (int) U64_min(
-				CharString_length(*output),
-				CharString_findLastStringInsensitiveAscii(output, &hlslSuffix, 0, 0)
-			) : (int) (sizeof("output") - 1),
-			output ? output->ptr : "output",
-			oiSHSuffixes[i]
-		));
+			if(!((compileModeU64 >> i) & 1))
+				continue;
 
-		//Register mode and input/output name
+			//Replace output's .hlsl by .spv.hlsl or .dxil.hlsl
 
-		gotoIfError3(clean, ListCharString_pushBack(allFiles, input, alloc, e_rr));
+			const CharString hlslSuffix = CharString_createRefCStrConst(".hlsl");
 
-		gotoIfError3(clean, ListCharString_pushBack(allOutputs, tempStr, alloc, e_rr));        //Moved here
-		tempStr = CharString_createNull();
+			gotoIfError3(clean, CharString_format(
+				alloc, &tempStr, e_rr, "%.*s%s",
+				output ? (int) U64_min(
+					CharString_length(*output),
+					CharString_findLastStringInsensitiveAscii(output, &hlslSuffix, 0, 0)
+				) : (int) (sizeof("output") - 1),
+				output ? output->ptr : "output",
+				oiSHSuffixes[i]
+			));
 
-		gotoIfError3(clean, ListU8_pushBack(allCompileModes, i, alloc, e_rr));
+			//Register mode and input/output name
+
+			if(!foundFirstMode) {
+				gotoIfError3(clean, CharString_createCopy(input, alloc, &inputCopy, e_rr));
+				gotoIfError3(clean, ListCharString_pushBack(allFiles, inputCopy, alloc, e_rr));
+				inputCopy = CharString_createNull();
+				foundFirstMode = true;
+			}
+
+			else {
+				CharString inputRef = CharString_createRefStrConst(*ListCharString_last(*allFiles));
+				gotoIfError3(clean, ListCharString_pushBack(allFiles, inputRef, alloc, e_rr));
+			}
+
+			gotoIfError3(clean, ListCharString_pushBack(allOutputs, tempStr, alloc, e_rr));        //Moved here
+			tempStr = CharString_createNull();
+
+			gotoIfError3(clean, ListU8_pushBack(allCompileModes, i, alloc, e_rr));
+		}
 	}
 
 	//Only continue if there are any files and then fetch all files
@@ -286,7 +306,7 @@ Bool Compiler_getTargetsFromFile(
 
 		//Grab from cache if we're re-compiling the same file with a different mode
 
-		if (CharString_equalsStringSensitive(&prevStr, &allFiles->ptr[i])) {
+		if(i && CharString_equalsStringSensitive(&prevStr, &allFiles->ptr[i])) {
 
 			CharString shader = *ListCharString_last(*allShaderText);
 			shader = CharString_createRefStrConst(shader);
@@ -324,6 +344,7 @@ clean:
 	CharString_free(&resolved, alloc);
 	CharString_free(&resolved2, alloc);
 	Buffer_free(&temp, Platform_instance->alloc);
+	CharString_free(&inputCopy, alloc);
 	CharString_free(&tempStr, alloc);
 	return s_uccess;
 }

@@ -26,15 +26,28 @@
 #include "formats/oiSH/sh_entries.h"
 #include "formats/oiSH/sh_file.h"
 #include "platforms/platform.h"
+#include "platforms/file.h"
 #include "types/container/buffer.h"
 #include "types/container/list_basic_types.h"
 #include "types/container/log.h"
+#include "types/base/constants.h"
 #include "types/base/error.h"
 #include "types/base/string_read_helper.h"
 
 //Exercises the Compiler_compileShaders driver in compiler_helper.c: batching many files,
 // the JobGroup fan-out under different thread counts, the DXIL backend, and error handling.
 //These are the paths the annotation/corpus modules don't isolate.
+
+static Bool testTargets(const Allocator *alloc, CharString in, U64 modes, Bool *isDir, ListCharString *fs) {
+
+	ListCharString sh = { 0 }, out = { 0 }; ListU8 md = { 0 };
+	const Bool ok = Compiler_getTargetsFromFile(
+		in, ECompileType_Compile, modes, false, false, false, alloc, isDir, NULL, fs, &sh, &out, &md
+	);
+
+	ListCharString_freeUnderlying(&sh, alloc); ListCharString_freeUnderlying(&out, alloc); ListU8_free(&md, alloc);
+	return ok;
+}
 
 void Test_shaderCompilerDriver(Test *t) {
 
@@ -209,6 +222,32 @@ void Test_shaderCompilerDriver(Test *t) {
 		Test_assert(t, "invalid shader fails cleanly", !compiledBad);
 
 		ListBuffer_freeUnderlying(&out, alloc);
+	}
+
+	{
+		const U64 spv = (U64) 1 << EGfxBinaryType_SPIRV, dxil = (U64) 1 << EGfxBinaryType_DXIL;
+		const CharString nested = CharString_createRefCStrConst("rt_core");
+		const Bool hadNested = File_hasFolder(&nested, alloc);
+		ListCharString fs = { 0 }; Bool isDir = false;
+		CharString owned = CharString_createNull();
+
+		const Bool dOk = testTargets(alloc, CharString_createRefCStrConst(TEST_SHADER_ROOT "hlsl"), spv, &isDir, &fs);
+		const Bool leaked = !hadNested && File_hasFolder(&nested, alloc);
+		Test_assert(t, "targets: folder null output", dOk && isDir && fs.length && !leaked);
+		if(leaked) File_remove(&nested, SECOND, alloc, NULL);
+		ListCharString_freeUnderlying(&fs, alloc);
+
+		if(CharString_createCopy(CharString_createRefCStrConst(TEST_SHADER_ROOT "hlsl/image_copy.hlsl"), alloc, &owned, &err)) {
+			const C8 *orig = owned.ptr; isDir = true;
+			const Bool fOk = testTargets(alloc, owned, spv | dxil, &isDir, &fs);
+			const Bool ownOk = fOk && !isDir && fs.length == 2 && fs.ptr[0].ptr != orig && !CharString_isRef(fs.ptr[0]);
+			Test_assert(t, "targets: single-file owned", ownOk && CharString_isRef(fs.ptr[1]));
+			ListCharString_freeUnderlying(&fs, alloc);
+			Test_assert(t, "targets: caller intact", owned.ptr == orig && CharString_length(owned) > 0);
+			CharString_free(&owned, alloc);
+		}
+		Test_assert(t, "targets: empty fails", !testTargets(alloc, CharString_createNull(), spv, &isDir, &fs));
+		ListCharString_freeUnderlying(&fs, alloc);
 	}
 
 	Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
