@@ -288,6 +288,8 @@ extern "C" Bool Compiler_processDXIL(
 		if(FAILED(dxilReflLib->GetDesc(&lib)))
 			retError(clean, Error_invalidState(0, "Compiler_processDXIL() couldn't get D3D12_LIBRARY_DESC"));
 
+		*demotions = ESHExtension_DxilNative;
+
 		for(U64 i = 0; i < lib.FunctionCount; ++i) {
 
 			ID3D12FunctionReflection1 *funcRefl = NULL;
@@ -302,15 +304,14 @@ extern "C" Bool Compiler_processDXIL(
 				retError(clean, Error_invalidState(0, "Compiler_processDXIL() couldn't get D3D12_FUNCTION_DESC1"));
 
 			U64 featureFlags = funcRefl->GetRequiresFlags();
+			ESHExtension funcExts = ESHExtension_None;
 			ESHExtension demote = ESHExtension_None;
 			gotoIfError3(clean, DxilMapToESHExtension(
-				featureFlags, toCompile->extensions, allowsUnknown, &exts, &demote, e_rr
+				featureFlags, toCompile->extensions, allowsUnknown, &funcExts, &demote, e_rr
 			));
 
-			if(i)
-				*demotions = (ESHExtension)(*demotions & demote);
-
-			else *demotions = demote;
+			exts = (ESHExtension) (exts | funcExts);
+			*demotions = (ESHExtension) (*demotions & demote);
 
 			U8 attributeSize = 0;
 			U8 payloadSize = 0;
