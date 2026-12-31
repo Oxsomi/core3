@@ -160,6 +160,14 @@ void Test_floatType(Test *test) {
 	Test_assert(test, "F32 -> UF21 clamps", !F32_castUF21(-3.5f));
 	Test_assert(test, "F64 -> UF21 clamps", !F64_castUF21(-1e-8));
 	Test_assert(test, "F32 -> UF21 keeps +", UF21_castF32(F32_castUF21(3.5f)) == 3.5f);
+	Test_assert(test, "F32 -Inf -> UF21 clamps", !F32_castUF21(F32_fromU32Bits(0xFF800000u)));
+	Test_assert(test, "F32 -NaN -> UF21 NaN", EFloatType_isNaN(EFloatType_UF21, F32_castUF21(F32_fromU32Bits(0xFFC00000u))));
+	Test_assert(test, "F64 -NaN -> UF21 NaN",
+		EFloatType_isNaN(EFloatType_UF21, F64_castUF21(F64_fromU64Bits(0xFFF8000000000000ull)))
+	);
+
+	Test_assert(test, "F16 -NaN -> UF21 NaN", EFloatType_isNaN(EFloatType_UF21, F16_castUF21(0xFE00u)));
+	Test_assert(test, "BF16 -NaN -> UF21 NaN", EFloatType_isNaN(EFloatType_UF21, BF16_castUF21(0xFFC0u)));
 
 	//UPCAST across it:
 	// an unsigned source can never produce a negative
