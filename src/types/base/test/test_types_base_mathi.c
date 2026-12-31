@@ -210,10 +210,12 @@ void Test_mathi(Test *test) {
 	Test_assert(test, "I32_safeDiv", I32_safeDiv(9, -3) == -3);
 	Test_assert(test, "I32_safeDiv", I32_safeDiv(9, 0) == 0);
 	{
-		volatile I32 min32 = I32_MIN, neg1 = -1;
+		volatile I32 min32 = I32_MIN, neg1 = -1, neg2 = -2, pos2 = 2;
 		Test_assert(test, "I32_safeDiv min/-1", I32_safeDiv(min32, neg1) == I32_MAX);
 		Test_assert(test, "I32_safeDiv min/0", I32_safeDiv(min32, 0) == 0);
 		Test_assert(test, "I32_safeDiv min/1", I32_safeDiv(min32, 1) == I32_MIN);
+		Test_assert(test, "I32_safeDiv min/-2", I32_safeDiv(min32, neg2) == 0x40000000);
+		Test_assert(test, "I32_safeDiv min/2", I32_safeDiv(min32, pos2) == -0x40000000);
 	}
 
 	//I64
