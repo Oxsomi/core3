@@ -29,6 +29,7 @@
 
 from __future__ import annotations        # PEP 585/604 style hints must not be evaluated on older Python (3.7/3.8)
 
+import bisect
 import os
 import re
 import sys
@@ -267,7 +268,8 @@ def check_names(rel: str, doc: Doc, words: set[str], sorted_words: list[str]) ->
 
         # A prefix such as Buffer_ or Buffer_* stands for every name that starts with it.
         if name.endswith('_') or following.startswith('*'):
-            return any(w.startswith(name) for w in sorted_words)
+            idx = bisect.bisect_left(sorted_words, name)
+            return idx < len(sorted_words) and sorted_words[idx].startswith(name)
 
         return False
 
@@ -531,7 +533,7 @@ def check_tree(root: str) -> list[str]:
 
 def main() -> None:
 
-    if sys.stdout.encoding.lower() != 'utf-8':
+    if hasattr(sys.stdout, 'reconfigure') and (getattr(sys.stdout, 'encoding', None) or '').lower() != 'utf-8':
         sys.stdout.reconfigure(encoding='utf-8')
 
     parser = argparse.ArgumentParser(

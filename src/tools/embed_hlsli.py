@@ -105,15 +105,21 @@ def main():
 	]
 
 	entries = []
+	seen_symbols = {}
 
 	for path in inputs:
 
 		name = os.path.basename(path)
 		symbol = symbolFor(name)
+
+		if symbol in seen_symbols:
+			sys.exit("embed_hlsli: '%s' and '%s' map to the same symbol '%s'" % (seen_symbols[symbol], path, symbol))
+
+		seen_symbols[symbol] = path
 		entries.append((name, symbol))
 
 		with io.open(path, "rb") as f:
-			data = f.read()
+			data = f.read().replace(b"\r\n", b"\n")
 
 		lines.append("static const C8 %s[] =" % symbol)
 
@@ -142,11 +148,11 @@ def main():
 	# holds it.
 
 	if os.path.isfile(args.output):
-		with io.open(args.output, "r", newline="") as f:
+		with io.open(args.output, "r", encoding="utf-8", newline="") as f:
 			if f.read() == text:
 				return 0
 
-	with io.open(args.output, "w", newline="") as f:
+	with io.open(args.output, "w", encoding="utf-8", newline="") as f:
 		f.write(text)
 
 	return 0
