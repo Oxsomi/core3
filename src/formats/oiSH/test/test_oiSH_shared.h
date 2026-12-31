@@ -175,6 +175,8 @@ void Test_SHFileReadDefineValueBound(Test *t);
 
 void Test_SHFileReadReasons(Test *t);
 
+void Test_oiSH_writePadding(Test *t);
+
 static inline Bool Test_SHFileCreate(Test *t, SHFile *sh) {
 	return SHFile_create(ESHSettingsFlags_None, OXC3_VERSION, 0xCAFE, t->alloc, sh, &t->err);
 }
