@@ -402,10 +402,20 @@ clean:
 
 			const U8 semanticValue = isOutput ? entry->outputSemanticNames[i] : entry->inputSemanticNames[i];
 			const U64 semanticNameId = semanticValue >> 4;
+			CharString semantic = CharString_createRefCStrConst("TEXCOORD");
 
-			const CharString semantic =
-				semanticNameId ?
-				entry->semanticNames.ptr[semanticNameId - 1 + semanticOff] : CharString_createRefCStrConst("TEXCOORD");
+			if(semanticNameId) {
+
+				const U64 semanticIdx = semanticNameId - 1 + semanticOff;
+
+				if(semanticIdx >= entry->semanticNames.length)
+					retError(clean, Error_outOfBounds(
+						0, semanticIdx, entry->semanticNames.length,
+						"CLI_isaStandInMembers() semantic name index out of bounds"
+					));
+
+				semantic = entry->semanticNames.ptr[semanticIdx];
+			}
 
 			const ESBPrimitive prim = ESBType_getPrimitive(type);
 			const Bool isInteger = prim == ESBPrimitive_Int || prim == ESBPrimitive_UInt;
@@ -748,6 +758,15 @@ clean:
 				0, "CLI_isaDisassemble() -pso-input is a different kind of pipeline than the one the shader forms"
 			));
 
+		if (
+			src.specializationStart > stored.specializations.length ||
+			src.specializationCount > stored.specializations.length - src.specializationStart
+		)
+			retError(clean, Error_outOfBounds(
+				0, (U64) src.specializationStart + src.specializationCount, stored.specializations.length,
+				"CLI_isaApplyPipelineInput() specialization range out of bounds"
+			));
+
 		for (U32 i = 0; i < src.specializationCount; ++i) {
 			const SPSpecialization spec = stored.specializations.ptr[src.specializationStart + i];
 			gotoIfError3(clean, SPFile_supply(spFile, pipelineId, (ESPField) spec.field, spec.index, spec.value, e_rr));
@@ -758,6 +777,12 @@ clean:
 		//The derived layout stays in the list unreferenced, which costs bytes and nothing else.
 
 		if (src.layoutIndex != U32_MAX) {
+
+			if(src.layoutIndex >= stored.layouts.length)
+				retError(clean, Error_outOfBounds(
+					0, src.layoutIndex, stored.layouts.length,
+					"CLI_isaApplyPipelineInput() layoutIndex out of bounds"
+				));
 
 			PLFile copied = (PLFile) { 0 };
 			gotoIfError3(clean, PLFile_copy(&stored.layouts.ptr[src.layoutIndex], alloc, &copied, e_rr));
@@ -1231,8 +1256,12 @@ clean:
 			else if(!isRt || chosenKind != 2)
 				continue;
 
-			if(stageRefCount < 16)
-				stageRefs[stageRefCount++] = (SPStageRef) { .fileId = 0, .entryId = (U16) i };
+			if(stageRefCount >= 16)
+				retError(clean, Error_outOfBounds(
+					0, stageRefCount, 16, "CLI_isaDisassembleLive() shader exceeds 16 pipeline stages"
+				));
+
+			stageRefs[stageRefCount++] = (SPStageRef) { .fileId = 0, .entryId = (U16) i };
 		}
 
 		//The descriptor is built from exactly those stages, so what a disassembly was compiled against is always
@@ -1330,6 +1359,11 @@ clean:
 		const SPRaytracingState *rtState = SPFile_raytracingState(&spFile, pipelineId);
 
 		if(pipelineBase.type == (U8) ESPPipelineType_Compute) {
+
+			if(computeE == U64_MAX)
+				retError(clean, Error_invalidState(
+					0, "CLI_isaDisassembleLive() compute pipeline has no compute entrypoint"
+				));
 
 			//Compute: a single entry.
 			//The SPIRV entrypoint is passed as NULL, which resolves to "main": OxC3 normalizes a single-entry SPIR-V
@@ -1505,6 +1539,11 @@ clean:
 
 		else if(pipelineBase.type == (U8) ESPPipelineType_Raytracing) {
 
+			if(!rtState)
+				retError(clean, Error_invalidState(
+					0, "CLI_isaDisassembleLive() raytracing pipeline is missing raytracing state"
+				));
+
 			//Ray tracing: bind every stage the lib declares, then pair the hit shaders into groups.
 			//No shader binding table or dispatch is needed just to compile the pipeline and read per-stage statistics.
 
@@ -1513,12 +1552,17 @@ clean:
 			U8 hitCount[3] = { 0, 0, 0 };
 			U8 stageCount = 0;
 
-			for (U64 i = 0; i < shFile.entries.length && stageCount < 16; ++i) {
+			for(U64 i = 0; i < shFile.entries.length; ++i) {
 
 				const SHEntry *entry = &shFile.entries.ptr[i];
 
 				if(entry->stage < EGfxPipelineStage_RtStartExt || entry->stage > EGfxPipelineStage_RtEndExt)
 					continue;
+
+				if(stageCount >= 16)
+					retError(clean, Error_outOfBounds(
+						0, stageCount, 16, "CLI_isaDisassembleLive() raytracing pipeline exceeds 16 stages"
+					));
 
 				CharString name = entry->name;
 
@@ -1544,8 +1588,15 @@ clean:
 					default:                                            break;
 				}
 
-				if(kind != 0xFF && hitCount[kind] < 8)
+				if(kind != 0xFF) {
+
+					if(hitCount[kind] >= 8)
+						retError(clean, Error_outOfBounds(
+							0, hitCount[kind], 8, "CLI_isaDisassembleLive() raytracing pipeline exceeds 8 hit groups"
+						));
+
 					hitIndex[kind][hitCount[kind]++] = stageCount;
+				}
 
 				if(entry->stage == EGfxPipelineStage_RaygenExt && !CharString_length(entryName))
 					entryName = entry->name;
