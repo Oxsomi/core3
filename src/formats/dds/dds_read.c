@@ -148,8 +148,16 @@ Bool DDS_read(
 
 		switch (dds.header10.dim) {
 
-			case EDX10Dim_1D:
+			case EDX10Dim_1D: {
 				dds.header.height = 1;
+				const U32 max1d = (U32) U64_max(dds.header.width, dds.header.depth);
+				const U32 mips1d = U32_max(1, (U32) F64_floor(F64_log2((F64) max1d)) + 1);
+
+				if(dds.header.mips > mips1d)
+					retError(clean, Error_invalidParameter(0, 12, "DDS_read()::dds mip count exceeded available 1D mip count"));
+
+				break;
+			}
 
 			case EDX10Dim_2D:        //Both 2D and 1D are treated as 2D textures. 1D is just 2D tex with height 1
 				break;
@@ -177,6 +185,9 @@ Bool DDS_read(
 			)
 		)
 			retError(clean, Error_invalidParameter(0, 19, "DDS_read()::dds had cubemap flag but had invalid state"));
+
+		if(!(dds.header10.miscFlag & EDX10Misc_IsCube) && (dds.header.caps.flag2 & EDDSCapsFlags2_Cubemap))
+			retError(clean, Error_invalidParameter(0, 19, "DDS_read()::dds had stray cubemap flag on non-cube texture"));
 
 		//For a cube arraySize counts cubes, not faces: N cubes are 6N layers, all of which are read
 
