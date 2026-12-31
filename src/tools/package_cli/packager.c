@@ -113,20 +113,20 @@ static Bool Packager_hashBinary(const FileInfo *file, void *recursionGeneric, co
 	//The lib prefix comes off too, or the hash would find nothing at all on Linux and macOS and quietly
 	// disable the cache there.
 
+	const CharString pdb = CharString_createRefCStrConst(".pdb");
+
+	if(CharString_endsWithStringInsensitiveAscii(&name, &pdb, 0))
+		goto clean;
+
 	CharString stem = CharString_createNull();
 
-	if(!CharString_cutAfterLastSensitive(&name, '.', &stem))
+	if(!CharString_cutAfterFirstSensitive(&name, '.', &stem))
 		stem = name;
 
 	const CharString libPrefix = CharString_createRefCStrConst("lib");
 
 	if(CharString_startsWithStringSensitive(&stem, &libPrefix, 0))
 		stem = CharString_createRefSizedConst(stem.ptr + 3, CharString_length(stem) - 3, false);
-
-	const CharString pdb = CharString_createRefCStrConst(".pdb");
-
-	if(CharString_endsWithStringInsensitiveAscii(&name, &pdb, 0))
-		goto clean;
 
 	//The packager counts only when the compiler is linked INTO it; with a shader compiler module that module is
 	//the authority and the packager's own relinks are noise.
@@ -198,13 +198,12 @@ static U32 Packager_settingsHash(const PackageSettings *settings, U32 toolchain)
 
 	const U32 flags =
 		(settings->isDebug            ? 1u << 0 : 0) |
-		(settings->extraWarnings      ? 1u << 1 : 0) |
 		(settings->ignoreEmptyFiles   ? 1u << 2 : 0) |
 		(settings->merge              ? 1u << 3 : 0) |
 		(settings->multipleModes      ? 1u << 4 : 0) |
 		(settings->keepShaderSource   ? 1u << 5 : 0);
 
-	const U32 words[3] = { toolchain, flags, settings->compileMode };
+	const U32 words[4] = { toolchain, flags, settings->compileMode, (U32) settings->extraWarnings };
 
 	U32 hash = Buffer_crc32c(Buffer_createRefConst(words, sizeof(words)));
 
@@ -285,8 +284,10 @@ static Bool Packager_readStamp(const CharString *path, PackagerStamp *stamp, con
 		return false;
 
 	const CharString text = CharString_createRefSizedConst((const C8*) data.ptr, Buffer_length(data), false);
+	const CharString header = CharString_createRefCStrConst("oxc3-shader-cache 2\n");
 
 	const Bool ok =
+		CharString_startsWithStringSensitive(&text, &header, 0) &&
 		Packager_readStampField(&text, "toolchain ", &stamp->toolchain) &&
 		Packager_readStampField(&text, "settings ", &stamp->settings) &&
 		Packager_readStampField(&text, "package ", &stamp->package);
@@ -561,9 +562,7 @@ Bool packageFile(const FileInfo *file, void *pkgFileGeneric, const Allocator *al
 
 	if (file->type == EFileType_File) {
 
-		gotoIfError3(clean, File_read(&file->path, 100 * MS, 0, 0, NULL, &data, e_rr));
-
-		//If shader compilation is used, skip hlsl files, they'll be turned into oiSH files later.
+		//If shader compilation is used, skip hlsl files before reading them; they'll be turned into oiSH files later.
 
 		#ifdef CLI_SHADER_COMPILER
 
@@ -572,12 +571,14 @@ Bool packageFile(const FileInfo *file, void *pkgFileGeneric, const Allocator *al
 
 			if (
 				!pkgFile->keepShaderSource && (
-					CharString_endsWithStringSensitive(&file->path, &hlsl, 0) ||
-					CharString_endsWithStringSensitive(&file->path, &hlsli, 0)
+					CharString_endsWithStringInsensitiveAscii(&file->path, &hlsl, 0) ||
+					CharString_endsWithStringInsensitiveAscii(&file->path, &hlsli, 0)
 				)
 			)
 				goto clean;
 		#endif
+
+		gotoIfError3(clean, File_read(&file->path, 100 * MS, 0, 0, NULL, &data, e_rr));
 
 		//We have to detect file type and process it here to a custom type.
 		//We don't have a custom file yet (besides oiSH), so for now this will just be identical to addFileToCAFile.
@@ -873,7 +874,7 @@ Bool Packager_package(const PackageSettings *settings, const Allocator *alloc, E
 					settings->ignoreEmptyFiles,
 					ECompileType_Compile,
 					&includeDirs,
-					true,
+					settings->enableLogging,
 					alloc,
 					&dirtyBuffers,
 					e_rr
@@ -1000,10 +1001,14 @@ clean:
 
 	if(settings && settings->enableLogging) {
 
-		if(s_uccess)
-			Log_debugLn(alloc, "-- Packaging %s success in %fs!", resolved.ptr, dt);
+		const CharString logTarget = resolved.ptr ? resolved : settings->input;
+		const C8 *targetPtr = logTarget.ptr ? logTarget.ptr : "";
+		const int targetLen = (int) CharString_length(logTarget);
 
-		else Log_errorLn(alloc, "-- Packaging %s failed in %fs!", resolved.ptr, dt);
+		if(s_uccess)
+			Log_debugLn(alloc, "-- Packaging %.*s success in %fs!", targetLen, targetPtr, dt);
+
+		else Log_errorLn(alloc, "-- Packaging %.*s failed in %fs!", targetLen, targetPtr, dt);
 
 		if(e_rr)
 			Error_print(alloc, e_rr, ELogLevel_Error, ELogOptions_NewLine);

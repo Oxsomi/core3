@@ -104,7 +104,7 @@ static U64 PackageTest_outputCount(Test *t) {
 //How many shaders came out of the previous package.
 //ignoreEmptyFiles is just a setting that goes into the stamp without changing what compiles.
 
-static U64 PackageTest_run(Test *t, Bool ignoreEmptyFiles) {
+static U64 PackageTest_runExt(Test *t, Bool ignoreEmptyFiles, CompilerWarning extraWarnings) {
 
 	U64 reused = U64_MAX;
 
@@ -114,6 +114,7 @@ static U64 PackageTest_run(Test *t, Bool ignoreEmptyFiles) {
 		.compileMode = 1 << EGfxBinaryType_SPIRV,
 		.threadCount = (U32) Platform_getThreads(),
 		.merge = true,
+		.extraWarnings = extraWarnings,
 		.enableLogging = true,
 		.ignoreEmptyFiles = ignoreEmptyFiles,
 		.shadersReused = &reused
@@ -121,6 +122,10 @@ static U64 PackageTest_run(Test *t, Bool ignoreEmptyFiles) {
 
 	Test_assert(t, "package", Packager_package(&settings, t->alloc, &t->err));
 	return reused;
+}
+
+static U64 PackageTest_run(Test *t, Bool ignoreEmptyFiles) {
+	return PackageTest_runExt(t, ignoreEmptyFiles, (CompilerWarning) 0);
 }
 
 //The offset of the 8 hex digits behind a stamp's field
@@ -188,6 +193,18 @@ static void Test_packageCache(Test *t) {
 
 	Test_assert(t, "settingsBackCompile", PackageTest_run(t, false) == 0);
 	Test_assert(t, "settingsBackStamp", PackageTest_holds(t, PackageTest_stamp, stamp));
+
+	//Distinct non-zero extraWarnings masks and stale stamp format versions must miss the cache
+
+	Test_assert(t, "warnMask1", PackageTest_runExt(t, false, ECompilerWarning_UnusedRegisters) == 0);
+	Test_assert(t, "warnMask2Misses", PackageTest_runExt(t, false, ECompilerWarning_BufferPadding) == 0);
+	Test_assert(t, "warnMaskBack", PackageTest_run(t, false) == 0);
+
+	Buffer_free(&stale, t->alloc);
+	stale = PackageTest_read(t, PackageTest_stamp);
+	stale.ptrNonConst[18] = '1';        //"oxc3-shader-cache 2" -> "1"
+	PackageTest_write(t, PackageTest_stamp, stale);
+	Test_assert(t, "staleVersionMisses", PackageTest_run(t, false) == 0);
 
 	//A package the stamp was not written for is not trusted, or a run that died between the two writes could hand out
 	// binaries from another toolchain
