@@ -239,6 +239,9 @@ Bool HashIndex_reserve(
 	if(!index || !info || !info->hash || !info->compare)
 		retError(clean, Error_nullPointer(!index ? 0 : 1, "HashIndex_reserve()::index and info are required"));
 
+	if(index->count && !info->getKey && !entries)
+		retError(clean, Error_nullPointer(2, "HashIndex_reserve()::entries is required when index is non-empty"));
+
 	if(count > HashIndex_maxEntries)
 		retError(clean, Error_outOfBounds(3, count, HashIndex_maxEntries, "HashIndex_reserve()::count out of bounds"));
 
@@ -277,6 +280,9 @@ Bool HashIndex_insert(
 			!index ? 0 : (!info || !info->hash || !info->compare ? 1 : 3),
 			"HashIndex_insert()::index, info and key are required"
 		));
+
+	if(index->count && !info->getKey && !entries)
+		retError(clean, Error_nullPointer(2, "HashIndex_insert()::entries is required when index is non-empty"));
 
 	//Anything but the entry the list is about to push means the two have drifted apart, which is worth
 	// catching here rather than at the lookup that silently returns the wrong entry later.
@@ -390,6 +396,9 @@ Bool HashIndex_eraseSwap(
 
 	if(entryIndex >= index->count)
 		retError(clean, Error_outOfBounds(3, entryIndex, index->count, "HashIndex_eraseSwap()::entryIndex out of bounds"));
+
+	if(!info->getKey && !entries)
+		retError(clean, Error_nullPointer(2, "HashIndex_eraseSwap()::entries is required when getKey is NULL"));
 
 	if (index->slots.length) {
 

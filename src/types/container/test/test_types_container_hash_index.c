@@ -583,6 +583,14 @@ void Test_hashIndex(Test *t) {
 
 		Test_assert(t, "a rejected insert changed nothing", index.count == 1 && list.length == 1);
 
+		Test_assert(t, "non-empty ops reject NULL entries without getKey", (
+			HashIndex_find(&index, &info, NULL, &key) == U64_MAX &&
+			!HashIndex_reserve(&index, &info, NULL, 64, alloc, NULL) &&
+			!HashIndex_insert(&index, &info, NULL, &key, 1, &existing, alloc, NULL) &&
+			!HashIndex_eraseSwap(&index, &info, NULL, 0, NULL) &&
+			index.count == 1
+		));
+
 		HashIndex_free(&index, alloc);
 		ListU64_free(&list, alloc);
 	}
