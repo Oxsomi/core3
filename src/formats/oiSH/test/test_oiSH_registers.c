@@ -21,6 +21,7 @@
 //formats/oiSH/test/test_oiSH_registers.c
 
 #include "test_oiSH_shared.h"
+#include "types/base/allocator.h"
 #include "types/base/string_read_helper.h"
 #include "types/container/buffer.h"
 #include "types/container/list_basic_types.h"
@@ -603,6 +604,52 @@ static Bool SHTest_setArrays(ListU32 *arrays, U32 a, U32 b, Test *t) {
 		ListU32_pushBack(arrays, b, t->alloc, &t->err);
 }
 
+typedef struct SHRegFailAlloc { const Allocator *inner; U64 failAt, calls, frees, live; } SHRegFailAlloc;
+
+static Bool SHRegFailAlloc_alloc(void *ptr, U64 length, Buffer *output, Error *e_rr) {
+
+	SHRegFailAlloc *s = (SHRegFailAlloc*) ptr;
+
+	if(++s->calls == s->failAt) { if(e_rr) *e_rr = Error_outOfMemory(0, "injected OOM"); return false; }
+	if(!s->inner->alloc(s->inner->ptr, length, output, e_rr)) return false;
+	++s->live;
+	return true;
+}
+
+static void SHRegFailAlloc_free(void *ptr, Buffer buf) {
+	SHRegFailAlloc *s = (SHRegFailAlloc*) ptr;
+	s->inner->free(s->inner->ptr, buf);
+	++s->frees; if(s->live) --s->live;
+}
+
+static void Test_SHFileRegisterCopyOomAndPrint(Test *t) {
+
+	U32 dim = 4;
+	ListU32 arrays = (ListU32) { 0 };
+	SBFile sb = (SBFile) { 0 }, dstSb = (SBFile) { 0 };
+	SHRegFailAlloc st = { t->alloc, 2, 0, 0, 0 };
+	Allocator fa = { &st, SHRegFailAlloc_alloc, SHRegFailAlloc_free };
+	SHRegisterRuntime dst = (SHRegisterRuntime) { 0 };
+	Error err = Error_none();
+
+	Bool ok = ListU32_createRefConst(&dim, 1, &arrays, &t->err) &&
+		SBFile_create(ESBSettingsFlags_None, 16, t->alloc, &sb, &t->err) &&
+		SBFile_create(ESBSettingsFlags_CreateNoReserve, 16, t->alloc, &dstSb, &t->err);
+	SHRegisterRuntime src = (SHRegisterRuntime) { .name = CharString_createRefCStrConst("copyReg"),
+		.arrays = arrays, .shaderBuffer = sb, .hash = 0x1234ULL, .nameHash = 0x5678ULL };
+	SHRegisterRuntime occ = (SHRegisterRuntime) { .shaderBuffer = dstSb };
+	Bool oomOk = ok && !SHRegisterRuntime_createCopy(&src, &fa, &dst, &err) &&
+		err.genericError == EGenericError_OutOfMemory && !st.live && st.frees == 1 && !dst.name.ptr && !dst.hash;
+	Bool filledOk = ok && !SHRegisterRuntime_createCopy(&src, t->alloc, &occ, NULL) && SBFile_isFilled(&occ.shaderBuffer);
+	SHRegister bad = (SHRegister) { .registerType = EGfxRegisterType_Texture2D | EGfxRegisterType_IsWrite,
+		.texture = { .primitive = 0xFF, .formatId = 0xFF } };
+	SHRegister sub = (SHRegister) { .registerType = EGfxRegisterType_SubpassInput, .inputAttachmentId = U16_MAX };
+
+	Test_assert(t, "createCopy OOM rollback and filled SBFile", oomOk && filledOk);
+	SHRegister_print(&bad, 0, false, t->alloc); SHRegister_print(&sub, 0, false, t->alloc);
+	SBFile_free(&dstSb, t->alloc); SBFile_free(&sb, t->alloc);
+}
+
 void Test_SHFileRegisterHashCollisionKeepsBoth(Test *t) {
 
 	Test_setModule(t, "SHFile register: a constructed hash collision is not a duplicate");
@@ -681,4 +728,5 @@ void Test_SHFileRegisterHashCollisionKeepsBoth(Test *t) {
 	ListU32_free(&arrays, t->alloc);
 	ListSHRegisterRuntime_freeUnderlying(&info.registers, t->alloc);
 	ListSHRegisterRuntime_freeUnderlying(&probe.registers, t->alloc);
+	Test_SHFileRegisterCopyOomAndPrint(t);
 }
