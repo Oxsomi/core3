@@ -28,6 +28,7 @@
 #include "types/base/string_read_helper.h"
 #include "types/base/error.h"
 #include "types/base/mathf.h"
+#include "types/math/vec4f.h"
 
 //A readable stream over the caller's bytes, which is the shape a file read hands a reader.
 //The type is REFERENCED by every stream made from it, so it is the caller's to hold for as long as the
@@ -345,6 +346,8 @@ static void readerRefusal(Test *t, const MeshInfo *info, const C8 *row, EGeneric
 	Buffer_free(&cache, t->alloc);
 }
 
+static void dummyMeshRefFree(void *p, const Allocator *a) { (void) p; (void) a; }
+
 void Test_meshReaderRefusals(Test *t) {
 
 	Test_setModule(t, "mesh/reader refusals");
@@ -355,4 +358,47 @@ void Test_meshReaderRefusals(Test *t) {
 
 	info.indexCount = 4;
 	readerRefusal(t, &info, "index count 4 leaves the reader", EGenericError_InvalidParameter, 1, 0);
+
+	info.indexCount = 0;
+	readerRefusal(t, &info, "null positions stream leaves the reader", EGenericError_NullPointer, 0, 0);
+
+	const RefPtrType badType = {
+		.typeId = 0x1234, .lengthAndAlignment = RefPtrType_pack(4, 4), .alloc = t->alloc, .free = dummyMeshRefFree
+	};
+	RefPtr *badRef = NULL;
+
+	if(Test_assert(t, "create non-stream RefPtr", RefPtr_create(&badType, &badRef, &t->err))) {
+		MeshInput badIn = { .positions = badRef };
+		MeshInputReader r = { .vertexCount = 77 };
+		Error err = Error_none();
+
+		Test_assert(t, "non-stream RefPtr refused untouched",
+			!MeshInputReader_create(&badIn, &info, EMeshFlags_None, t->alloc, &r, &err) &&
+			err.genericError == EGenericError_InvalidParameter && r.vertexCount == 77
+		);
+
+		RefPtr_dec(&badRef);
+	}
+
+	//Quantized decode: I16_MIN clamps to -1 and wide finite bounds do not overflow aabbMax - aabbMin.
+	const RefPtrType memType = MemoryStream_makeType(t->alloc);
+	const I16 qv[4] = { -32768, 0, 32767, 0 };
+	const U32 tri[3] = { 0, 0, 0 };
+	StreamRef *posS = readable(t, &memType, qv, sizeof(qv)), *idxS = readable(t, &memType, tri, sizeof(tri));
+
+	if(Test_assert(t, "quantized streams", posS && idxS)) {
+		MeshInput qIn = { .positions = posS, .indices = idxS };
+		MeshInfo qInfo = { .vertexCount = 1, .indexCount = 3, .aabbMin = F32x4_xxxx4(-2e38f), .aabbMax = F32x4_xxxx4(2e38f) };
+		MeshInputReader r = { 0 };
+		F32 p[3] = { 0 };
+
+		const Bool ok = MeshInputReader_create(&qIn, &qInfo, EMeshFlags_QuantizePositions, t->alloc, &r, &t->err) &&
+			MeshInputReader_vertex(&r, 0, p, NULL, NULL, &t->err);
+
+		Test_assert(t, "I16_MIN clamped and wide AABB finite", ok && p[0] == -2e38f && p[1] == 0.f && p[2] == 2e38f);
+		MeshInputReader_free(&r);
+	}
+
+	RefPtr_dec(&posS);
+	RefPtr_dec(&idxS);
 }

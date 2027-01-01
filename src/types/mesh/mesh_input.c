@@ -22,6 +22,7 @@
 
 #include "mesh_input.h"
 #include "types/container/buffer.h"
+#include "types/container/container_types.h"
 #include "types/container/ref_ptr.h"
 #include "types/math/vec4f.h"
 #include "types/math/pack.h"
@@ -39,6 +40,9 @@ static Bool MeshInputReader_open(
 
 	if(!stream)
 		retError(clean, Error_nullPointer(which, "MeshInputReader_create()::input stream is required"));
+
+	if(!stream->refPtrType || stream->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+		retError(clean, Error_invalidParameter(which, 0, "MeshInputReader_create()::input stream must be a StreamRef"));
 
 	const OxStream *s = RefPtr_data(stream, OxStream);
 
@@ -66,14 +70,15 @@ Bool MeshInputReader_create(
 ) {
 
 	Bool s_uccess = true;
+	MeshInputReader local = (MeshInputReader) { 0 };
 
 	if(!input || !info || !reader)
-		retError(untouched, Error_nullPointer(0, "MeshInputReader_create()::input, info and reader are required"));
+		retError(clean, Error_nullPointer(0, "MeshInputReader_create()::input, info and reader are required"));
 
 	if(info->indexCount % 3)
-		retError(untouched, Error_invalidParameter(1, 0, "MeshInputReader_create()::info->indexCount must be a multiple of 3"));
+		retError(clean, Error_invalidParameter(1, 0, "MeshInputReader_create()::info->indexCount must be a multiple of 3"));
 
-	*reader = (MeshInputReader) {
+	local = (MeshInputReader) {
 
 		.alloc = alloc,
 
@@ -89,39 +94,42 @@ Bool MeshInputReader_create(
 		.quantized = !!(layout & EMeshFlags_QuantizePositions)
 	};
 
-	reader->positionStride = reader->quantized ? (U8) (sizeof(I16) * 4) : (U8) (sizeof(F32) * 3);
-	reader->attributeStride = reader->attributeLayout.stride;
-	reader->indexStride = (layout & EMeshFlags_NarrowIndices) ? (U8) sizeof(U16) : (U8) sizeof(U32);
+	local.positionStride = local.quantized ? (U8) (sizeof(I16) * 4) : (U8) (sizeof(F32) * 3);
+	local.attributeStride = local.attributeLayout.stride;
+	local.indexStride = (layout & EMeshFlags_NarrowIndices) ? (U8) sizeof(U16) : (U8) sizeof(U32);
 
-	//The bounds are the space a quantized position lives in, so they are decoded once here rather than per vertex
+	//The bounds are the space a quantized position lives in, so they are decoded once here rather than per vertex;
+	// halving each endpoint first avoids overflowing aabbMax - aabbMin on wide finite bounds.
 
-	reader->halfExtent = F32x4_mul(F32x4_sub(info->aabbMax, info->aabbMin), F32x4_xxxx4(0.5f));
-	reader->center = F32x4_add(reader->halfExtent, info->aabbMin);
+	const F32x4 half = F32x4_xxxx4(0.5f);
+	const F32x4 halfMin = F32x4_mul(info->aabbMin, half);
+	const F32x4 halfMax = F32x4_mul(info->aabbMax, half);
+	local.halfExtent = F32x4_sub(halfMax, halfMin);
+	local.center = F32x4_add(halfMax, halfMin);
 
 	gotoIfError3(clean, MeshInputReader_open(
-		input->positions, reader->positionBase, (U64) info->vertexCount * reader->positionStride, 0, alloc,
-		&reader->positions, e_rr
+		input->positions, local.positionBase, (U64) info->vertexCount * local.positionStride, 0, alloc,
+		&local.positions, e_rr
 	));
 
 	gotoIfError3(clean, MeshInputReader_open(
-		input->indices, reader->indexBase, (U64) info->indexCount * reader->indexStride, 2, alloc,
-		&reader->indices, e_rr
+		input->indices, local.indexBase, (U64) info->indexCount * local.indexStride, 2, alloc,
+		&local.indices, e_rr
 	));
 
-	if(reader->hasAttributes)
+	if(local.hasAttributes)
 		gotoIfError3(clean, MeshInputReader_open(
-			input->attributes, reader->attributeBase, (U64) info->vertexCount * reader->attributeStride, 1, alloc,
-			&reader->attributes, e_rr
+			input->attributes, local.attributeBase, (U64) info->vertexCount * local.attributeStride, 1, alloc,
+			&local.attributes, e_rr
 		));
+
+	*reader = local;
 
 clean:
 
 	if(!s_uccess)
-		MeshInputReader_free(reader);
+		MeshInputReader_free(&local);
 
-	return s_uccess;
-
-untouched:
 	return s_uccess;
 }
 
@@ -156,7 +164,11 @@ Bool MeshInputReader_vertex(MeshInputReader *reader, U32 i, F32 position[3], F32
 			reader->positionBase + (U64) i * reader->positionStride, 0, sizeof(q), false, reader->alloc, e_rr
 		));
 
-		const F32x4 snorm = F32x4_div(F32x4_create3((F32) q[0], (F32) q[1], (F32) q[2]), F32x4_xxxx4(32767.f));
+		const F32x4 snorm = F32x4_max(
+			F32x4_div(F32x4_create3((F32) q[0], (F32) q[1], (F32) q[2]), F32x4_xxxx4(32767.f)),
+			F32x4_negOne()
+		);
+
 		F32x4_store3(position, F32x4_add(reader->center, F32x4_mul(snorm, reader->halfExtent)));
 	}
 
