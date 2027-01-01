@@ -563,18 +563,24 @@ Bool SHFile_addBinary(SHFile *shFile, SHBinaryInfo *binaries, const Allocator *a
 		}
 	}
 
-	//Copy uniforms
+	//Copy uniforms (handle uniformData and uniforms ownership independently so mixed ref/owned inputs don't leak)
 
-	if(binaries->identifier.uniforms.length) {
+	if(binaries->identifier.uniformData.length) {
 
-		if (
-			ListSHUniformRuntime_isRef(binaries->identifier.uniforms) ||
-			ListU8_isRef(binaries->identifier.uniformData)
-		) {
-
+		if(ListU8_isRef(binaries->identifier.uniformData))
 			gotoIfError3(clean, ListU8_createCopy(
 				binaries->identifier.uniformData, alloc, &info.identifier.uniformData, e_rr
 			));
+
+		else {
+			info.identifier.uniformData = binaries->identifier.uniformData;
+			binaries->identifier.uniformData = (ListU8) { 0 };
+		}
+	}
+
+	if(binaries->identifier.uniforms.length) {
+
+		if(ListSHUniformRuntime_isRef(binaries->identifier.uniforms)) {
 
 			gotoIfError3(clean, ListSHUniformRuntime_createCopy(
 				binaries->identifier.uniforms, alloc, &info.identifier.uniforms, e_rr
@@ -590,10 +596,8 @@ Bool SHFile_addBinary(SHFile *shFile, SHBinaryInfo *binaries, const Allocator *a
 
 		} else {
 
-			info.identifier.uniformData = binaries->identifier.uniformData;
 			info.identifier.uniforms = binaries->identifier.uniforms;
 			binaries->identifier.uniforms = (ListSHUniformRuntime) { 0 };
-			binaries->identifier.uniformData = (ListU8) { 0 };
 
 			for (U64 i = 0; i < info.identifier.uniforms.length; ++i) {
 

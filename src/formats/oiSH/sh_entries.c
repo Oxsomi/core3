@@ -109,7 +109,6 @@ Bool SHFile_addEntrypoint(SHFile *shFile, SHEntry *entry, const Allocator *alloc
 	CharString oldName = copy;
 
 	ListCharString oldSemantics = (ListCharString) { 0 };
-	ListCharString copySemantics = (ListCharString) { 0 };
 
 	ListU16 copyBinaryIds = (ListU16) { 0 };
 	ListU16 oldBinaryIds = copyBinaryIds;
@@ -398,10 +397,10 @@ Bool SHFile_addEntrypoint(SHFile *shFile, SHEntry *entry, const Allocator *alloc
 		if(entry->outputSemanticNames[i])
 			retError(clean, Error_invalidState(0, "SHFile_addEntrypoint() output semantic defined but not present"));
 
-	oldSemantics = entry->semanticNames;
-	entry->semanticNames = (ListCharString) { 0 };
+	//Reserve the entry slot and copy ref name/binaryIds before moving semanticNames so any error
+	// restores the caller's entry untouched without leaking moved/copied semantics.
 
-	gotoIfError3(clean, ListCharString_move(&oldSemantics, alloc, &entry->semanticNames, e_rr));
+	gotoIfError3(clean, ListSHEntry_reserveForPush(&shFile->entries, alloc, e_rr));
 
 	oldName = entry->name;
 
@@ -417,15 +416,18 @@ Bool SHFile_addEntrypoint(SHFile *shFile, SHEntry *entry, const Allocator *alloc
 		entry->binaryIds = copyBinaryIds;
 	}
 
+	oldSemantics = entry->semanticNames;
+	entry->semanticNames = (ListCharString) { 0 };
+
+	gotoIfError3(clean, ListCharString_move(&oldSemantics, alloc, &entry->semanticNames, e_rr));
+
 	gotoIfError3(clean, ListSHEntry_pushBack(&shFile->entries, *entry, alloc, e_rr));
 	*entry = (SHEntry) { 0 };
 
 clean:
 
-	if (!s_uccess && oldSemantics.ptr) {
-		ListCharString_freeUnderlying(&copySemantics, alloc);
+	if(!s_uccess && oldSemantics.ptr)
 		entry->semanticNames = oldSemantics;
-	}
 
 	if(!s_uccess && copy.ptr) {
 		CharString_free(&copy, alloc);

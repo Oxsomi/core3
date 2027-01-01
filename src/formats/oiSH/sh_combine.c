@@ -348,43 +348,23 @@ Bool SHFile_combine(const SHFile *a, const SHFile *b, const Allocator *alloc, SH
 					Bool hasTexturePrimitiveA = rega.reg.texture.primitive != EGfxTexturePrimitive_Count;
 					Bool hasTexturePrimitiveB = regb.reg.texture.primitive != EGfxTexturePrimitive_Count;
 
-					//Ensure both primitives are the same
+					if (
+						hasTexturePrimitiveA && hasTexturePrimitiveB &&
+						rega.reg.texture.primitive != regb.reg.texture.primitive
+					)
+						retError(clean, Error_invalidState(0, "SHFile_combine() texture primitives are incompatible"));
 
-					if (hasTexturePrimitiveA && hasTexturePrimitiveB) {
+					if (
+						rega.reg.texture.formatId && regb.reg.texture.formatId &&
+						rega.reg.texture.formatId != regb.reg.texture.formatId
+					)
+						retError(clean, Error_invalidState(0, "SHFile_combine() texture format ids are incompatible"));
 
-						if(rega.reg.texture.primitive != regb.reg.texture.primitive)
-							retError(clean, Error_invalidState(0, "SHFile_combine() texture primitives are incompatible"));
+					merged.texture.primitive =
+						hasTexturePrimitiveA ? rega.reg.texture.primitive : regb.reg.texture.primitive;
 
-						if(rega.reg.texture.formatId && rega.reg.texture.formatId != regb.reg.texture.formatId)
-							retError(clean, Error_invalidState(0, "SHFile_combine() texture format ids are incompatible"));
-					}
-
-					//One of the two has texture format, make sure they're compatible
-
-					else {
-
-						//Both have format, so needs to be fully compatible
-
-						if (!hasTexturePrimitiveA && !hasTexturePrimitiveB) {
-
-							if(rega.reg.texture.primitive != regb.reg.texture.primitive)
-								retError(clean, Error_invalidState(
-									0, "SHFile_combine() texture primitives are incompatible"
-								));
-
-							if(rega.reg.texture.formatId != regb.reg.texture.formatId)
-								retError(clean, Error_invalidState(0, "SHFile_combine() texture formatId are incompatible"));
-						}
-
-						else {
-
-							merged.texture.primitive =
-								hasTexturePrimitiveA ? rega.reg.texture.primitive : regb.reg.texture.primitive;
-
-							merged.texture.formatId =
-								!hasTexturePrimitiveA ? rega.reg.texture.formatId : regb.reg.texture.formatId;
-						}
-					}
+					merged.texture.formatId =
+						rega.reg.texture.formatId ? rega.reg.texture.formatId : regb.reg.texture.formatId;
 				}
 
 				//Finalize hash and push

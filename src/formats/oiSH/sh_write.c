@@ -75,6 +75,7 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 
 	const RefPtrType memStreamType = MemoryStream_makeType(alloc);
 	MemoryStreamRef *memoryStream = NULL;
+	MemoryStreamRef *pendingStreamRef = NULL;
 
 	Buffer tmp = Buffer_createNull();
 
@@ -443,10 +444,10 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 			shaderBufferSizes = (shaderBufferSizes + 15) & ~15;
 
 		RefPtr_inc(memoryStream);
-		MemoryStreamRef *ref = memoryStream;
+		pendingStreamRef = memoryStream;
 
 		gotoIfError3(clean, DLFile_addEntryStream(
-			&shaderBuffers, &ref, currOffset, shaderBufferSizes - currOffset, alloc, e_rr
+			&shaderBuffers, &pendingStreamRef, currOffset, shaderBufferSizes - currOffset, alloc, e_rr
 		));
 	}
 
@@ -574,7 +575,7 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 		if (!binary.hasShaderAnnotation) {
 
 			entrypoint = DLFile_findLoadedString(
-				&strings, entryStart, strings.entryBuffers.length, &binary.identifier.entrypoint
+				&strings, entryStart, entryStart + entries, &binary.identifier.entrypoint
 			);
 
 			if (entrypoint == U64_MAX)
@@ -851,6 +852,7 @@ clean:
 		*startOffset = offset;
 
 	StreamCursor_close(&cursor, alloc);
+	RefPtr_dec(&pendingStreamRef);
 	RefPtr_dec(&memoryStream);
 	ListSBFile_free(&shaderBufferList, alloc);
 	ListListU32_free(&arrays, alloc);            //Doesn't need freeUnderlying, it's all references
