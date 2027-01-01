@@ -25,6 +25,7 @@
 #include "graphics/generic/tlas.h"
 #include "graphics/generic/blas.h"
 #include "graphics/generic/device_buffer.h"
+#include "graphics/generic/device_internal.h"
 #include "graphics/vulkan/vk_device.h"
 #include "graphics/vulkan/vk_buffer.h"
 #include "graphics/vulkan/vulkan.h"
@@ -107,14 +108,23 @@ static Bool VkTLAS_fillInstances(GraphicsDeviceRef *deviceRef, TLAS *tlas, Error
 
 	if(incoherent) {
 
+		DeviceFlushRange flushRange;
+
+		gotoIfError3(clean, DeviceMemoryBlock_flushRange(
+			Buffer_length(block.allocations.buffer), deviceExt->atomSize,
+			tempInstanceBuf->resource.blockOffset, stride * instancesU64, &flushRange, e_rr
+		));
+
 		VkMappedMemoryRange mappedRange = (VkMappedMemoryRange) {
 			.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
 			.memory = (VkDeviceMemory) block.ext,
-			.offset = tempInstanceBuf->resource.blockOffset,
-			.size = stride * instancesU64
+			.offset = flushRange.offset,
+			.size = flushRange.size
 		};
 
-		gotoIfError3(clean, checkVkError(deviceExt->flushMappedMemoryRanges(deviceExt->device, 1, &mappedRange), e_rr));
+		gotoIfError3(clean, VkGraphicsDevice_check(
+			deviceExt, deviceExt->flushMappedMemoryRanges(deviceExt->device, 1, &mappedRange), e_rr
+		));
 	}
 
 	//These addresses have just been resolved, so whatever a compaction invalidated is current again.
