@@ -543,9 +543,48 @@ def main():
 		if available(exe, "audio", "devices"):
 			# The count, which a machine with no audio device prints as well; the device lines depend on the machine.
 			run(exe, ["audio", "devices"], contains=["Audio devices:"])
-			# audio convert needs a 32-bit-float WAV source (WAV_write rejects int PCM); synthesizing a valid
-			# float WAV portably is out of scope for this smoke test, so it's intentionally not exercised here.
-			skip("audio convert", "needs a float-format WAV source to exercise meaningfully")
+			import struct as wav_struct
+			def write_f32_wav(path, channels, samples):
+				payload = wav_struct.pack(f"<{len(samples)}f", *samples)
+				rate = 48000
+				block = channels * 4
+				hdr = wav_struct.pack(
+					"<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(payload), b"WAVE",
+					b"fmt ", 16, 3, channels, rate, rate * block, block, 32, b"data", len(payload)
+				)
+				with open(path, "wb") as f:
+					f.write(hdr + payload)
+			def wav_channels(path):
+				d = read_bytes(path)
+				return wav_struct.unpack_from("<H", d, 22)[0] if len(d) >= 24 else 0
+			def wav_f32_samples(path):
+				d = read_bytes(path)
+				if len(d) < 44:
+					return ()
+				n = (len(d) - 44) // 4
+				return wav_struct.unpack_from(f"<{n}f", d, 44)
+			monoWav, monoOut = p("mono.wav"), p("mono_out.wav")
+			write_f32_wav(monoWav, 1, [0.25, -0.25, 0.5, -0.5])
+			run(exe, ["audio", "convert", "-format", "WAV", "-input", monoWav, "-output", monoOut], contains=["converted"])
+			check(wav_channels(monoOut) == 1, "audio convert single-file WAV preserves mono")
+			# Folder convert with -split left: mono files must not clear splitType for subsequent stereo files.
+			wavIn, wavOut = p("wav_in"), p("wav_out")
+			os.makedirs(wavIn); os.makedirs(wavOut)
+			for idx in range(4):
+				write_f32_wav(os.path.join(wavIn, f"m{idx}.wav"), 1, [0.25, -0.25, 0.5, -0.5])
+				write_f32_wav(os.path.join(wavIn, f"s{idx}.wav"), 2, [0.25, -0.75, 0.5, -0.5, 0.125, -0.125, 0.75, -0.25])
+			run(
+				exe, ["audio", "convert", "-format", "WAV", "-input", wavIn, "-output", wavOut, "-split", "left"],
+				contains=["converted"]
+			)
+			check(
+				all(
+					wav_channels(os.path.join(wavOut, f"s{idx}.wav")) == 1 and
+					wav_f32_samples(os.path.join(wavOut, f"s{idx}.wav")) == (0.25, 0.5, 0.125, 0.75)
+					for idx in range(4)
+				),
+				"audio convert folder -split left splits every stereo file even alongside mono files"
+			)
 		else:
 			skip("audio", "audio not in this build")
 

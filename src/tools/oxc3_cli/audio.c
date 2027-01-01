@@ -255,8 +255,15 @@ Bool CLI_audioConvert(const ParsedArgs *args) {
 	//Single input
 
 	else {
-		ListCharString_pushBack(&inputs, inputStr, alloc, NULL);
-		ListCharString_pushBack(&outputs, outputStr, alloc, NULL);
+
+		if (
+			!ListCharString_pushBack(&inputs, CharString_createRefStrConst(inputStr), alloc, NULL) ||
+			!ListCharString_pushBack(&outputs, CharString_createRefStrConst(outputStr), alloc, NULL)
+		) {
+			Log_debugLnx("CLI_audioConvert() couldn't allocate memory");
+			success = false;
+			goto clean2;
+		}
 	}
 
 	switch (args->format) {
@@ -273,6 +280,7 @@ Bool CLI_audioConvert(const ParsedArgs *args) {
 				WAVFile wav = (WAVFile) { 0 };
 				StreamRef *outputStream = NULL;
 				StreamRef *inputStream = NULL;
+				Bool hadStream = false;
 
 				Log_debugLnx("CLI_audioConvert() converting \"%.*s\"", (int) CharString_length(input), input.ptr);
 
@@ -300,19 +308,18 @@ Bool CLI_audioConvert(const ParsedArgs *args) {
 					&output, 1 * SECOND, EFileOpenType_Write, true, NULL, NULL, &outputStream, e_rr
 				));
 
-				if(wav.fmt.channels == 1)
-					splitType = ESplitType_Untouched;
+				const ESplitType fileSplitType = wav.fmt.channels == 1 ? ESplitType_Untouched : splitType;
 
 				WAVConversionInfo info = (WAVConversionInfo) {
 					.format = EAudioFormat_WAV,
-					.splitType = (SplitType) splitType,
+					.splitType = (SplitType) fileSplitType,
 					.oldByteCountStereoPcm = (U8) (wav.fmt.stride >> 3) | (wav.fmt.channels == 2 ? 0x80 : 0),
 					.newByteCountStereoPcm = (U8) (newBitCount >> 3)
 				};
 
-				Bool isStereo = splitType == ESplitType_Untouched && wav.fmt.channels == 2;
+				Bool isStereo = fileSplitType == ESplitType_Untouched && wav.fmt.channels == 2;
 
-				if(splitType == ESplitType_Untouched && wav.fmt.stride == newBitCount) {
+				if(fileSplitType == ESplitType_Untouched && wav.fmt.stride == newBitCount) {
 					gotoIfError3(clean, WAV_write(
 						outputStream,
 						inputStream,
@@ -346,7 +353,7 @@ Bool CLI_audioConvert(const ParsedArgs *args) {
 			
 			clean:
 
-				Bool hadStream = outputStream != NULL;
+				hadStream = outputStream != NULL;
 
 				RefPtr_dec(&inputStream);
 
