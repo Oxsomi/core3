@@ -42,31 +42,51 @@ Bool CLI_encryptDo(const ParsedArgs *args) {
 		return false;
 	}
 
-	ParsedArgs argsMut = *args;
+	const Allocator *alloc = Platform_instance->alloc;
+	ListCharString localArgs = (ListCharString) { 0 };
 
-	const Bool generateOutput = !(argsMut.parameters & EOperationHasParameter_Output);
-	const U64 generatedOutputIndex = 1;
+	const Bool generateOutput = !(args->parameters & EOperationHasParameter_Output);
+	const U64 generatedOutputIndex = (args->parameters & EOperationHasParameter_Input) ? 1 : 0;
 	CharString tmpString = CharString_createNull();
 	Bool s_uccess = true;
 	Error err = Error_none(), *e_rr = &err;
 
-	//Modify arguments so it can be passed to oiCA convert function.
+	//Build a local argument view so oiCA convert sees the generated -output without mutating the caller's list.
 
-	if (generateOutput) {
+	if(generateOutput) {
+
+		CharString input = CharString_createNull();
+		gotoIfError3(clean, ParsedArgs_getArg(args, EOperationHasParameter_InputShift, &input, e_rr));
+
 		const CharString oiCA = CharString_createRefCStrConst(".oiCA");
-		gotoIfError3(clean, CharString_createCopy(*argsMut.args.ptr, Platform_instance->alloc, &tmpString, e_rr));
-		gotoIfError3(clean, CharString_appendString(&tmpString, &oiCA, Platform_instance->alloc, e_rr));
-		gotoIfError3(clean, ListCharString_insert(
-			&argsMut.args, generatedOutputIndex, tmpString, Platform_instance->alloc, e_rr
-		));
+		gotoIfError3(clean, CharString_createCopy(input, alloc, &tmpString, e_rr));
+		gotoIfError3(clean, CharString_appendString(&tmpString, &oiCA, alloc, e_rr));
+		gotoIfError3(clean, ListCharString_reserve(&localArgs, args->args.length + 1, alloc, e_rr));
+
+		for(U64 i = 0; i < args->args.length; ++i) {
+
+			if(i == generatedOutputIndex)
+				gotoIfError3(clean, ListCharString_pushBack(
+					&localArgs, CharString_createRefStrConst(tmpString), alloc, e_rr
+				));
+
+			gotoIfError3(clean, ListCharString_pushBack(
+				&localArgs, CharString_createRefStrConst(args->args.ptr[i]), alloc, e_rr
+			));
+		}
+
+		if(args->args.length <= generatedOutputIndex)
+			gotoIfError3(clean, ListCharString_pushBack(
+				&localArgs, CharString_createRefStrConst(tmpString), alloc, e_rr
+			));
 	}
 
 	const ParsedArgs caArgs = (ParsedArgs) {
 		.operation = EOperation_FileTo,
 		.format = EFormat_oiCA,
 		.flags = (EOperationFlags) (EOperationFlags_Uncompressed | (args->flags & EOperationFlags_AESStdin)),
-		.parameters = argsMut.parameters | EOperationHasParameter_Output,
-		.args = argsMut.args
+		.parameters = args->parameters | EOperationHasParameter_Output,
+		.args = generateOutput ? localArgs : args->args
 	};
 
 	s_uccess = CLI_convertTo(&caArgs);
@@ -75,13 +95,11 @@ clean:
 
 	if(!s_uccess) {
 		Log_errorLnx("CLI_encryptDo failed.");
-		Error_print(Platform_instance->alloc, &err, ELogLevel_Error, ELogOptions_NewLine);
+		Error_print(alloc, &err, ELogLevel_Error, ELogOptions_NewLine);
 	}
 
-	if(generateOutput)
-		ListCharString_popLocation(&argsMut.args, generatedOutputIndex, NULL, NULL);
-
-	CharString_free(&tmpString, Platform_instance->alloc);
+	ListCharString_free(&localArgs, alloc);
+	CharString_free(&tmpString, alloc);
 
 	return s_uccess;
 }
