@@ -510,6 +510,7 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 	};
 
 	U64 hdrOff = (shFile->flags & ESHSettingsFlags_HideMagicNumber) ? sizeof(U32) : 0;
+	static const U8 zeroPad[16] = { 0 };
 
 	gotoIfError3(clean, stream->write(        //Rawdog this, we can't pass StreamCursor to DLFile yet
 		stream,
@@ -520,10 +521,32 @@ Bool SHFile_write(StreamRef *streamRef, U64 *startOffset, const SHFile *shFile, 
 		e_rr
 	));
 
-	offset = (offset + sizeof(header) - hdrOff + 15) & ~15;
+	offset += sizeof(header) - hdrOff;
+
+	U64 aligned = (offset + 15) & ~(U64) 15;
+
+	if(aligned > offset) {
+
+		gotoIfError3(clean, stream->write(
+			stream, offset, aligned - offset, Buffer_createRefConst(zeroPad, aligned - offset), alloc, e_rr
+		));
+
+		offset = aligned;
+	}
 
 	gotoIfError3(clean, DLFile_write(&strings, alloc, streamRef, NULL, I32x4_zero(), &offset, e_rr));
-	offset = (offset + 15) & ~15;
+
+	aligned = (offset + 15) & ~(U64) 15;
+
+	if(aligned > offset) {
+
+		gotoIfError3(clean, stream->write(
+			stream, offset, aligned - offset, Buffer_createRefConst(zeroPad, aligned - offset), alloc, e_rr
+		));
+
+		offset = aligned;
+	}
+
 	gotoIfError3(clean, DLFile_write(&shaderBuffers, alloc, streamRef, NULL, I32x4_zero(), &offset, e_rr));
 
 	//Easy contents of SHFile (relatively static sized)

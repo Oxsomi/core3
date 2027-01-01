@@ -175,6 +175,7 @@ OXC3_TEST_MAIN(formats_oiSH) {
 	Test_SHFileReadDefineValueBound(&t);
 
 	Test_SHFileReadReasons(&t);
+	Test_oiSH_writePadding(&t);
 
 	BasicAllocator_checkLeakedMem(&t);
 	return Test_end(&t);
