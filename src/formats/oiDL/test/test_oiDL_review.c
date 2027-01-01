@@ -359,9 +359,46 @@ static void testStrings(Test *t, const RefPtrType *memType) {
 		goto clean;
 
 	const U64 largeOffset = back.entryStreams.ptr[2].dataOff;
+	CharString empty = CharString_createNull();
+	Test_assert(t, "strings: findLoadedString skips stream",
+		DLFile_findLoadedString(&back, 0, U64_MAX, &empty) == U64_MAX
+	);
 
 	Test_assert(t, "strings: load large", DLFile_loadEntry(&back, 2, t->alloc, &t->err) && stringIs(&back, 2, sizes[2]));
 	DLFile_free(&back, t->alloc);
+
+	//Truncated read leaks no RefPtr; cached trailing NUL is rejected; cleared owned string frees on set.
+	MemoryStream *ms = RefPtr_data(stream, MemoryStream);
+	const U64 fullSize = ms->parent.size;
+	ms->parent.size = fullSize - 1;
+	readOff = 0;
+
+	Test_assert(t, "strings: truncated read leaks no RefPtr",
+		!DLFile_read(stream, &readOff, NULL, I32x4_zero(), false, true, t->alloc, NULL, &back, NULL) &&
+		AtomicI64_load(&stream->refCount) == 1
+	);
+
+	ms->parent.size = fullSize;
+	ms->data.ptrNonConst[largeOffset - sizes[1] - 1] = '\0';
+	readOff = 0;
+
+	Test_assert(t, "strings: cached trailing NUL rejected",
+		!DLFile_read(stream, &readOff, NULL, I32x4_zero(), false, false, t->alloc, NULL, &back, NULL)
+	);
+
+	ms->data.ptrNonConst[largeOffset - sizes[1] - 1] = 'a';
+
+	CharString clr = CharString_createNull(), rep = CharString_createRefCStrConst("ok");
+
+	if (CharString_create('b', 16, t->alloc, &clr, &t->err)) {
+		CharString_clear(&clr);
+		Test_assert(t, "strings: overwrite cleared owned string",
+			DLFile_setEntryString(&f, 0, &clr, t->alloc, &t->err) &&
+			DLFile_setEntryString(&f, 0, &rep, t->alloc, &t->err)
+		);
+
+		CharString_free(&clr, t->alloc);
+	}
 
 	//Deferred strings must pass the same validation as strings loaded during DLFile_read.
 
@@ -626,6 +663,18 @@ static void testWrappingRange(Test *t, const RefPtrType *memType) {
 	Test_assert(t, "wrap: setStream offset", !DLFile_setStream(&f, 0, &stream, U64_MAX, 2, t->alloc, NULL));
 	Test_assert(t, "wrap: setStream length", !DLFile_setStream(&f, 0, &stream, 2, U64_MAX, t->alloc, NULL));
 	Test_assert(t, "wrap: setStream fits", DLFile_setStream(&f, 0, &stream, 2, 14, t->alloc, &t->err));
+
+	DLEntryStream badNull = { 0 };
+	Test_assert(t, "insertStream: null at id 0", !DLFile_insertStream(&f, 0, &badNull, t->alloc, NULL));
+
+	if (MemoryStream_create(16, EMemoryStreamFlags_IsWritable, memType, &stream, &t->err)) {
+		DLEntryStream badWrap = { .stream = stream, .dataOff = U64_MAX, .len = 2 };
+		Test_assert(t, "insertStream: wrap at id 0",
+			!DLFile_insertStream(&f, 0, &badWrap, t->alloc, NULL) && badWrap.stream == stream
+		);
+
+		RefPtr_dec(&stream);
+	}
 
 clean:
 	DLFile_free(&f, t->alloc);

@@ -258,6 +258,9 @@ Bool DLFile_read(
 
 		//Validate remainder
 
+		if (streamOff > U64_MAX - 15)
+			retError(clean, Error_overflow(1, streamOff, U64_MAX, "DLFile_read() stream offset overflow"));
+
 		streamOff = (streamOff + 15) &~ 15;
 
 		chunkSize = DLHeader_chunkSizes[chunkSize2];
@@ -319,11 +322,15 @@ Bool DLFile_read(
 	}
 
 	else {
+
+		if (streamOff > U64_MAX - 15)
+			retError(clean, Error_overflow(1, streamOff, U64_MAX, "DLFile_read() stream offset overflow"));
+
 		streamOff = (streamOff + 15) & ~15;
 
-		if (streamOff > stream->size)
+		if (streamOff > stream->size || stream->size - streamOff < dataSize)
 			retError(clean, Error_outOfBounds(
-				0, streamOff, stream->size, "DLFile_read() doesn't contain enough data"
+				0, dataSize, stream->size - U64_min(streamOff, stream->size), "DLFile_read() doesn't contain enough data"
 			));
 
 		fileStart = streamOff;
@@ -401,7 +408,13 @@ Bool DLFile_read(
 		if (allocation == EDLReadAllocation_Stream) {
 			RefPtr *ptr = dataStream;
 			RefPtr_inc(ptr);
-			gotoIfError3(clean, DLFile_addEntryStream(dlFile, &ptr, dataOff, entryLen, alloc, e_rr));
+
+			if (!DLFile_addEntryStream(dlFile, &ptr, dataOff, entryLen, alloc, e_rr)) {
+				RefPtr_dec(&ptr);
+				s_uccess = false;
+				goto clean;
+			}
+
 			dataOff += entryLen;
 			continue;
 		}
@@ -459,8 +472,11 @@ Bool DLFile_read(
 			case EDLDataType_String:
 			default: {
 
-				if (allocation == EDLReadAllocation_Cache)
+				if (allocation == EDLReadAllocation_Cache) {
+					if (!Buffer_isUTF8(tmp, 1))
+						retError(clean, Error_invalidParameter(0, 0, "DLFile_read() string entry isn't valid UTF-8"));
 					ownedStr = CharString_createRefSizedConst((const C8*) tmp.ptr, entryLen, false);
+				}
 
 				gotoIfError3(clean, DLFile_addEntryString(dlFile, &ownedStr, alloc, e_rr));
 				tmp = Buffer_createNull();
