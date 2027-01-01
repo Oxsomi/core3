@@ -534,7 +534,11 @@ def main():
 				run(exe, ["graphics", "devices"], contains=["device"])
 			# create passes on a real GPU (creates + destroys each device) and on headless CI (no interface/driver ->
 			# nothing to create, still success); a genuine device-create failure on a machine that HAS a GPU still fails.
-			run(exe, ["graphics", "create"])
+			create_out = run(exe, ["graphics", "create"])
+			if "Create device success" in create_out:
+				out = run(exe, ["graphics", "create", "-entry", "0", "-count", "1"], contains=["Create device success 0"])
+				check("Create device success 1" not in out, "graphics create -entry 0 -count 1 creates only device 0")
+				run(exe, ["graphics", "create", "-entry", "0", "-count", "9999"], want_fail=True)
 		else:
 			skip("graphics", "graphics not in this build")
 
@@ -650,6 +654,18 @@ def main():
 		run(exe, ["file", "diff", "-input", aCA, "-input2", aDL], want_fail=True)     # oiCA vs oiDL
 		run(exe, ["file", "cmp", "-input", hello], want_fail=True)                    # missing -input2
 		run(exe, ["hash", "string", "-format", "NOPE", "-input", "x"], want_fail=True)  # bad format
+		# Truncated oiDL declaring HasExtendedData (0x10) with no DLExtraInfo payload must fail cleanly,
+		# while a complete 17-byte header with HasExtendedData | UseAESChunksA prints the extended info and flag.
+		trunc_dl = p("trunc_ext.oiDL")
+		with open(trunc_dl, "wb") as f:
+			f.write(b"oiDL" + bytes([0, 0x10, 0, 0, 0]))
+		run(exe, ["file", "header", "-input", trunc_dl], contains=["right size"], want_fail=True)
+		valid_ext_dl = p("valid_ext.oiDL")
+		with open(valid_ext_dl, "wb") as f:
+			f.write(b"oiDL" + bytes([0, 0x14, 0, 0, 0]) + struct.pack("<IHH", 0x12345678, 4, 2))
+		ext_out = run(exe, ["file", "header", "-input", valid_ext_dl],
+			contains=["Extended magic number: 12345678", "File has an extended data section."])
+		check("UTF8" not in ext_out, "oiDL AES chunk flag is not reported as UTF8")
 
 	finally:
 		shutil.rmtree(work, ignore_errors=True)

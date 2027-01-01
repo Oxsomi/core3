@@ -308,7 +308,7 @@ Bool CLI_inspectHeader(const ParsedArgs *args) {
 				dataTypes[(shHeader.sizeTypes >> 2) & 3]
 			);
 
-			Log_debugLnx("Hashes: Source: %08"PRIX64", Contents: %08"PRIX64, shHeader.sourceHash, shHeader.hash);
+			Log_debugLnx("Hashes: Source: %08"PRIX32", Contents: %08"PRIX32, shHeader.sourceHash, shHeader.hash);
 
 			Log_debugLnx(
 				"With %"PRIu16" binaries, %"PRIu16" stages, %"PRIu16" defines, "
@@ -542,6 +542,9 @@ Bool CLI_inspectHeader(const ParsedArgs *args) {
 
 			if (dlHeader.flags & EDLFlags_HasExtendedData) {
 
+				const U64 extraOff = reqLen;
+				reqLen += sizeof(DLExtraInfo);
+
 				if (Buffer_length(buf) < reqLen) {
 					Log_errorLnx("File wasn't the right size.");
 					goto clean;
@@ -550,7 +553,7 @@ Bool CLI_inspectHeader(const ParsedArgs *args) {
 				DLExtraInfo extraInfo = (DLExtraInfo) { 0 };
 				Buffer_memcpy(
 					Buffer_createRef(&extraInfo, sizeof(extraInfo)),
-					Buffer_createRefConst(buf.ptr + reqLen, sizeof(extraInfo))
+					Buffer_createRefConst(buf.ptr + extraOff, sizeof(extraInfo))
 				);
 
 				Log_debugLnx("Extended magic number: %08X", extraInfo.extendedMagicNumber);
@@ -563,7 +566,6 @@ Bool CLI_inspectHeader(const ParsedArgs *args) {
 			static const C8 *flags[] = {
 				"\tHash is SHA256 instead of CRC32C (a 256-bit hash instead of a 32-bit one).",
 				"\tFile is a string array rather than a data array.",
-				"\tFile is UTF8 encoded rather than ASCII.",
 				NULL,
 				NULL,
 				"\tFile has an extended data section.",
