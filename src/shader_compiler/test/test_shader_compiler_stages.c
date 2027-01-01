@@ -203,5 +203,49 @@ void Test_shaderCompilerStages(Test *t) {
 			err = Error_none();
 		}
 
+	//SPIR-V reflection: SubpassInput, double/packed matrices, and row_major/column_major parity with DXIL.
+	{
+		const C8 *subSrc = "#ifdef __spirv__\n[[vk::input_attachment_index(2)]] SubpassInput s;\n"
+			"#define R s.SubpassLoad()\n#else\n#define R 0\n#endif\n"
+			"[[oxc::stage(\"pixel\")]] float4 ps() : SV_Target { return R; }";
+		const C8 *matSrc = "cbuffer CB { row_major float4x3 rm; float4x3 cm; float4 pad; double4x4 dm; };"
+			"struct M { float3x3 m3; float2x2 m2; }; struct O { float4 v; };"
+			"StructuredBuffer<M> sb; RWStructuredBuffer<O> o;\n"
+			"[[oxc::extension(\"F64\")]]\n[[oxc::stage(\"compute\")]]\n[numthreads(1,1,1)] void cs() {"
+			" o[0].v = pad + float4((float)dm[0][0], rm[3][2] + cm[3][2], sb[0].m3[2][2], sb[0].m2[1][1]); }";
+		ListBuffer out = (ListBuffer) { 0 }; SHFile sh = (SHFile) { 0 }, shs[2] = { 0 };
+		Bool both = true, ok = compileInlineShaders(alloc, &subSrc, 1, EGfxBinaryType_SPIRV, 1, "sub", true, &out, &err) &&
+			out.length == 1 && readOiSH(alloc, out.ptr[0], &sh, &err) && sh.binaries.length == 1 &&
+			sh.binaries.ptr[0].registers.length == 1 && oiSHRoundtrips(alloc, out.ptr[0], &err) &&
+			sh.binaries.ptr[0].registers.ptr[0].reg.inputAttachmentId == 2 &&
+			(sh.binaries.ptr[0].registers.ptr[0].reg.registerType & EGfxRegisterType_TypeMask) == EGfxRegisterType_SubpassInput;
+
+		Test_assert(t, "spirv SubpassInput reflected", ok);
+		SHFile_free(&sh, alloc); ListBuffer_freeUnderlying(&out, alloc); err = Error_none();
+
+		for(U64 tg = 0; tg < 2; ++tg) {
+			both = both && compileInlineShaders(alloc, &matSrc, 1, targets[tg].mode, 1, "mat", true, &out, &err) &&
+				out.length == 1 && readOiSH(alloc, out.ptr[0], &shs[tg], &err) && oiSHRoundtrips(alloc, out.ptr[0], &err);
+			ListBuffer_freeUnderlying(&out, alloc);
+		}
+		Bool matMatch = both && shs[0].binaries.length == 1 && shs[1].binaries.length == 1 &&
+			shs[0].binaries.ptr[0].registers.length == 3 && shs[1].binaries.ptr[0].registers.length == 3;
+
+		for(U64 r = 0; matMatch && r < 3; ++r) {
+			const SHRegisterRuntime *a = &shs[0].binaries.ptr[0].registers.ptr[r], *b = NULL;
+
+			for(U64 k = 0; k < 3; ++k)
+				if(CharString_equalsStringSensitive(&a->name, &shs[1].binaries.ptr[0].registers.ptr[k].name))
+					b = &shs[1].binaries.ptr[0].registers.ptr[k];
+			matMatch = b && a->shaderBuffer.bufferSize == b->shaderBuffer.bufferSize &&
+				a->shaderBuffer.vars.length == b->shaderBuffer.vars.length;
+			for(U64 v = 0; matMatch && v < a->shaderBuffer.vars.length; ++v)
+				matMatch = a->shaderBuffer.vars.ptr[v].type == b->shaderBuffer.vars.ptr[v].type &&
+					a->shaderBuffer.vars.ptr[v].offset == b->shaderBuffer.vars.ptr[v].offset;
+		}
+		Test_assert(t, "spirv matrix layout & stride match dxil", matMatch);
+		SHFile_free(&shs[0], alloc); SHFile_free(&shs[1], alloc); err = Error_none();
+	}
+
 	Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);
 }
