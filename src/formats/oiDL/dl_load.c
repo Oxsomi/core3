@@ -93,9 +93,12 @@ U64 DLFile_findLoadedString(const DLFile *dlFile, U64 start, U64 end, const Char
 		return U64_MAX;
 
 	const CharString *ptr = dlFile->entryStrings.ptr;
+	const DLEntryStream *streams = dlFile->entryStreams.ptr;
+	const U64 slen = dlFile->entryStrings.length, elen = dlFile->entryStreams.length;
+	const U64 count = slen < elen ? slen : elen;
 
-	for (U64 i = start, j = dlFile->entryStrings.length; i < j && i < end; ++i)
-		if (CharString_equalsStringSensitive(&ptr[i], string))
+	for (U64 i = start; i < count && i < end; ++i)
+		if (!streams[i].stream && CharString_equalsStringSensitive(&ptr[i], string))
 			return i;
 
 	return U64_MAX;

@@ -216,8 +216,22 @@ Bool DLFile_insertStream(DLFile *dlFile, U64 id, DLEntryStream *stream, const Al
 	if (!dlFile || !stream)
 		retError(clean, Error_nullPointer(!dlFile ? 0 : 2, "DLFile_insertStream()::dlFile and stream are required"));
 
+	if (!DLFile_isAllocated(dlFile))
+		retError(clean, Error_invalidState(0, "DLFile_insertStream()::dlFile isn't allocated"));
+
 	if (id > dlFile->entryStreams.length)
 		retError(clean, Error_outOfBounds(1, id, dlFile->entryStreams.length, "DLFile_insertStream()::id out of bounds"));
+
+	if (!stream->stream)
+		retError(clean, Error_nullPointer(2, "DLFile_insertStream()::stream->stream is required"));
+
+	if (!stream->stream->refPtrType || stream->stream->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+		retError(clean, Error_invalidParameter(2, 0, "DLFile_insertStream()::stream->stream must be a StreamRef"));
+
+	const U64 siz = RefPtr_data(stream->stream, OxStream)->size;
+
+	if (stream->dataOff > siz || siz - stream->dataOff < stream->len)
+		retError(clean, Error_outOfBounds(2, stream->dataOff, siz, "DLFile_insertStream()::off + len out of bounds"));
 
 	if (id == dlFile->entryStreams.length) {
 		gotoIfError3(clean, DLFile_addEntryStream(dlFile, &stream->stream, stream->dataOff, stream->len, alloc, e_rr));
@@ -317,6 +331,8 @@ Bool DLFile_setEntry(DLFile *dlFile, U64 id, Buffer *entry, const Allocator *all
 	if (dlFile->entryStreams.ptr[id].stream)
 		RefPtr_dec(&dlFile->entryStreams.ptrNonConst[id].stream);
 
+	dlFile->entryStreams.ptrNonConst[id] = (DLEntryStream) { 0 };
+
 	if (Buffer_length(dlFile->entryBuffers.ptr[id]))
 		Buffer_free(&dlFile->entryBuffers.ptrNonConst[id], alloc);
 
@@ -346,8 +362,8 @@ Bool DLFile_setEntryString(DLFile *dlFile, U64 id, CharString *entry, const Allo
 	if (dlFile->entryStreams.ptr[id].stream)
 		RefPtr_dec(&dlFile->entryStreams.ptrNonConst[id].stream);
 
-	if (CharString_length(dlFile->entryStrings.ptr[id]))
-		CharString_free(&dlFile->entryStrings.ptrNonConst[id], alloc);
+	dlFile->entryStreams.ptrNonConst[id] = (DLEntryStream) { 0 };
+	CharString_free(&dlFile->entryStrings.ptrNonConst[id], alloc);
 
 	dlFile->entryStrings.ptrNonConst[id] = *entry;
 	*entry = CharString_createNull();
@@ -368,7 +384,7 @@ Bool DLFile_setStream(DLFile *dlFile, U64 id, StreamRef **stream, U64 dataOff, U
 	
 	if (*stream) {
 
-		if ((*stream)->refPtrType->typeId != (TypeId)EContainerTypeId_Stream)
+		if (!(*stream)->refPtrType || (*stream)->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
 			retError(clean, Error_nullPointer(1, "DLFile_setStream() type of stream is invalid"));
 
 		U64 siz = RefPtr_data(*stream, OxStream)->size;
@@ -380,19 +396,14 @@ Bool DLFile_setStream(DLFile *dlFile, U64 id, StreamRef **stream, U64 dataOff, U
 	if (dlFile->entryStreams.ptr[id].stream)
 		RefPtr_dec(&dlFile->entryStreams.ptrNonConst[id].stream);
 
-	if (dlFile->settings.dataType == EDLDataType_String) {
-		if (CharString_length(dlFile->entryStrings.ptr[id]))
-			CharString_free(&dlFile->entryStrings.ptrNonConst[id], alloc);
-	} else {
-		if (Buffer_length(dlFile->entryBuffers.ptr[id]))
-			Buffer_free(&dlFile->entryBuffers.ptrNonConst[id], alloc);
-	}
+	if (dlFile->settings.dataType == EDLDataType_String)
+		CharString_free(&dlFile->entryStrings.ptrNonConst[id], alloc);
+	else if (Buffer_length(dlFile->entryBuffers.ptr[id]))
+		Buffer_free(&dlFile->entryBuffers.ptrNonConst[id], alloc);
 
-	dlFile->entryStreams.ptrNonConst[id] = (DLEntryStream) {
-		.stream = *stream,
-		.dataOff = dataOff,
-		.len = len
-	};
+	dlFile->entryStreams.ptrNonConst[id] = *stream
+		? (DLEntryStream) { .stream = *stream, .dataOff = dataOff, .len = len }
+		: (DLEntryStream) { 0 };
 
 	*stream = NULL;
 
