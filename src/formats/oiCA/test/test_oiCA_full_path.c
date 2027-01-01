@@ -145,6 +145,19 @@ void Test_CAGetFullName(Test *t) {
 		Test_assert(t, "invalid handle fails",   !CAFile_getFullName(&ca, CAHandle_Invalid, t->alloc, &inv, NULL));
 		CharString_free(&inv, t->alloc);
 
+		//CAFile_getInfo refusal on non-empty info->path must not free or clobber the caller's owned string.
+
+		FileInfo keep = (FileInfo) { 0 };
+
+		if(Test_assert(t, "alloc keep path", CharString_createCopy(
+			CharString_createRefCStrConst("keep"), t->alloc, &keep.path, &t->err
+		))) {
+			Test_assert(t, "getInfo dirty path refused", !CAFile_getInfo(&ca, hFile, &keep, t->alloc, NULL));
+			Test_assert(t, "getInfo invalid handle keeps path", !CAFile_getInfo(&ca, CAHandle_Invalid, &keep, t->alloc, NULL));
+			Test_assert(t, "caller path preserved", CharString_equalsCStringSensitive(&keep.path, "keep"));
+			CharString_free(&keep.path, t->alloc);
+		}
+
 	doneFullName:
 		CAFile_free(&ca, t->alloc);
 	}

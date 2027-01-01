@@ -172,6 +172,7 @@ Bool JobQueue_create(U64 threadCount, const Allocator *alloc, JobQueue *queue, E
 Bool JobQueue_createInfo(const JobQueueInfo *info, const Allocator *alloc, JobQueue *queue, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Bool created = false;
 
 	if(!queue || !info)
 		retError(clean, Error_nullPointer(!queue ? 2 : 0, "JobQueue_createInfo()::info and queue are required"));
@@ -185,7 +186,7 @@ Bool JobQueue_createInfo(const JobQueueInfo *info, const Allocator *alloc, JobQu
 				2, 0, "JobQueue_createInfo()::queue wasn't zero initialized, might indicate memleak"
 			));
 
-	if(queue->threads.ptr)
+	if(queue->threads.ptr || queue->performanceCpus.ptr || queue->efficiencyCpus.ptr)
 		retError(clean, Error_invalidParameter(
 			2, 0, "JobQueue_createInfo()::queue wasn't zero initialized, might indicate memleak"
 		));
@@ -207,6 +208,8 @@ Bool JobQueue_createInfo(const JobQueueInfo *info, const Allocator *alloc, JobQu
 		.reservedWorkers = info->reservedWorkers,
 		.efficiencyWorkers = info->efficiencyWorkers
 	};
+
+	created = true;
 
 	ListU32 cpus = (ListU32) { 0 };
 
@@ -235,7 +238,7 @@ Bool JobQueue_createInfo(const JobQueueInfo *info, const Allocator *alloc, JobQu
 
 clean:
 
-	if(!s_uccess && queue)
+	if(!s_uccess && created)
 		JobQueue_free(queue);
 
 	return s_uccess;
