@@ -187,8 +187,10 @@ static Bool File_removeDirRecursivePhysical(const wchar_t *path, Ns *maxTimeout,
  
 		//Build full child path
 		wchar_t child[WIN_PATH_MAX];
-		if(_snwprintf(child, WIN_PATH_MAX, L"%ls\\%ls", path, ffd.cFileName) >= WIN_PATH_MAX - 1) {
-			Log_warnLnx("File_foreach()::path out of bounds. Skipping...");
+		const int written = _snwprintf(child, WIN_PATH_MAX, L"%ls\\%ls", path, ffd.cFileName);
+
+		if(written < 0 || written >= WIN_PATH_MAX) {
+			Log_warnLnx("File_removeDirRecursivePhysical()::path out of bounds. Skipping...");
 			continue;
 		}
  
