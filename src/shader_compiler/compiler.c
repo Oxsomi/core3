@@ -69,10 +69,14 @@ void CompileError_free(CompileError *err, const Allocator *alloc) {
 
 ECompareResult IncludeInfo_compare(const IncludeInfo *a, const IncludeInfo *b) {
 
-	if(!a)    return ECompareResult_Lt;
-	if(!b)    return ECompareResult_Gt;
+	if(a == b)    return ECompareResult_Eq;
+	if(!a)        return ECompareResult_Lt;
+	if(!b)        return ECompareResult_Gt;
 
-	return a->counter < b->counter || (a->counter == b->counter && a->crc32c < b->crc32c);
+	if(a->counter != b->counter)
+		return a->counter < b->counter ? ECompareResult_Lt : ECompareResult_Gt;
+
+	return a->crc32c < b->crc32c ? ECompareResult_Lt : (a->crc32c > b->crc32c ? ECompareResult_Gt : ECompareResult_Eq);
 }
 
 void IncludeInfo_free(IncludeInfo *info, const Allocator *alloc) {
@@ -346,9 +350,12 @@ Bool Compiler_parseErrors(CharString errs, const Allocator *alloc, ListCompileEr
 
 	CharString internalCompileErrorRef = CharString_createRefCStrConst("Internal Compiler error: ");
 
-	if (CharString_equalsStringSensitive(&errs, &internalCompileErrorRef)) {
-		CompileError cerr = (CompileError) { .error = errs };
+	if(CharString_startsWithStringSensitive(&errs, &internalCompileErrorRef, 0)) {
+		gotoIfError3(clean, CharString_createCopy(errs, alloc, &tempStr, e_rr));
+		CompileError cerr = (CompileError) { .error = tempStr, .typeLineId = (U8) (ECompileErrorType_Error << 7) };
 		gotoIfError3(clean, ListCompileError_pushBack(errors, cerr, alloc, e_rr));
+		tempStr = CharString_createNull();
+		if(hasErrors) *hasErrors = true;
 		goto clean;
 	}
 
@@ -489,15 +496,27 @@ Bool Compiler_parseErrors(CharString errs, const Allocator *alloc, ListCompileEr
 
 			//Prefixed by file (D:\test.hlsl:24:3: error: Whoopsie)
 
-			U64 fileEnd = it;
+			if(it != U64_MAX) {
 
-			while(it && !C8_isNewLine(errs.ptr[it]))
-				--it;
+				U64 fileEnd = it;
 
-			U64 fileStart = it;
+				while(it && !C8_isNewLine(errs.ptr[it]))
+					--it;
 
-			file = CharString_createRefSizedConst(errs.ptr + fileStart, fileEnd - fileStart + 1, false);
-			ourErrorLineStart = fileStart;
+				U64 fileStart = C8_isNewLine(errs.ptr[it]) ? it + 1 : it;
+
+				if(fileStart <= fileEnd)
+					file = CharString_createRefSizedConst(errs.ptr + fileStart, fileEnd - fileStart + 1, false);
+
+				else file = CharString_createNull();
+
+				ourErrorLineStart = fileStart;
+			}
+
+			else {
+				file = CharString_createNull();
+				ourErrorLineStart = 0;
+			}
 		}
 
 		else {
@@ -509,14 +528,15 @@ Bool Compiler_parseErrors(CharString errs, const Allocator *alloc, ListCompileEr
 		//Grab first line until eof or newline
 
 		U64 lineStart = off;
+		U64 lineEnd = CharString_length(errs);
 
 		for(; off < CharString_length(errs); ++off)
 			if (C8_isNewLine(errs.ptr[off])) {
+				lineEnd = off;
 				++off;
 				break;
 			}
 
-		U64 lineEnd = off - 1;
 		errorStart = CharString_createRefSizedConst(errs.ptr + lineStart, lineEnd - lineStart, false);
 
 		//Now that we know we have an error, we have to register the previous one
@@ -575,7 +595,7 @@ Bool Compiler_parseErrors(CharString errs, const Allocator *alloc, ListCompileEr
 
 	if (prevOff != U64_MAX && !ignoreNextWarning) {
 
-		CharString errorStr = CharString_createRefSizedConst(errs.ptr + prevOff, CharString_length(errs) - prevOff + 1, false);
+		CharString errorStr = CharString_createRefSizedConst(errs.ptr + prevOff, CharString_length(errs) - prevOff, false);
 		gotoIfError3(clean, CharString_createCopy(errorStr, alloc, &tempStr, e_rr));
 		gotoIfError3(clean, CharString_createCopy(prevFile, alloc, &tempStr2, e_rr));
 

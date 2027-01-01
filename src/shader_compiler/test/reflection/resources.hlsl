@@ -16,6 +16,7 @@ TextureCube<float4> texCube;
 Texture2DMS<float4> texMS;
 Texture2D<float> shadowMap;
 RWTexture2D<float4> img;
+RWTexture3D<float4> img3d;
 Texture2D<float4> texArr[4];
 
 SamplerState samp;
@@ -43,4 +44,5 @@ void main(uint id : SV_DispatchThreadID) {
 	rawOut.Store<uint>(0, rawIn.Load<uint>(0) + (uint)c.x);
 	outBuf[0] = inBuf[0];
 	img[uint2(0, 0)] = c;
+	img3d[uint3(0, 0, 0)] = c;
 }

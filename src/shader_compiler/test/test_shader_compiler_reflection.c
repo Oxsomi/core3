@@ -111,6 +111,7 @@ void Test_shaderCompilerReflection(Test *t) {
 		ASSERT_REG("texMS",  EGfxRegisterType_Texture2DMS,          false);
 		ASSERT_REG("shadowMap", EGfxRegisterType_Texture2D,         false);
 		ASSERT_REG("img",    EGfxRegisterType_Texture2D,            true);
+		ASSERT_REG("img3d",  EGfxRegisterType_Texture3D,            true);
 		ASSERT_REG("samp",   EGfxRegisterType_Sampler,              false);
 		ASSERT_REG("tlas",   EGfxRegisterType_AccelerationStructure, false);
 
@@ -183,6 +184,49 @@ void Test_shaderCompilerReflection(Test *t) {
 		SHFile_free(&sh, alloc);
 		ListBuffer_freeUnderlying(&out, alloc);
 		err = Error_none();
+	}
+
+	{
+		const IncludeInfo a = { .counter = 1, .crc32c = 2 }, a2 = { .counter = 1, .crc32c = 2 };
+		const IncludeInfo b = { .counter = 1, .crc32c = 3 }, c = { .counter = 2, .crc32c = 1 };
+		const Bool cmpOk =
+			IncludeInfo_compare(&a, &b) == ECompareResult_Lt && IncludeInfo_compare(&b, &a) == ECompareResult_Gt &&
+			IncludeInfo_compare(&a, &a2) == ECompareResult_Eq && IncludeInfo_compare(&b, &c) == ECompareResult_Lt &&
+			IncludeInfo_compare(&c, &b) == ECompareResult_Gt && IncludeInfo_compare(NULL, &a) == ECompareResult_Lt &&
+			IncludeInfo_compare(&a, NULL) == ECompareResult_Gt && IncludeInfo_compare(NULL, NULL) == ECompareResult_Eq;
+		Test_assert(t, "IncludeInfo_compare", cmpOk);
+
+		ListCompileError errs = (ListCompileError) { 0 };
+		Bool hasErr = false;
+		const C8 raw[] = ":1:2: error: tailX";
+		CharString slice = CharString_createRefSizedConst(raw, sizeof(raw) - 2, false);
+		const Bool boundsOk =
+			Compiler_parseErrors(slice, alloc, &errs, &hasErr, &err) && hasErr && errs.length == 1 &&
+			errs.ptr[0].lineId == 1 && errs.ptr[0].lineOffset == 2 &&
+			CharString_equalsCStringSensitive(&errs.ptr[0].error, "tail") && !CharString_length(errs.ptr[0].file);
+		Test_assert(t, "parseErrors bounds", boundsOk);
+		ListCompileError_freeUnderlying(&errs, alloc);
+		err = Error_none();
+
+		hasErr = false;
+		const CharString multi = CharString_createRefCStrConst("a.hlsl:1:2: error: x\nb.hlsl:3:4: error: y");
+		const Bool multiOk =
+			Compiler_parseErrors(multi, alloc, &errs, &hasErr, &err) && hasErr && errs.length == 2 &&
+			CharString_equalsCStringSensitive(&errs.ptr[0].file, "a.hlsl") &&
+			CharString_equalsCStringSensitive(&errs.ptr[1].file, "b.hlsl") &&
+			CharString_equalsCStringSensitive(&errs.ptr[1].error, "y");
+		Test_assert(t, "parseErrors multi", multiOk);
+		ListCompileError_freeUnderlying(&errs, alloc);
+		err = Error_none();
+
+		hasErr = false;
+		const CharString ice = CharString_createRefCStrConst("Internal Compiler error: x");
+		const Bool iceOk =
+			Compiler_parseErrors(ice, alloc, &errs, &hasErr, &err) && hasErr && errs.length == 1 &&
+			(errs.ptr[0].typeLineId >> 7) == ECompileErrorType_Error &&
+			CharString_equalsCStringSensitive(&errs.ptr[0].error, "Internal Compiler error: x");
+		Test_assert(t, "parseErrors ICE", iceOk);
+		ListCompileError_freeUnderlying(&errs, alloc);
 	}
 
 	Error_print(alloc, &err, ELogLevel_Error, ELogOptions_Default);

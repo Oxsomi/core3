@@ -721,17 +721,10 @@ Bool Compiler_convertRegisterDXIL(
 					0, "Compiler_convertRegisterDXIL() RWBuffer is unsupported"        //TODO:?
 				));
 
-			switch(registerType) {
-
-				case ESHTextureType_Texture3D:
-				case ESHTextureType_TextureCube:
-					retError(clean, Error_invalidState(
-						0, "Compiler_convertRegisterDXIL() RWTexture3D and RWTextureCube don't exist"
-					));
-
-				default:
-					break;
-			}
+			if(registerType == ESHTextureType_TextureCube)
+				retError(clean, Error_invalidState(
+					0, "Compiler_convertRegisterDXIL() RWTextureCube doesn't exist"
+				));
 
 			gotoIfError3(clean, ListSHRegisterRuntime_addRWTexture(
 				registers,
