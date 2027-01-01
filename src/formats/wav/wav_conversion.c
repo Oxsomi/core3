@@ -141,12 +141,12 @@ U64 WAVFile_avg(U64 a, U64 b, U64 newStride, Bool pcm) {
 				return (((x + y) >> 1) ^ 0x80000000) & U32_MAX;
 			}
 
-			F32 avg = (F32_fromU32Bits((U32) a) + F32_fromU32Bits((U32) b)) / 2;
+			F32 avg = F32_fromU32Bits((U32) a) * 0.5f + F32_fromU32Bits((U32) b) * 0.5f;
 			return U32_fromF32Bits(avg);
 		}
 
 		case 8: {
-			F64 avg = (F64_fromU64Bits(a) + F64_fromU64Bits(b)) / 2;
+			F64 avg = F64_fromU64Bits(a) * 0.5 + F64_fromU64Bits(b) * 0.5;
 			return U64_fromF64Bits(avg);
 		}
 
@@ -228,6 +228,12 @@ Bool WAVFile_convert(
 		oldBytesPerStep <<= 1;
 
 	U64 srcEnd = srcOff + srcLen;
+	const OxStream *inputStream = RefPtr_data(inputStreamRef, OxStream);
+
+	if(srcEnd > inputStream->size)
+		retError(clean, Error_outOfBounds(
+			2, srcEnd, inputStream->size, "WAVFile_convert()::srcOff + srcLen exceeds input stream size"
+		));
 
 	U64 left = 0, right = left;
 
@@ -242,7 +248,14 @@ Bool WAVFile_convert(
 
 	if(writeHeader) {
 
-		U64 newStreamLen = srcLen / oldBytesPerStep * newByteCount;
+		const U64 stepCount = srcLen / oldBytesPerStep;
+
+		if(stepCount > U64_MAX / newByteCount)
+			retError(clean, Error_outOfBounds(
+				2, stepCount, U64_MAX / newByteCount, "WAVFile_convert() output byte length overflows"
+			));
+
+		const U64 newStreamLen = stepCount * newByteCount;
 
 		gotoIfError3(clean, WAV_write(
 			outputStreamRef,
