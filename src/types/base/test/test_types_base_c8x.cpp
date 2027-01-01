@@ -48,7 +48,7 @@ extern "C" void Test_c8x(Test *test) {
 	const C8 highBytes[] = "\x80\x81\x82\x83\x84\x85\x86\x87\xFF";
 	const C8 lo = highBytes[0];
 	const C8 hi = highBytes[8];
-	const U8 wrap = 0xFF;
+	volatile U8 wrap = 0xFF;
 
 	const U64 packed8 = C8x8(
 		highBytes[0], highBytes[1], highBytes[2], highBytes[3],
@@ -67,10 +67,10 @@ extern "C" void Test_c8x(Test *test) {
 
 	for(U16 v = 0; v <= 0xFF; ++v) {
 		const C8 byte = (C8) v;
-		allBytes &= C8x2(byte, (C8) 0x00) == (U16) v;
-		allBytes &= C8x2((C8) 0x00, byte) == (U16) (v << 8);
-		allBytes &= C8x4(byte, byte, byte, byte) == (U32) v * 0x01010101u;
-		allBytes &= C8x8(byte, byte, byte, byte, byte, byte, byte, byte) == (U64) v * 0x0101010101010101ULL;
+		allBytes = allBytes && C8x2(byte, (C8) 0x00) == (U16) v;
+		allBytes = allBytes && C8x2((C8) 0x00, byte) == (U16) (v << 8);
+		allBytes = allBytes && C8x4(byte, byte, byte, byte) == (U32) v * 0x01010101u;
+		allBytes = allBytes && C8x8(byte, byte, byte, byte, byte, byte, byte, byte) == (U64) v * 0x0101010101010101ULL;
 	}
 
 	Test_assert(test, "every byte value packs at every width", allBytes);
