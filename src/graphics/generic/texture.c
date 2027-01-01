@@ -32,6 +32,7 @@
 #include "graphics/generic/bindless_descriptor.h"
 #include "graphics/generic/descriptor_table.h"
 #include "graphics/generic/pipeline_structs.h"
+#include "types/container/container_types.h"
 #include "formats/oiSH/sh_registers.h"
 #include "types/container/texture_format.h"
 #include "types/base/string_base.h"
@@ -126,8 +127,16 @@ static Bool TextureRef_queuePull(
 			7, "TextureRef_pullRegion()::callback is required, since the data has nowhere else to land"
 		));
 
-	if(stream && !RefPtr_data(stream, OxStream)->write)
-		retError(clean, Error_invalidOperation(7, "TextureRef_pullRegionStream()::stream is not writable"));
+	if(stream) {
+
+		if(stream->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+			retError(clean, Error_invalidParameter(
+				8, 0, "TextureRef_pullRegionStream()::stream must be a Stream"
+			));
+
+		if(!RefPtr_data(stream, OxStream)->write)
+			retError(clean, Error_invalidOperation(7, "TextureRef_pullRegionStream()::stream is not writable"));
+	}
 
 	const UnifiedTexture utex = TextureRef_getUnifiedTexture(tex, NULL);
 

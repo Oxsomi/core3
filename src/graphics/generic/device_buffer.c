@@ -27,6 +27,7 @@
 #include "graphics/generic/interface.h"
 #include "graphics/generic/device_buffer.h"
 #include "graphics/generic/descriptor_table.h"
+#include "types/container/container_types.h"
 #include "types/container/ref_ptr.h"
 #include "formats/oiSH/sh_registers.h"
 #include "types/base/mathi.h"
@@ -54,7 +55,7 @@ U8 *DeviceBufferRef_hostMemoryWritable(DeviceBufferRef *buffer) {
 Bool DeviceBufferRef_markDirty(DeviceBufferRef *buf, U64 offset, U64 count, Error *e_rr) {
 
 	Bool s_uccess = true;
-	const Allocator *alloc = buf ? GraphicsDeviceRef_getAlloc(DeviceBufferRef_ptr(buf)->resource.device) : NULL;
+	const Allocator *alloc = NULL;
 
 	DeviceBuffer *buffer = NULL;
 	GraphicsDevice *device = NULL;
@@ -65,13 +66,15 @@ Bool DeviceBufferRef_markDirty(DeviceBufferRef *buf, U64 offset, U64 count, Erro
 		retError(clean, Error_nullPointer(0, "DeviceBufferRef_markDirty()::buf is required"));
 
 	buffer = DeviceBufferRef_ptr(buf);
+	alloc = GraphicsDeviceRef_getAlloc(buffer->resource.device);
 	U64 bufLen = buffer->resource.size;
 
 	//Check range
 
-	if(offset >= bufLen || offset + count > bufLen)
+	if(offset >= bufLen || count > bufLen - offset)
 		retError(clean, Error_outOfBounds(
-			1, offset + count, bufLen, "DeviceBufferRef_markDirty()::offset+count out of bounds"
+			1, offset >= bufLen ? offset : count, offset >= bufLen ? bufLen : bufLen - offset,
+			"DeviceBufferRef_markDirty()::offset+count out of bounds"
 		));
 
 	acq0 = SpinLock_lock(&buffer->lock, U64_MAX);
@@ -818,7 +821,14 @@ Bool GraphicsDeviceRef_createBufferStream(
 	Bool created = false;
 
 	if(!stream || !buf)
-		retError(clean, Error_nullPointer(5, "GraphicsDeviceRef_createBufferStream()::stream and buf are required"));
+		retError(clean, Error_nullPointer(
+			!stream ? 5 : 8, "GraphicsDeviceRef_createBufferStream()::stream and buf are required"
+		));
+
+	if(stream->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+		retError(clean, Error_invalidParameter(
+			5, 0, "GraphicsDeviceRef_createBufferStream()::stream must be a Stream"
+		));
 
 	if(!RefPtr_data(stream, OxStream)->read)
 		retError(clean, Error_unsupportedOperation(
@@ -892,18 +902,18 @@ static Bool DeviceBufferRef_queuePull(
 	if(!stream && !(buffer->resource.flags & EGraphicsResourceFlag_CPUBacked))
 		retError(clean, Error_invalidOperation(0, "DeviceBufferRef_pullRegion() requires a CPUBacked buffer"));
 
-	if (stream) {
+	if(stream) {
+
+		if(stream->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+			retError(clean, Error_invalidParameter(
+				3, 0, "DeviceBufferRef_pullRegionStream()::stream must be a Stream"
+			));
 
 		const OxStream *str = RefPtr_data(stream, OxStream);
 
 		if(!str->write)
 			retError(clean, Error_invalidOperation(
 				1, "DeviceBufferRef_pullRegionStream()::stream is not writable"
-			));
-
-		if(streamOffset > U64_MAX - len)
-			retError(clean, Error_overflow(
-				4, streamOffset, U64_MAX - len, "DeviceBufferRef_pullRegionStream()::streamOffset + len overflows"
 			));
 	}
 
@@ -913,9 +923,14 @@ static Bool DeviceBufferRef_queuePull(
 	if(!len)
 		len = bufLen - offset;
 
-	if(offset + len > bufLen)
+	if(len > bufLen - offset)
 		retError(clean, Error_outOfBounds(
-			2, offset + len, bufLen, "DeviceBufferRef_pullRegion()::offset + len out of bounds"
+			2, len, bufLen - offset, "DeviceBufferRef_pullRegion()::offset + len out of bounds"
+		));
+
+	if(stream && streamOffset > U64_MAX - len)
+		retError(clean, Error_overflow(
+			4, streamOffset, U64_MAX - len, "DeviceBufferRef_pullRegionStream()::streamOffset + len overflows"
 		));
 
 	device = GraphicsDeviceRef_ptr(buffer->resource.device);
