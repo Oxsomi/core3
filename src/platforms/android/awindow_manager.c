@@ -133,9 +133,9 @@ clean:
 	return s_uccess;
 }
 
-void WindowManager_updateExt(WindowManager *manager) {
+Bool WindowManager_updateExt(WindowManager *manager, Error *e_rr) {
 
-	(void) manager;
+	(void) manager; (void) e_rr;
 
 	int ident, events;
 	struct android_poll_source *source;
@@ -158,7 +158,7 @@ repeat:
 	// (userData is only set by WindowManager_createWindowPhysical), so everything below this point is window dependent.
 
 	if(!w)
-		return;
+		return true;
 
 	//It's possible our last update was successful but suboptimal.
 	//This happens when the device is rotated in landscape mode which won't trigger any config change or resize.
@@ -188,4 +188,6 @@ repeat:
 		Thread_sleep(100 * MU);
 		goto repeat;
 	}
+
+	return true;
 }
