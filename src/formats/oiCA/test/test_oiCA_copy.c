@@ -23,6 +23,9 @@
 #include "test_oiCA_shared.h"
 #include "formats/oiCA/ca_file.h"
 #include "formats/oiCA/ca_lookup.h"
+#include "formats/oiCA/ca_props.h"
+#include "formats/oiCA/ca_edit.h"
+#include "types/container/buffer.h"
 
 extern const CASettings kCASettings;
 
@@ -64,10 +67,42 @@ void Test_CACreateCopy(Test *t) {
 		Test_assert(t, "add to copy ok",         hNew != CAHandle_Invalid);
 		Test_assert(t, "src files unchanged",    src.files.length == 1);
 
-		//Null guards
+		//Null and dirty-result guards must leave live copy intact
 
 		Test_assert(t, "null caFile fails",      !CAFile_createCopy(NULL, t->alloc, &copy, NULL));
+		Test_assert(t, "live copy survives null", copy.folders.length == 2 && copy.files.length == 2);
+		Test_assert(t, "dirty result rejected",  !CAFile_createCopy(&src, t->alloc, &copy, NULL));
+		Test_assert(t, "self copy rejected",     !CAFile_createCopy(&copy, t->alloc, &copy, NULL));
+		Test_assert(t, "live copy still intact", copy.folders.length == 2 && copy.files.length == 2);
 		Test_assert(t, "null result fails",      !CAFile_createCopy(&src, t->alloc, NULL,  NULL));
+
+		CAFile bad = { 0 };
+		Test_assert(t, "reserve folders overflow",
+			!CAFile_create(&kCASettings, 0, U64_MAX, t->alloc, &bad, NULL) && !bad.folders.ptr
+		);
+
+		Test_assert(t, "reserve files overflow",
+			!CAFile_create(&kCASettings, U64_MAX, 0, t->alloc, &bad, NULL) && !bad.folders.ptr
+		);
+
+		Buffer data = Buffer_createNull();
+
+		if (Test_assert(t, "alloc file data", Buffer_createEmptyBytes(4, t->alloc, &data, &t->err))) {
+			CAHandle hFile = CAFile_resolve(&src, path);
+			Bool validMut = false, validConst = false;
+
+			Test_assert(t, "setData ok", CAFile_setData(&src, hFile, t->alloc, &data, &t->err));
+
+			Buffer mut = CAFile_getData(&src, hFile, &validMut);
+			Buffer ro = CAFile_getDataConst(&src, hFile, &validConst);
+
+			Test_assert(t, "getData returns mutable buffer",
+				validMut && !Buffer_isConstRef(mut) && Buffer_setAllToU8(mut, 0x55, &t->err) && mut.ptr[0] == 0x55
+			);
+
+			Test_assert(t, "getDataConst returns const buffer", validConst && Buffer_isConstRef(ro) && ro.ptr[0] == 0x55);
+			Buffer_free(&data, t->alloc);
+		}
 
 	doneCACopy:
 		CAFile_free(&src,  t->alloc);

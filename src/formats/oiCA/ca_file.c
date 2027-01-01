@@ -43,7 +43,10 @@ Bool CAFile_create(
 	if (!caFile)
 		retError(clean, Error_nullPointer(4, "CAFile_create()::caFile is required"));
 
-	if(caFile->names.settings.dataType) {
+	if (
+		caFile->names.settings.dataType || caFile->content.settings.dataType ||
+		caFile->folders.ptr || caFile->files.ptr
+	) {
 		keepLive = true;
 		retError(clean, Error_invalidParameter(3, 0, "CAFile_create()::caFile was already allocated, indicating memleak"));
 	}
@@ -63,8 +66,8 @@ Bool CAFile_create(
 	if (settings->encryptionType >= EXXEncryptionType_Count)
 		retError(clean, Error_invalidParameter(0, 1, "CAFile_create()::settings.encryptionType is invalid"));
 
-	if(settings->flags & ECASettingsFlags_Invalid)
-		retError(clean, Error_invalidParameter(0, 2, "CAFile_create()::flags is invalid"));
+	if (reservedFolders == U64_MAX || reservedFiles > U64_MAX - 1 - reservedFolders)
+		retError(clean, Error_overflow(1, reservedFiles, U64_MAX, "CAFile_create()::reserved count overflow"));
 
 	caFile->settings = *settings;
 	caFile->version = 0;        //Debug generation counter starts at 0; add/move/remove bump it (see CAHandle note)
@@ -135,11 +138,19 @@ clean:
 Bool CAFile_createCopy(const CAFile *caFile, const Allocator *alloc, CAFile *result, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	if (!caFile || !result)
 		retError(clean, Error_nullPointer(!caFile ? 0 : 2, "CAFile_createCopy()::caFile and result are required"));
 
+	if (
+		result->names.settings.dataType || result->content.settings.dataType ||
+		result->folders.ptr || result->files.ptr
+	)
+		retError(clean, Error_invalidParameter(2, 0, "CAFile_createCopy()::result was already allocated, indicating memleak"));
+
 	*result = (CAFile) { 0 };
+	allocated = true;
 
 	gotoIfError3(clean, DLFile_createCopy(&caFile->names, alloc, &result->names, e_rr));
 	gotoIfError3(clean, DLFile_createCopy(&caFile->content, alloc, &result->content, e_rr));
@@ -150,7 +161,7 @@ Bool CAFile_createCopy(const CAFile *caFile, const Allocator *alloc, CAFile *res
 
 clean:
 
-	if (!s_uccess)
+	if (!s_uccess && allocated)
 		CAFile_free(result, alloc);
 
 	return s_uccess;

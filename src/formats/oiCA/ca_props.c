@@ -98,19 +98,28 @@ Buffer CAFile_getData(CAFile *caFile, CAHandle fileHandle, Bool *isValid) {
 	if (id >= caFile->files.length)
 		return Buffer_createNull();
 
-	Buffer buf = Buffer_createNull();
-
-	if (!DLFile_loadedBufferAtConst(&caFile->content, id, &buf, NULL))        //TODO: Non const?
+	if (
+		id >= caFile->content.entryBuffers.length || id >= caFile->content.entryStreams.length ||
+		caFile->content.settings.dataType != EDLDataType_Data || caFile->content.entryStreams.ptr[id].stream
+	)
 		return Buffer_createNull();
 
 	if (isValid)
 		*isValid = true;
 
-	return buf;
+	Buffer buf = caFile->content.entryBuffers.ptr[id];
+	return Buffer_createRefFromBuffer(buf, Buffer_isConstRef(buf));
 }
 
 Buffer CAFile_getDataConst(const CAFile *caFile, CAHandle fileHandle, Bool *isValid) {
-	return CAFile_getData((CAFile*)caFile, fileHandle, isValid);
+
+	Bool valid = false;
+	Buffer buf = CAFile_getData((CAFile*) caFile, fileHandle, &valid);
+
+	if (isValid)
+		*isValid = valid;
+
+	return valid ? Buffer_createRefFromBuffer(buf, true) : Buffer_createNull();
 }
 
 StreamRef *CAFile_getDataStream(const CAFile *caFile, CAHandle fileHandle, U64 *streamOff) {
