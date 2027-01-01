@@ -95,10 +95,11 @@ Bool CLI_rand(const ParsedArgs *args) {
 		if (
 			!ParsedArgs_getArg(args, EOperationHasParameter_BitShift, &str, NULL) ||
 			!CharString_parseU64(str, &b) ||
+			!b ||
 			(b >> 16)
 		) {
-			errorString = "Invalid argument -bits <string>, ushort expected.";
-			retError(clean, Error_invalidParameter(0, 0, "CLI_rand() -bits <string>, ushort expected."));
+			errorString = "Invalid argument -bits <string>, nonzero ushort expected.";
+			retError(clean, Error_invalidParameter(0, 0, "CLI_rand() -bits <string>, nonzero ushort expected."));
 		}
 	}
 
@@ -258,77 +259,83 @@ Bool CLI_rand(const ParsedArgs *args) {
 				case EOperation_RandNum:
 				case EOperation_RandChar: {
 
-					//Build up all options
+					//Build up all options once
 
-					//Random char
+					if(!CharString_length(options)) {
 
-					if(args->operation == EOperation_RandChar) {
+						//Random char
 
-						Bool anyCharFlags = args->flags & EOperationFlags_RandChar;
-						Bool pickAll = !anyCharFlags;
+						if(args->operation == EOperation_RandChar) {
 
-						if (args->parameters & EOperationHasParameter_Character) {
+							Bool anyCharFlags = args->flags & EOperationFlags_RandChar;
+							Bool pickAll = !anyCharFlags;
 
-							CharString str = CharString_createNull();
+							if (args->parameters & EOperationHasParameter_Character) {
 
-							if (!ParsedArgs_getArg(args, EOperationHasParameter_CharacterShift, &str, NULL)) {
-								errorString = "Invalid argument -chars <string>.";
-								retError(clean, Error_invalidParameter(
-									0, 0, "CLI_rand() Invalid argument -chars <string>."
-								));
-							}
+								CharString str = CharString_createNull();
 
-							gotoIfError3(clean, CharString_appendString(&options, &str, alloc, e_rr));
-
-							if(CharString_length(str))
-								pickAll = false;
-						}
-
-						if(pickAll || anyCharFlags)
-							for(C8 c = 0x21; c < 0x7F; ++c) {
-
-								//Check what type of character to see if we should skip
-
-								if (!pickAll) {
-
-									if (
-										C8_isUpperCase(c) &&
-										!(args->flags & (
-											EOperationFlags_Alpha | EOperationFlags_Uppercase | EOperationFlags_Alphanumeric
-										))
-									)
-										continue;
-
-									if (
-										C8_isLowerCase(c) &&
-										!(args->flags & (
-											EOperationFlags_Alpha | EOperationFlags_Lowercase | EOperationFlags_Alphanumeric)
-										)
-									)
-										continue;
-
-									if(C8_isDec(c) && !(args->flags & (EOperationFlags_Number | EOperationFlags_Alphanumeric)))
-										continue;
-
-									if(!C8_isAlphaNumeric(c) && !(args->flags & EOperationFlags_Symbols))
-										continue;
+								if (!ParsedArgs_getArg(args, EOperationHasParameter_CharacterShift, &str, NULL)) {
+									errorString = "Invalid argument -chars <string>.";
+									retError(clean, Error_invalidParameter(
+										0, 0, "CLI_rand() Invalid argument -chars <string>."
+									));
 								}
 
-								//Append
+								gotoIfError3(clean, CharString_appendString(&options, &str, alloc, e_rr));
 
-								gotoIfError3(clean, CharString_append(&options, c, alloc, e_rr));
+								if(CharString_length(str))
+									pickAll = false;
 							}
+
+							if(pickAll || anyCharFlags)
+								for(C8 c = 0x21; c < 0x7F; ++c) {
+
+									//Check what type of character to see if we should skip
+
+									if (!pickAll) {
+
+										if (
+											C8_isUpperCase(c) &&
+											!(args->flags & (
+												EOperationFlags_Alpha | EOperationFlags_Uppercase | EOperationFlags_Alphanumeric
+											))
+										)
+											continue;
+
+										if (
+											C8_isLowerCase(c) &&
+											!(args->flags & (
+												EOperationFlags_Alpha | EOperationFlags_Lowercase | EOperationFlags_Alphanumeric
+											))
+										)
+											continue;
+
+										if (
+											C8_isDec(c) &&
+											!(args->flags & (EOperationFlags_Number | EOperationFlags_Alphanumeric))
+										)
+											continue;
+
+										if(!C8_isAlphaNumeric(c) && !(args->flags & EOperationFlags_Symbols))
+											continue;
+									}
+
+									//Append
+
+									gotoIfError3(clean, CharString_append(&options, c, alloc, e_rr));
+								}
+						}
+
+						//Random number
+
+						else for(U8 j = 0; j < (U8) outputAsBase; ++j)
+							gotoIfError3(clean, CharString_append(&options, C8_createNyto(j), alloc, e_rr));
 					}
 
-					//Random number
-
-					else for(U8 j = 0; j < (U8) outputAsBase; ++j)
-						gotoIfError3(clean, CharString_append(&options, C8_createNyto(j), alloc, e_rr));
-
-					//Base10 is limited to 1 U64.
+					//Base10 with -bits is limited to 1 U64.
 					//We can immediately return this (as long as we clamp it)
 
-					if (outputAsBase == 10) {
+					if(outputAsBase == 10 && b) {
 
 						U64 v = *(const U64*) tmp.ptr;
 
@@ -398,7 +405,7 @@ Bool CLI_rand(const ParsedArgs *args) {
 
 	else {
 		Log_debugLnx("Random operation returned:");
-		Log_debugx(ELogOptions_None, "%.*s", CharString_length(outputString), outputString.ptr);
+		Log_debugx(ELogOptions_None, "%.*s", (int) CharString_length(outputString), outputString.ptr ? outputString.ptr : "");
 	}
 
 clean:
