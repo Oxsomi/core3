@@ -101,7 +101,10 @@ void Platform_cleanupExt() {
 	//emcc defines __EMSCRIPTEN_PTHREADS__ for a -pthread build, where sysconf is correct and used.
 	U64 Platform_getThreads() { return 1; }
 #else
-	U64 Platform_getThreads() { return sysconf(_SC_NPROCESSORS_ONLN); }
+	U64 Platform_getThreads() {
+		const long n = sysconf(_SC_NPROCESSORS_ONLN);
+		return n > 0 ? (U64) n : 1;
+	}
 #endif
 
 #if _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
@@ -526,7 +529,8 @@ Bool Platform_initExt(Error *e_rr) {
 			CharString_createRefCStrConst(cwd), Platform_instance->alloc, &Platform_instance->workDirectory, e_rr
 		));
 
-		gotoIfError3(clean, CharString_append(&Platform_instance->workDirectory, '/', Platform_instance->alloc, e_rr));
+		if(!CharString_endsWithSensitive(Platform_instance->workDirectory, '/', 0))
+			gotoIfError3(clean, CharString_append(&Platform_instance->workDirectory, '/', Platform_instance->alloc, e_rr));
 
 	#endif
 

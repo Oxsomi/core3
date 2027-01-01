@@ -155,7 +155,8 @@ static Bool Process_spawn(
 	if(outFd[1] >= 0) { close(outFd[1]); outFd[1] = -1; }
 	if(errFd[1] >= 0) { close(errFd[1]); errFd[1] = -1; }
 
-	const Ns start = Time_now();
+	U64 clockFreq = 0;
+	const Ns start = Time_monotonic(&clockFreq);
 	Bool timedOut = false;
 
 	while(outFd[0] >= 0 || errFd[0] >= 0) {
@@ -171,8 +172,9 @@ static Bool Process_spawn(
 
 		//A killed child's pipes reach EOF on their own, so the wait blocks again rather than spinning
 
-		if(!timedOut && maxTimeout && maxTimeout != U64_MAX) {
-			const Ns elapsed = Time_now() - start;
+		if(!timedOut && maxTimeout && maxTimeout != U64_MAX && start != U64_MAX) {
+			const Ns now = Time_monotonic(&clockFreq);
+			const Ns elapsed = (now != U64_MAX && now >= start) ? (now - start) : 0;
 			timeoutMs = elapsed >= maxTimeout ? 0 : (int) U64_min((maxTimeout - elapsed) / MS, (Ns) I32_MAX);
 		}
 
@@ -237,9 +239,14 @@ static Bool Process_spawn(
 			break;
 		}
 
-		if(!timedOut && maxTimeout && maxTimeout != U64_MAX && Time_now() - start >= maxTimeout) {
-			kill(pid, SIGKILL);
-			timedOut = true;
+		if(!timedOut && maxTimeout && maxTimeout != U64_MAX && start != U64_MAX) {
+
+			const Ns now = Time_monotonic(&clockFreq);
+
+			if(now != U64_MAX && now >= start && now - start >= maxTimeout) {
+				kill(pid, SIGKILL);
+				timedOut = true;
+			}
 		}
 
 		const struct timespec idle = (struct timespec) { .tv_nsec = (long) MS };
