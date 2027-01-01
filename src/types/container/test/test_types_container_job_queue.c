@@ -371,6 +371,15 @@ void Test_jobQueue(Test *t) {
 			Test_assert(t, "wait multi threaded", JobQueue_wait(&q, e_rr));
 			Test_assert(t, "every job ran exactly once", AtomicI64_load(&counter) == (I64) jobCount);
 			Test_assert(t, "success after all succeed", JobQueue_isSuccess(&q));
+
+			//Refusing to overwrite a live JobQueue or rejecting bad JobQueueInfo must leave the live queue intact.
+
+			const JobQueueInfo badInfo = (JobQueueInfo) { .threadCount = 2, .reservedWorkers = 2 };
+			Test_assert(t, "recreate over live refused", !JobQueue_create(2, alloc, &q, NULL));
+			Test_assert(t, "bad info over live refused", !JobQueue_createInfo(&badInfo, alloc, &q, NULL));
+			Test_assert(t, "live queue still runs jobs", JobQueue_push(&q, jobIncrement, &counter, e_rr));
+			Test_assert(t, "live queue still waits", JobQueue_wait(&q, e_rr));
+			Test_assert(t, "live queue ran job", AtomicI64_load(&counter) == (I64) jobCount + 1);
 		}
 
 		JobQueue_free(&q);

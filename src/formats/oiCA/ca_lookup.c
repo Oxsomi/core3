@@ -266,6 +266,7 @@ CAHandle CAFile_fileAt(const CAFile *caFile, CAHandle fileHandle, U64 id) {
 Bool CAFile_getInfo(const CAFile *caFile, CAHandle handle, FileInfo *info, const Allocator *alloc, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	if (!caFile || !info)
 		retError(clean, Error_nullPointer(!caFile ? 0 : 2, "CAFile_getInfo()::caFile and info are required"));
@@ -279,6 +280,7 @@ Bool CAFile_getInfo(const CAFile *caFile, CAHandle handle, FileInfo *info, const
 		));
 
 	gotoIfError3(clean, CAFile_getFullName(caFile, handle, alloc, &info->path, e_rr));
+	allocated = true;
 
 	if (CAHandle_isFolder(handle)) {
 		info->type   = EFileType_Folder;
@@ -298,7 +300,7 @@ Bool CAFile_getInfo(const CAFile *caFile, CAHandle handle, FileInfo *info, const
 
 clean:
 
-	if (!s_uccess && info)
+	if (!s_uccess && allocated)
 		CharString_free(&info->path, alloc);
 
 	return s_uccess;
