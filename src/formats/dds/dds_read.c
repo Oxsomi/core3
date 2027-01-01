@@ -150,8 +150,7 @@ Bool DDS_read(
 
 			case EDX10Dim_1D: {
 				dds.header.height = 1;
-				const U32 max1d = (U32) U64_max(dds.header.width, dds.header.depth);
-				const U32 mips1d = U32_max(1, (U32) F64_floor(F64_log2((F64) max1d)) + 1);
+				const U32 mips1d = U32_max(1, (U32) F64_floor(F64_log2((F64) dds.header.width)) + 1);
 
 				if(dds.header.mips > mips1d)
 					retError(clean, Error_invalidParameter(0, 12, "DDS_read()::dds mip count exceeded available 1D mip count"));
