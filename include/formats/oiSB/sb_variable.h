@@ -115,7 +115,7 @@ static inline U8 ESBType_getSize(ESBType type, Bool isPacked) {
 	return stride * (h - 1) + realStride;
 }
 
-//Static string, empty for a type that doesn't exist. type has to be below 256
+//Static string, empty for a type that doesn't exist.
 const C8 *ESBType_name(ESBType type);
 
 typedef struct SBStruct {

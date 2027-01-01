@@ -62,7 +62,7 @@ const C8 *ESBType_names[] = {
 };
 
 const C8 *ESBType_name(ESBType type) {
-	return ESBType_names[type];
+	return (U32) type < sizeof(ESBType_names) / sizeof(ESBType_names[0]) ? ESBType_names[type] : "";
 }
 
 Bool SBFile_addStruct(SBFile *sbFile, CharString *name, SBStruct sbStruct, const Allocator *alloc, Error *e_rr) {
