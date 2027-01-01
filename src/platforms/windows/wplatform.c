@@ -410,7 +410,7 @@ Bool Platform_initExt(Error *e_rr) {
 	//Init app dir
 
 	wchar_t buff[MAX_OXC_PATH + 1];
-	U32 chars = GetModuleFileNameW(NULL, buff, MAX_OXC_PATH);
+	U32 chars = GetModuleFileNameW(NULL, buff, MAX_OXC_PATH + 1);
 
 	if(!chars || chars > MAX_OXC_PATH)
 		retError(clean, Error_platformError(0, GetLastError(), "Platform_initExt() GetModuleFileName failed"));
@@ -457,7 +457,9 @@ Bool Platform_initExt(Error *e_rr) {
 	));
 
 	CharString_replaceAllSensitive(&Platform_instance->workDirectory, '\\', '/', 0, 0);
-	gotoIfError3(clean, CharString_append(&Platform_instance->workDirectory, '/', Platform_instance->alloc, e_rr));
+
+	if(!CharString_endsWithSensitive(Platform_instance->workDirectory, '/', 0))
+		gotoIfError3(clean, CharString_append(&Platform_instance->workDirectory, '/', Platform_instance->alloc, e_rr));
 
 	//Make default path
 
