@@ -86,6 +86,9 @@ Bool SHFile_detectDuplicate(
 	Bool s_uccess = true;
 	Bool anyBinding = false;
 
+	if(!info)
+		retError(clean, Error_nullPointer(0, "SHFile_detectDuplicate()::info is required"));
+
 	Bool anyDxilBinding = false;
 	Bool anySpvBinding = false;
 
@@ -270,13 +273,15 @@ Bool SHRegisterRuntime_equals(const SHRegisterRuntime *a, const SHRegisterRuntim
 Bool SHRegisterRuntime_createCopy(const SHRegisterRuntime *reg, const Allocator *alloc, SHRegisterRuntime *res, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Bool didCopy = false;
 
 	if (!res || !reg)
 		retError(clean, Error_nullPointer(!reg ? 0 : 2, "SHRegisterRuntime_createCopy()::reg and res are required"));
 
-	if(res->name.ptr)
+	if(res->name.ptr || res->arrays.ptr || SBFile_isFilled(&res->shaderBuffer))
 		retError(clean, Error_nullPointer(2, "SHRegisterRuntime_createCopy()::res already defined, could indicate memleak"));
 
+	didCopy = true;
 	res->reg = reg->reg;
 	res->nameHash = reg->nameHash;
 	res->hash = reg->hash;
@@ -285,6 +290,12 @@ Bool SHRegisterRuntime_createCopy(const SHRegisterRuntime *reg, const Allocator 
 	gotoIfError3(clean, SBFile_createCopy(&reg->shaderBuffer, alloc, &res->shaderBuffer, e_rr));
 
 clean:
+
+	if(didCopy && !s_uccess) {
+		SHRegisterRuntime_free(res, alloc);
+		*res = (SHRegisterRuntime) { 0 };
+	}
+
 	return s_uccess;
 }
 
@@ -1024,7 +1035,7 @@ void SHRegister_print(const SHRegister *reg, U64 indenting, Bool isVerbose, cons
 	switch (reg->registerType & EGfxRegisterType_TypeMask) {
 
 		case EGfxRegisterType_SubpassInput:
-			Log_debugLn(alloc, "%sinput_attachment_index = %"PRIu8, indent, reg->inputAttachmentId);
+			Log_debugLn(alloc, "%sinput_attachment_index = %"PRIu16, indent, reg->inputAttachmentId);
 			break;
 
 		case EGfxRegisterType_Sampler:                   Log_debugLn(alloc, "%sSamplerState", indent);                    break;
@@ -1075,10 +1086,10 @@ void SHRegister_print(const SHRegister *reg, U64 indenting, Bool isVerbose, cons
 				reg->registerType & EGfxRegisterType_IsArray ? "Array" : ""
 			);
 
-			if(reg->texture.formatId)
+			if(reg->texture.formatId && reg->texture.formatId < ETextureFormatId_Count)
 				Log_debugLn(alloc, "%s%s", indent, ETextureFormatId_name[reg->texture.formatId]);
 
-			if(reg->texture.primitive != EGfxTexturePrimitive_Count)
+			if(reg->texture.primitive != EGfxTexturePrimitive_Count && reg->texture.primitive < EGfxTexturePrimitive_CountAll)
 				Log_debugLn(alloc, "%s%s", indent, EGfxTexturePrimitive_name[reg->texture.primitive]);
 
 			break;

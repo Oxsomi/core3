@@ -67,6 +67,8 @@ static void assertRefusal(Test *t, const SHRegisterRefusalRow &row, ListSHRegist
 	);
 }
 
+static void Test_SHFileRegisterCopyOomAndPrint(Test *t);
+
 extern "C" void Test_SHFileRegisterRefusalTable(Test *t) {
 
 	Test_setModule(t, "SHFile register: addRegister refusals each carry their own reason");
@@ -199,4 +201,87 @@ extern "C" void Test_SHFileRegisterRefusalTable(Test *t) {
 	SBFile_free(&cbufSB, t->alloc);
 
 	ListSHRegisterRuntime_freeUnderlying(&registers, t->alloc);
+	Test_SHFileRegisterCopyOomAndPrint(t);
+}
+
+struct SHRegFailAlloc {
+	const Allocator *inner;
+	U64 failAt, calls, frees, live;
+};
+
+static Bool SHRegFailAlloc_alloc(void *ptr, U64 length, Buffer *output, Error *e_rr) {
+
+	SHRegFailAlloc *s = (SHRegFailAlloc*) ptr;
+
+	if(++s->calls == s->failAt) {
+		if(e_rr)
+			*e_rr = Error_outOfMemory(0, "injected OOM");
+
+		return false;
+	}
+
+	if(!s->inner->alloc(s->inner->ptr, length, output, e_rr))
+		return false;
+
+	++s->live;
+	return true;
+}
+
+static void SHRegFailAlloc_free(void *ptr, Buffer buf) {
+	SHRegFailAlloc *s = (SHRegFailAlloc*) ptr;
+	s->inner->free(s->inner->ptr, buf);
+	++s->frees;
+
+	if(s->live)
+		--s->live;
+}
+
+static void Test_SHFileRegisterCopyOomAndPrint(Test *t) {
+
+	U32 dim = 4;
+	ListU32 arrays{};
+	SBFile sb{}, dstSb{};
+	SHRegFailAlloc st{ t->alloc, 2, 0, 0, 0 };
+	Allocator fa{ &st, SHRegFailAlloc_alloc, SHRegFailAlloc_free };
+	SHRegisterRuntime dst{};
+	Error err = Error_none();
+
+	Bool ok =
+		ListU32_createRefConst(&dim, 1, &arrays, &t->err) &&
+		SBFile_create(ESBSettingsFlags_None, 16, t->alloc, &sb, &t->err) &&
+		SBFile_create(ESBSettingsFlags_CreateNoReserve, 16, t->alloc, &dstSb, &t->err);
+
+	SHRegisterRuntime src{};
+	src.name = CharString_createRefCStrConst("copyReg");
+	src.arrays = arrays;
+	src.shaderBuffer = sb;
+	src.hash = 0x1234ULL;
+	src.nameHash = 0x5678ULL;
+
+	SHRegisterRuntime occ{};
+	occ.shaderBuffer = dstSb;
+
+	Bool oomOk =
+		ok && !SHRegisterRuntime_createCopy(&src, &fa, &dst, &err) &&
+		err.genericError == EGenericError_OutOfMemory && !st.live && st.frees == 1 && !dst.name.ptr && !dst.hash;
+
+	Bool filledOk =
+		ok && !SHRegisterRuntime_createCopy(&src, t->alloc, &occ, NULL) && SBFile_isFilled(&occ.shaderBuffer);
+
+	SHRegister bad{};
+	bad.registerType = (U8) (EGfxRegisterType_Texture2D | EGfxRegisterType_IsWrite);
+	bad.texture.primitive = 0xFF;
+	bad.texture.formatId = 0xFF;
+
+	SHRegister sub{};
+	sub.registerType = (U8) EGfxRegisterType_SubpassInput;
+	sub.inputAttachmentId = U16_MAX;
+
+	Test_assert(t, "createCopy OOM rollback and filled SBFile", oomOk && filledOk);
+
+	SHRegister_print(&bad, 0, false, t->alloc);
+	SHRegister_print(&sub, 0, false, t->alloc);
+
+	SBFile_free(&dstSb, t->alloc);
+	SBFile_free(&sb, t->alloc);
 }
