@@ -24,6 +24,7 @@
 #include "mesh_input.h"
 #include "formats/ply/ply_file.h"
 #include "types/container/buffer.h"
+#include "types/container/container_types.h"
 #include "types/math/type_cast.h"
 #include "types/base/allocator.h"
 #include "types/base/error.h"
@@ -61,8 +62,14 @@ Bool Ply_write(
 	if(!stream || !off || !info || !input)
 		retError(clean, Error_nullPointer(0, "Ply_write()::stream, off, info and input are required"));
 
-	if(format >= EPlyWriteFormat_Count)
+	if((U32) format >= EPlyWriteFormat_Count)
 		retError(clean, Error_invalidParameter(3, 0, "Ply_write()::format is not one the specification names"));
+
+	if(!stream->refPtrType || stream->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+		retError(clean, Error_invalidParameter(4, 0, "Ply_write()::stream must be a StreamRef"));
+
+	if(*off >> 48)
+		retError(clean, Error_outOfBounds(5, *off, (U64) 1 << 48, "Ply_write()::off exceeds 48 bits"));
 
 	gotoIfError3(clean, MeshInputReader_create(input, info, layout, alloc, &reader, e_rr));
 	gotoIfError3(clean, MeshSink_create(stream, *off, alloc, &sink, e_rr));

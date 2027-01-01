@@ -24,6 +24,7 @@
 #include "mesh_input.h"
 #include "formats/obj/obj_file.h"
 #include "types/container/buffer.h"
+#include "types/container/container_types.h"
 #include "types/base/allocator.h"
 #include "types/base/error.h"
 #include "types/base/types.h"
@@ -45,6 +46,12 @@ Bool Obj_write(
 
 	if(!stream || !off || !info || !input)
 		retError(clean, Error_nullPointer(0, "Obj_write()::stream, off, info and input are required"));
+
+	if(!stream->refPtrType || stream->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+		retError(clean, Error_invalidParameter(3, 0, "Obj_write()::stream must be a StreamRef"));
+
+	if(*off >> 48)
+		retError(clean, Error_outOfBounds(4, *off, (U64) 1 << 48, "Obj_write()::off exceeds 48 bits"));
 
 	gotoIfError3(clean, MeshInputReader_create(input, info, layout, alloc, &reader, e_rr));
 	gotoIfError3(clean, MeshSink_create(stream, *off, alloc, &sink, e_rr));
