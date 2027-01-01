@@ -30,6 +30,7 @@
 #include "types/base/error.h"
 #include "types/base/allocator.h"
 #include "types/base/buffer_base.h"
+#include "types/base/string_base.h"
 #include "types/base/platform_types.h"
 
 #include <time.h>
@@ -39,6 +40,7 @@
 
 #if _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
 	#include <sched.h>
+	#include <sys/prctl.h>
 	#include <sys/resource.h>
 	#include <sys/syscall.h>
 #elif _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
@@ -221,6 +223,53 @@ Bool Thread_setAffinity(const U32 *cpus, U64 count, Error *e_rr) {
 		hasOriginalSet = count != 0;
 
 	#endif
+
+clean:
+	return s_uccess;
+}
+
+Bool Thread_setNameExt(const C8 *name, U64 length, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	C8 local[64] = { 0 };
+	const U64 limit = _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID ? 15 : 63;
+
+	length = CharString_clampLengthUTF8(CharString_createRefSizedConst(name, length, true), limit);
+
+	Buffer_memcpy(Buffer_createRef(local, length), Buffer_createRefConst(name, length));
+
+	int err = 0;
+
+	#if _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
+		if(prctl(PR_SET_NAME, local)) err = errno;
+	#elif _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
+		err = pthread_setname_np(local);
+	#endif
+
+	if(err)
+		retError(clean, Error_platformError(0, (U64) err, "Thread_setName() failed"));
+
+clean:
+	return s_uccess;
+}
+
+Bool Thread_getNameExt(C8 *buffer, U64 capacity, Error *e_rr) {
+
+	Bool s_uccess = true;
+	(void) capacity;
+	int err = 0;
+
+	#if _PLATFORM_TYPE == PLATFORM_LINUX || _PLATFORM_TYPE == PLATFORM_ANDROID
+		if(prctl(PR_GET_NAME, buffer)) err = errno;
+	#elif _PLATFORM_TYPE == PLATFORM_OSX || _PLATFORM_TYPE == PLATFORM_IOS
+		err = pthread_getname_np(pthread_self(), buffer, capacity);
+	#else
+		buffer[0] = 0;
+	#endif
+
+	if(err)
+		retError(clean, Error_platformError(0, (U64) err, "Thread_getName() failed"));
 
 clean:
 	return s_uccess;

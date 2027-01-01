@@ -161,6 +161,10 @@ void Test_baseString(Test *test) {
 	CharString nonAsciiStr = CharString_createRefSized(nonAsciiBuf, 4, false);
 	Test_assert(test, "CharString_isValidAscii (non-ascii)", !CharString_isValidAscii(nonAsciiStr));
 
+	CharString euroStr = CharString_createRefCStrConst("ab\xE2\x82\xAC");        //b, then the 3 byte euro sign
+	Test_assert(test, "CharString_clampLengthUTF8 (fits)", CharString_clampLengthUTF8(euroStr, 5) == 5);
+	Test_assert(test, "CharString_clampLengthUTF8 (code point)", CharString_clampLengthUTF8(euroStr, 3) == 2);
+
 	//Buffer
 
 	Buffer buf = CharString_bufferConst(str);

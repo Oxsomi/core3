@@ -74,6 +74,19 @@
 			"createSubset",
 			"createCopy"
 		],
+		"extraHeaders": {
+			"include/types/base/buffer_base.h": [
+				"Buffer_readAsUTF8",
+				"Buffer_writeAsUTF8",
+				"Buffer_readAsUTF16",
+				"Buffer_writeAsUTF16",
+				"Buffer_isUnicode",
+				"Buffer_isUTF8",
+				"Buffer_isUTF16",
+				"Buffer_convertUTF8ToUTF16",
+				"Buffer_convertUTF16ToUTF8"
+			]
+		},
 		"extraCIncludes": [
 			"types/base/error.h",
 			"types/base/allocator.h"

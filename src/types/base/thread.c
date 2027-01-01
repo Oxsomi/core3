@@ -24,9 +24,54 @@
 #include "types/base/error.h"
 #include "types/base/allocator.h"
 #include "types/base/buffer_base.h"
+#include "types/base/string_base.h"
 #include "types/container/buffer.h"
 
 impl void Thread_freeExt(Thread *thread);
+impl Bool Thread_setNameExt(const C8 *name, U64 length, Error *e_rr);
+impl Bool Thread_getNameExt(C8 *buffer, U64 capacity, Error *e_rr);
+
+Bool Thread_setName(const C8 *name, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!name)
+		retError(clean, Error_nullPointer(0, "Thread_setName()::name is required"));
+
+	const U64 length = CharString_calcStrLen(name, 256);
+
+	if(length > 255)
+		retError(clean, Error_outOfBounds(0, length, 255, "Thread_setName()::name is longer than 255 bytes"));
+
+	if(!Buffer_isUTF8(Buffer_createRefConst(name, length), 1))
+		retError(clean, Error_invalidParameter(0, 0, "Thread_setName()::name isn't valid UTF-8"));
+
+	gotoIfError3(clean, Thread_setNameExt(name, length, e_rr));
+
+clean:
+	return s_uccess;
+}
+
+Bool Thread_getName(C8 *buffer, U64 capacity, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	if(!buffer)
+		retError(clean, Error_nullPointer(0, "Thread_getName()::buffer is required"));
+
+	C8 local[256] = { 0 };
+	gotoIfError3(clean, Thread_getNameExt(local, sizeof(local), e_rr));
+
+	const U64 length = CharString_calcStrLen(local, sizeof(local));
+
+	if(length + 1 > capacity)
+		retError(clean, Error_outOfBounds(1, length + 1, capacity, "Thread_getName()::capacity is too small for the name"));
+
+	Buffer_memcpy(Buffer_createRef(buffer, length + 1), Buffer_createRefConst(local, length + 1));
+
+clean:
+	return s_uccess;
+}
 
 void Thread_free(const Allocator *alloc, Thread **thread) {
 

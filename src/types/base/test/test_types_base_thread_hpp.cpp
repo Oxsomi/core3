@@ -69,3 +69,74 @@ extern "C" void Test_threadHpp(oxc::c::Test *test, const oxc::c::Allocator *allo
 
 	Test_assert(test, "destructor waits and releases", completed == 2 && *live == 0);
 }
+
+extern "C" void Test_threadName(oxc::c::Test *test, const oxc::c::Allocator *alloc) {
+
+	using namespace oxc::c;
+
+	struct ThreadNameTest {
+
+		const C8 *name;
+		C8 result[256];
+		Bool set, get, smallBuffer;
+
+		//On its own thread, since the name of the main thread is the name of the process on Linux
+
+		static void run(void *object) {
+			ThreadNameTest *self = (ThreadNameTest*) object;
+			self->set = oxc::Thread::setName(self->name);
+			self->get = oxc::Thread::getName(self->result, sizeof(self->result));
+			self->smallBuffer = oxc::Thread::getName(self->result, 1);
+		}
+	};
+
+	const struct {
+		const C8 *row, *name;
+		U64 minLength;        //Linux keeps 15 bytes without cutting a code point in half
+	} rows[] = {
+		{ "short name", "OxC3 worker", 11 },
+		{ "long name", "OxC3 job queue worker 12", 15 },
+		{ "long UTF-8 name", "Worker \xE2\x82\xAC\xE2\x82\xAC\xE2\x82\xAC", 13 }
+	};
+
+	for(const auto &row : rows) {
+
+		ThreadNameTest state{};
+		state.name = row.name;
+
+		oxc::Thread thread;
+		const Bool ran = oxc::Thread::init(thread, alloc, ThreadNameTest::run, &state, &test->err) && thread.join(&test->err);
+		Test_assert(test, "thread name set and read", ran && state.set && state.get);
+
+		U64 length = 0;
+
+		while(state.result[length] && state.result[length] == row.name[length])
+			++length;
+
+		#if _PLATFORM_TYPE != PLATFORM_WEB
+			Test_assert(test, row.row, !state.result[length] && (length == row.minLength || !row.name[length]));
+			Test_assert(test, "thread name buffer too small", !state.smallBuffer);
+		#endif
+	}
+
+	C8 tooLong[257] = {};
+
+	for(U64 i = 0; i < 256; ++i)
+		tooLong[i] = 'a';
+
+	Error err = Error_none();
+	const Bool setTooLong = Thread_setName(tooLong, &err);
+	Test_assert(test, "name too long", !setTooLong && err.genericError == EGenericError_OutOfBounds);
+
+	err = Error_none();
+	const Bool setInvalid = Thread_setName("A\xC3" "(", &err);
+	Test_assert(test, "name invalid UTF-8", !setInvalid && err.genericError == EGenericError_InvalidParameter);
+
+	err = Error_none();
+	const Bool setNull = Thread_setName(nullptr, &err);
+	Test_assert(test, "name NULL", !setNull && err.genericError == EGenericError_NullPointer);
+
+	err = Error_none();
+	const Bool getNull = Thread_getName(nullptr, 1, &err);
+	Test_assert(test, "name buffer NULL", !getNull && err.genericError == EGenericError_NullPointer);
+}

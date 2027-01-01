@@ -143,6 +143,23 @@ static inline U64 CharString_calcStrLen(const C8 *ptr, U64 maxSize) {
 	return i;
 }
 
+//Longest length <= maxBytes that doesn't cut a UTF-8 code point in half (str is assumed to be valid UTF-8).
+
+static inline U64 CharString_clampLengthUTF8(const CharString str, U64 maxBytes) {
+
+	U64 length = CharString_length(str);
+
+	if(length <= maxBytes)
+		return length;
+
+	length = maxBytes;
+
+	while(length && (((U8) str.ptr[length]) & 0xC0) == 0x80)        //Continuation byte
+		--length;
+
+	return length;
+}
+
 //Gives C8_MAX when i is past the end.
 static inline C8 CharString_getAt(const CharString str, U64 i) {
 	return i < CharString_length(str) ? str.ptr[i] : C8_MAX;

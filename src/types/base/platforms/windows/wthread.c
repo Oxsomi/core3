@@ -182,3 +182,59 @@ Bool Thread_setAffinity(const U32 *cpus, U64 count, Error *e_rr) {
 clean:
 	return s_uccess;
 }
+
+Bool Thread_setNameExt(const C8 *name, U64 length, Error *e_rr) {
+
+	Bool s_uccess = true;
+
+	//Thread_setName allows at most 255 bytes of UTF-8, which never takes more than 255 UTF-16 units,
+	// so the last unit stays the null terminator.
+
+	WCHAR wide[256] = { 0 };
+	U64 written = 0;
+
+	gotoIfError3(clean, Buffer_convertUTF8ToUTF16(
+		Buffer_createRefConst(name, length), Buffer_createRef(wide, sizeof(wide) - sizeof(WCHAR)), &written, e_rr
+	));
+
+	const HRESULT hr = SetThreadDescription(GetCurrentThread(), wide);
+
+	if(FAILED(hr))
+		retError(clean, Error_platformError(0, (U64) hr, "Thread_setName() SetThreadDescription failed"));
+
+clean:
+	return s_uccess;
+}
+
+Bool Thread_getNameExt(C8 *buffer, U64 capacity, Error *e_rr) {
+
+	Bool s_uccess = true;
+	WCHAR *wide = NULL;
+
+	if(!capacity)
+		retError(clean, Error_outOfBounds(1, 1, capacity, "Thread_getName() no space for null terminator"));
+
+	const HRESULT hr = GetThreadDescription(GetCurrentThread(), &wide);
+
+	if(FAILED(hr))
+		retError(clean, Error_platformError(0, (U64) hr, "Thread_getName() GetThreadDescription failed"));
+
+	U64 units = 0;
+
+	while(wide[units])
+		++units;
+
+	U64 written = 0;
+
+	gotoIfError3(clean, Buffer_convertUTF16ToUTF8(
+		Buffer_createRefConst(wide, units * sizeof(U16)), Buffer_createRef(buffer, capacity - 1), &written, e_rr
+	));
+
+	buffer[written] = 0;
+
+clean:
+	if(wide)
+		LocalFree(wide);
+
+	return s_uccess;
+}

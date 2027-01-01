@@ -103,5 +103,13 @@ namespace oxc {
 		[[nodiscard]] static c::Bool setAffinity(const c::U32 *cpus, c::U64 count, c::Error *e_rr = nullptr) noexcept {
 			return c::Thread_setAffinity(cpus, count, e_rr);
 		}
+
+		[[nodiscard]] static c::Bool setName(const c::C8 *name, c::Error *e_rr = nullptr) noexcept {
+			return c::Thread_setName(name, e_rr);
+		}
+
+		[[nodiscard]] static c::Bool getName(c::C8 *buffer, c::U64 capacity, c::Error *e_rr = nullptr) noexcept {
+			return c::Thread_getName(buffer, capacity, e_rr);
+		}
 	};
 }
