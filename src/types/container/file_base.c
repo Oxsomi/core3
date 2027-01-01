@@ -181,14 +181,16 @@ Bool File_resolve(
 
 		if (CharString_equalsStringSensitive(&res.ptr[i], &back)) {
 
-			//Refuse to pop the root component (an empty leading-slash element or a drive prefix).
+			//Refuse to pop the root component (a drive prefix on Windows or the leading-slash root on Unix).
 
-			const Bool atRoot = !i || (
-				i == 1 && (
-					CharString_isEmpty(res.ptr[0]) ||
-					(CharString_length(res.ptr[0]) == 2 && C8_isAlpha(res.ptr[0].ptr[0]) && res.ptr[0].ptr[1] == ':')
-				)
-			);
+			#if _PLATFORM_TYPE == PLATFORM_WINDOWS
+				const Bool atRoot = !i || (
+					i == 1 && !*isVirtual &&
+					CharString_length(res.ptr[0]) == 2 && C8_isAlpha(res.ptr[0].ptr[0]) && res.ptr[0].ptr[1] == ':'
+				);
+			#else
+				const Bool atRoot = !i || (i == 1 && !*isVirtual && CharString_isEmpty(res.ptr[0]));
+			#endif
 
 			if(atRoot)
 				retError(clean, Error_invalidParameter(
