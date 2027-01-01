@@ -21,8 +21,44 @@
 //types/container/test/test_types_container_crc32c.c
 
 #include "test_types_container_shared.h"
+#include "types/base/allocator.h"
 #include "types/base/string_base.h"
+#include "types/base/string_read.h"
 #include "types/container/buffer.h"
+#include "types/container/log.h"
+#include "types/container/string.h"
+
+typedef struct LogCapture {
+	const Allocator *base;
+	Bool sawHigh64, sawUnknown, sawNullLit;
+} LogCapture;
+
+static Bool LogCapture_alloc(void *ptr, U64 len, Buffer *out, Error *e_rr) {
+	const LogCapture *c = (const LogCapture*) ptr;
+	return c->base->alloc(c->base->ptr, len, out, e_rr);
+}
+
+static void LogCapture_free(void *ptr, Buffer buf) {
+	LogCapture *c = (LogCapture*) ptr;
+	const CharString s = CharString_createRefAutoConst((const C8*) buf.ptr, Buffer_length(buf));
+	const CharStringSensOffLen view = { .str = &s, .caseSensitive = EStringCase_Sensitive };
+	const CharString n0 = CharString_createRefCStrConst("123456789ABCDEF0");
+	const CharString n1 = CharString_createRefCStrConst("FEDCBA9876543210");
+	const CharString unk = CharString_createRefCStrConst("(Unknown)");
+	const CharString nullLit = CharString_createRefCStrConst("(null)");
+
+	if(CharString_containsString(&view, &n0) && CharString_containsString(&view, &n1))
+		c->sawHigh64 = true;
+
+	if(CharString_containsString(&view, &unk)) {
+		c->sawUnknown = true;
+
+		if(CharString_containsString(&view, &nullLit))
+			c->sawNullLit = true;
+	}
+
+	c->base->free(c->base->ptr, buf);
+}
 
 void Test_crc32c(Test *test) {
 
@@ -87,4 +123,18 @@ void Test_crc32c(Test *test) {
 
 		Test_assert(test, offsetNames[off], allMatch);
 	}
+
+	//Error_printFormat: 64-bit param hex formatting and out-of-range EGenericError / NULL errorStr handling.
+
+	LogCapture cap = { .base = test->alloc };
+	const Allocator capAlloc = { .ptr = &cap, .alloc = LogCapture_alloc, .free = LogCapture_free };
+
+	const Error e64 = Error_outOfBounds(1, 0x123456789ABCDEF0ULL, 0xFEDCBA9876543210ULL, "err64");
+	Error_print(&capAlloc, &e64, ELogLevel_Debug, ELogOptions_None);
+
+	const Error eBad = { .genericError = (EGenericError) 0x7FFFFFFF };
+	Error_print(&capAlloc, &eBad, ELogLevel_Debug, ELogOptions_None);
+
+	Test_assert(test, "Error_print 64-bit params", cap.sawHigh64);
+	Test_assert(test, "Error_print unknown genericError", cap.sawUnknown && !cap.sawNullLit);
 }

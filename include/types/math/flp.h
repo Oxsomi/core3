@@ -177,23 +177,21 @@ typedef U32 PXR24;
 typedef U32 FP24;
 typedef U32 UF21;
 
-#define EFloatType_cast1(a, b)                                      \
-static inline a b##_cast##a(b v) {                                  \
-																	\
-	U64 v64;                                                        \
-	const void *vptr = &v;                                          \
-																	\
-	switch (EFloatType_bytes(EFloatType_##b)) {                     \
-		case 2:        v64 = *(const U16*) vptr;        break;      \
-		case 4:        v64 = *(const U32*) vptr;        break;      \
-		case 8:        v64 = *(const U64*) vptr;        break;      \
-		default:       v64 = *(const U8*) vptr;         break;      \
-	}                                                               \
-																	\
-	v64 = EFloatType_convert(EFloatType_##b, v64, EFloatType_##a);  \
-																	\
-	vptr = &v64;                                                    \
-	return *(const a*)vptr;                                         \
+#define EFloatType_cast1(a, b)                                         \
+static inline a b##_cast##a(b v) {                                     \
+	union { b in; U8 u8; U16 u16; U32 u32; U64 u64; } src;             \
+	src.u64 = 0;                                                       \
+	src.in = v;                                                        \
+	U64 v64;                                                           \
+	switch (EFloatType_bytes(EFloatType_##b)) {                        \
+		case 2:        v64 = src.u16;        break;                    \
+		case 4:        v64 = src.u32;        break;                    \
+		case 8:        v64 = src.u64;        break;                    \
+		default:       v64 = src.u8;         break;                    \
+	}                                                                  \
+	union { a out; U64 u64; } dst;                                     \
+	dst.u64 = EFloatType_convert(EFloatType_##b, v64, EFloatType_##a); \
+	return dst.out;                                                    \
 }
 
 #define EFloatType_cast(a)        \

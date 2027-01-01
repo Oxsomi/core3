@@ -99,9 +99,9 @@ static inline I32 I32x2_get(I32x2 a, U8 i) {
 
 //Arithmetic
 
-static inline I32x2 I32x2_add(I32x2 a, I32x2 b) { NONE_OP2I(a.v[i] + b.v[i]); }
-static inline I32x2 I32x2_sub(I32x2 a, I32x2 b) { NONE_OP2I(a.v[i] - b.v[i]); }
-static inline I32x2 I32x2_mul(I32x2 a, I32x2 b) { NONE_OP2I(a.v[i] * b.v[i]); }
+static inline I32x2 I32x2_add(I32x2 a, I32x2 b) { NONE_OP2I((I32) ((U32) a.v[i] + (U32) b.v[i])); }
+static inline I32x2 I32x2_sub(I32x2 a, I32x2 b) { NONE_OP2I((I32) ((U32) a.v[i] - (U32) b.v[i])); }
+static inline I32x2 I32x2_mul(I32x2 a, I32x2 b) { NONE_OP2I((I32) ((U32) a.v[i] * (U32) b.v[i])); }
 static inline I32x2 I32x2_div(I32x2 a, I32x2 b) { NONE_OP2I(a.v[i] / b.v[i]); }        //Undefined if any b[x] == 0
 
 static inline I32x2 I32x2_complement(I32x2 a) { return I32x2_sub(I32x2_one, a); }
@@ -109,7 +109,7 @@ static inline I32x2 I32x2_negate(I32x2 a) { return I32x2_sub(I32x2_zero, a); }
 
 static inline I32x2 I32x2_pow2(I32x2 a) { return I32x2_mul(a, a); }
 
-static inline I32 I32x2_reduce(I32x2 a) { return I32x2_x(a) + I32x2_y(a); }
+static inline I32 I32x2_reduce(I32x2 a) { return (I32) ((U32) I32x2_x(a) + (U32) I32x2_y(a)); }
 static inline I32 I32x2_dot(I32x2 a, I32x2 b) { return I32x2_reduce(I32x2_mul(a, b)); }
 
 //Clamp
@@ -142,18 +142,20 @@ static inline I32x2 I32x2_swapEndianness(I32x2 v) {
 }
 
 static inline F32x2 F32x2_bitsI32x2(I32x2 a) {
-	const void *aptr = &a;
-	return *(const F32x2*)aptr;
+	union { I32x2 i; F32x2 f; } bits;
+	bits.i = a;
+	return bits.f;
 }
 
 static inline I32x2 I32x2_bitsF32x2(F32x2 a) {
-	const void *aptr = &a;
-	return *(const I32x2 *)aptr;
+	union { F32x2 f; I32x2 i; } bits;
+	bits.f = a;
+	return bits.i;
 }
 
 //Arithmetic
 
-static inline I32x2 I32x2_abs(I32x2 v) { return I32x2_mul(I32x2_sign(v), v); }
+static inline I32x2 I32x2_abs(I32x2 v) { return I32x2_create2(I32_abs(I32x2_x(v)), I32_abs(I32x2_y(v))); }
 //Floor modulo has the divisor's sign; a zero divisor is undefined.
 static inline I32x2 I32x2_mod(I32x2 v, I32x2 d) {
 

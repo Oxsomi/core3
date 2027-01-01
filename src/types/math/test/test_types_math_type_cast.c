@@ -95,6 +95,9 @@ void Test_typeCastFloatToInt(Test *test) {
 	Test_assert(test, "U32_fromFloat",       U32_fromFloat(42.0f, &u32, NULL) && u32 == 42);
 	Test_assert(test, "U32_fromFloat",       !U32_fromFloat(-1.0f, &u32, NULL));
 	Test_assert(test, "U32_fromFloat",       !U32_fromFloat(4294967296.0f, &u32, NULL));
+
+	Error err = Error_none();
+	Test_assert(test, "I32_fromFloat errBits", !I32_fromFloat(1e30f, &i32, &err) && err.paramValue0 == U32_fromF32Bits(1e30f));
 }
 
 void Test_typeCastDoubleToInt(Test *test) {
@@ -105,7 +108,15 @@ void Test_typeCastDoubleToInt(Test *test) {
 
 	I64 i64 = 0;
 	Test_assert(test, "I64_fromDouble",      I64_fromDouble(9007199254740991.0, &i64, NULL) && i64 == maxExact);
-	Test_assert(test, "I64_fromDouble",      !I64_fromDouble(9223372036854775808.0, &i64, NULL));
+
+	Error err = Error_none();
+
+	Test_assert(
+		test, "I64_fromDouble",
+		!I64_fromDouble(9223372036854775808.0, &i64, &err) &&
+		err.paramValue0 == U64_fromF64Bits(9223372036854775808.0)
+	);
+
 	Test_assert(test, "I64_fromDouble",      !I64_fromDouble(F64_fromU64Bits(nanBitsd), &i64, NULL));
 }
 

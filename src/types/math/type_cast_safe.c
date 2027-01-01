@@ -76,7 +76,7 @@ clean:                                                                          
 	if(v >= ((floatType)type##_MAX + 1))                                                                        \
 		retError(clean, Error_overflow(0, toBits, (U64) type##_MAX, "CastFromUForF()::v out of bounds"));       \
 																												\
-	if(v != (type) v)                                                                                           \
+	if(v != (floatType) (type) v)                                                                               \
 		retError(clean, Error_notFound(0, 0, "CastFromUForF()::v isn't integral"));                             \
 																												\
 	*res = (type) v;                                                                                            \
@@ -85,19 +85,17 @@ clean:                                                                          
 
 #define CastFromIForF(type, castType, toBits, floatType)                                                        \
 	CastFromUForF(type, toBits, floatType,                                                                      \
-		if(v < type##_MIN)                                                                                      \
+		if(v < (floatType) type##_MIN)                                                                          \
 			retError(clean, Error_underflow(                                                                    \
 				0, toBits, (castType) type##_MIN, "CastFromIForF()::v is out of bounds"                         \
 			));                                                                                                 \
 	)
 
 #define CastFromF(type)                                                                                         \
-	const void *vptr = &v;                                                                                      \
-	CastFromIForF(type, type, *(const U32*)vptr, F32)
+	CastFromIForF(type, type, U32_fromF32Bits(v), F32)
 
 #define CastFromD(type)                                                                                         \
-	const void *vptr = &v;                                                                                      \
-	CastFromIForF(type, type, *(const U64*)vptr, F64)
+	CastFromIForF(type, type, U64_fromF64Bits(v), F64)
 
 #define ITOF(T, TUint)                                                                                          \
 Bool T##_fromUInt(U64 v, T *res, Error *e_rr){                                                                  \
