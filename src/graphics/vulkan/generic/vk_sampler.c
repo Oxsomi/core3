@@ -25,6 +25,7 @@
 #include "graphics/generic/instance.h"
 #include "graphics/vulkan/vk_device.h"
 #include "graphics/vulkan/vk_instance.h"
+#include "types/container/string.h"
 
 void VK_WRAP_FUNC(Sampler_free)(Sampler *sampler) {
 
@@ -60,6 +61,8 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSampler)(
 ) {
 
 	Bool s_uccess = true;
+	const Allocator *alloc = GraphicsDeviceRef_getAlloc(dev);
+	CharString temp = CharString_createNull();
 
 	const GraphicsDevice *device = GraphicsDeviceRef_ptr(dev);
 	const VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
@@ -102,10 +105,13 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSampler)(
 
 	if((device->flags & EGraphicsDeviceFlags_IsDebug) && name && CharString_length(*name) && instanceExt->debugSetName) {
 
+		if(!CharString_isNullTerminated(*name))
+			gotoIfError3(clean, CharString_createCopy(*name, alloc, &temp, e_rr));
+
 		const VkDebugUtilsObjectNameInfoEXT debugName = (VkDebugUtilsObjectNameInfoEXT) {
 			.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
 			.objectType = VK_OBJECT_TYPE_SAMPLER,
-			.pObjectName = name->ptr,
+			.pObjectName = temp.ptr ? temp.ptr : name->ptr,
 			.objectHandle = (U64) *samplerExt
 		};
 
@@ -113,5 +119,6 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSampler)(
 	}
 
 clean:
+	CharString_free(&temp, alloc);
 	return s_uccess;
 }

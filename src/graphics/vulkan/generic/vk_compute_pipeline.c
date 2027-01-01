@@ -43,6 +43,8 @@ Bool createShaderModule(
 	Error *e_rr
 );
 
+const C8 *VkPipeline_spirvEntrypoint(Buffer spirv, CharString preferred, U32 executionModel);
+
 TList(VkComputePipelineCreateInfo);
 TListImpl(VkComputePipelineCreateInfo);
 
@@ -68,11 +70,10 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineCompute)(
 	CharString entryCopy = CharString_createNull();
 
 	//Pick the SPIR-V entrypoint to bind.
-	//Unlike DXIL, a SPIR-V module keeps its original entrypoint name, so use the caller's entryName (e.g. "mainSingle").
-	//Fall back to "main" only when none was given.
-	//vkCreateComputePipelines enforces validity: it fails if pName isn't an OpEntryPoint in the module.
+	//Unlike DXIL, a SPIR-V module keeps its original entrypoint name, so use the caller's entryName when given,
+	// or resolve OpEntryPoint (SpvExecutionModelGLCompute = 5) from the SPIR-V module, falling back to "main".
 
-	const C8 *entryPoint = "main";
+	const C8 *entryPoint = NULL;
 
 	if(entryName && CharString_length(*entryName)) {
 
@@ -81,6 +82,10 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineCompute)(
 
 		entryPoint = entryCopy.ptr ? entryCopy.ptr : entryName->ptr;
 	}
+
+	else entryPoint = VkPipeline_spirvEntrypoint(
+		buf->binaries[EGfxBinaryType_SPIRV], entry ? entry->name : CharString_createNull(), 5
+	);
 
 	gotoIfError3(clean, createShaderModule(
 		buf->binaries[EGfxBinaryType_SPIRV],

@@ -39,7 +39,7 @@ void DX_WRAP_FUNC(UnifiedTexture_free)(TextureRef *textureRef) {
 
 	for(U8 i = 0; i < utex.images; ++i) {
 
-		const DxUnifiedTexture *image = TextureRef_getImgExtT(textureRef, Dx, 0, i);
+		DxUnifiedTexture *image = TextureRef_getImgExtT(textureRef, Dx, 0, i);
 
 		if (
 			image->image && (
@@ -47,6 +47,11 @@ void DX_WRAP_FUNC(UnifiedTexture_free)(TextureRef *textureRef) {
 			(utex.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
 		))
 			image->image->lpVtbl->Release(image->image);
+
+		image->image = NULL;
+		image->lastAccess = D3D12_BARRIER_ACCESS_NO_ACCESS;
+		image->lastLayout = D3D12_BARRIER_LAYOUT_COMMON;
+		image->lastSync = D3D12_BARRIER_SYNC_NONE;
 	}
 }
 

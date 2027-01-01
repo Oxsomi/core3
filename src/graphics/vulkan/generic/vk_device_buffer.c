@@ -31,6 +31,7 @@
 #include "graphics/generic/device_internal.h"
 #include "graphics/generic/instance.h"
 #include "types/base/buffer_base.h"
+#include "types/container/string.h"
 #include "types/base/mathi.h"
 #include "types/base/constants.h"
 
@@ -105,6 +106,8 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 ) {
 
 	Bool s_uccess = true;
+	const Allocator *alloc = GraphicsDeviceRef_getAlloc(dev);
+	CharString temp = CharString_createNull();
 
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(dev);
 	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(device, Vk);
@@ -282,10 +285,13 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 
 	if((device->flags & EGraphicsDeviceFlags_IsDebug) && name && CharString_length(*name) && instanceExt->debugSetName) {
 
+		if(!CharString_isNullTerminated(*name))
+			gotoIfError3(clean, CharString_createCopy(*name, alloc, &temp, e_rr));
+
 		VkDebugUtilsObjectNameInfoEXT debugName = (VkDebugUtilsObjectNameInfoEXT) {
 			.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
 			.objectType = VK_OBJECT_TYPE_BUFFER,
-			.pObjectName = name->ptr,
+			.pObjectName = temp.ptr ? temp.ptr : name->ptr,
 			.objectHandle = (U64) bufExt->buffer
 		};
 
@@ -299,6 +305,7 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createBuffer)(
 	));
 
 clean:
+	CharString_free(&temp, alloc);
 	return s_uccess;
 }
 
