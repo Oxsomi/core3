@@ -101,11 +101,46 @@ void Test_rangeStream(Test *t) {
 		Test_assert(t, "Length", str->size == 32);
 		Test_assert(t, "Inside the length", str->read(str, 31, 1, Buffer_createRef(out, 1), t->alloc, &t->err));
 		Test_assert(t, "Past the length refused", !str->read(str, 32, 1, Buffer_createRef(out, 1), t->alloc, NULL));
+		out[0] = 0xAA;
+		Test_assert(t, "Zero-length read at EOF stays in window",
+			str->read(str, 32, 0, Buffer_createRef(out, 1), t->alloc, &t->err) && out[0] == 0xAA
+		);
+
+		Test_assert(t, "Const buffer read refused", !str->read(str, 0, 1, Buffer_createRefConst(out, 1), t->alloc, NULL));
 
 		RefPtr_dec(&range);
 	}
 
 	else Test_assert(t, "Create with length", false);
+
+	const RefPtrType smallType = Stream_inheritType(t->alloc, 0);
+	Test_assert(t, "Undersized range type refused", !Stream_createRange(source, 0, 16, &smallType, &range, NULL));
+	RefPtr_dec(&range);
+
+	StreamRef *grow = NULL;
+	StreamCursor cur = (StreamCursor) { 0 };
+	U8 grown[6] = { 0 };
+
+	if(Test_assert(t, "Grow create", MemoryStream_create(2, EMemoryStreamFlags_WriteResize, &memType, &grow, &t->err))) {
+		OxStream *gs = RefPtr_data(grow, OxStream);
+		const U8 init[2] = { 0x11, 0x22 }, extra[4] = { 0x33, 0x44, 0x55, 0x66 }, fresh = 0x77;
+		Test_assert(t, "Grow init", gs->write(gs, 0, 2, Buffer_createRefConst(init, 2), t->alloc, &t->err));
+
+		if(Test_assert(t, "Cursor", StreamCursor_create(grow, 32 * KIBI, false, t->alloc, &cur, &t->err))) {
+			Buffer g2 = Buffer_createRef(grown, 2), g6 = Buffer_createRef(grown, 6);
+			Test_assert(t, "Initial read", StreamCursor_read(&cur, g2, 0, 0, 2, false, t->alloc, &t->err));
+			Test_assert(t, "Append bytes", gs->write(gs, 2, 4, Buffer_createRefConst(extra, 4), t->alloc, &t->err));
+			Test_assert(t, "Read grown", StreamCursor_read(&cur, g6, 0, 0, 6, false, t->alloc, &t->err));
+			Test_assert(t, "Grown intact", grown[2] == 0x33 && grown[5] == 0x66);
+			Test_assert(t, "Overwrite 0", gs->write(gs, 0, 1, Buffer_createRefConst(&fresh, 1), t->alloc, &t->err));
+			Test_assert(t, "BypassCache", StreamCursor_read(&cur, Buffer_createNull(), 0, 0, 1, true, t->alloc, &t->err));
+			Test_assert(t, "Reloaded", cur.cacheData.ptr[0] == 0x77);
+			Test_assert(t, "Resize >48b", !StreamCursor_resize(&cur, (U64) 1 << 48, true, t->alloc, NULL) && cur.cacheData.ptr);
+			StreamCursor_close(&cur, t->alloc);
+		}
+
+		RefPtr_dec(&grow);
+	}
 
 	Test_assert(t, "Offset past the end refused", !Stream_createRange(source, 257, 0, &rangeType, &range, NULL));
 	Test_assert(t, "Length past the end refused", !Stream_createRange(source, 200, 57, &rangeType, &range, NULL));

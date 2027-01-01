@@ -668,6 +668,29 @@ void Test_encryptionStream(Test *t) {
 			Test_assert(t, "64 KiB chunks accepted", EncryptionStream_create(
 				backing, 0, encTestKey, root, 64 * KIBI, 0, &type, &encrypted, &t->err
 			));
+
+			StreamCursor cur = (StreamCursor) { 0 };
+			Buffer kept = Buffer_createNull();
+
+			const Bool curOk = encrypted && StreamCursor_create(encrypted, 64 * KIBI, true, t->alloc, &cur, &t->err);
+
+			if(Test_assert(t, "Enc cursor", curOk)) {
+				const U8 secret[16] = "TOPSECRETPLAIN!";
+				Buffer secBuf = Buffer_createRefConst(secret, 16);
+				Test_assert(t, "Write secret", StreamCursor_write(&cur, secBuf, 0, 0, 16, false, t->alloc, &t->err));
+
+				if(Test_assert(t, "Keep cache", StreamCursor_closeAndKeepCache(&cur, t->alloc, &kept, &t->err)) && kept.ptr) {
+					U8 orAll = 0;
+
+					for(U32 j = 0; j < 16; ++j)
+						orAll |= kept.ptr[j];
+
+					Test_assert(t, "Kept cache wiped", !orAll);
+				}
+
+				StreamCursor_close(&cur, t->alloc);
+				Buffer_free(&kept, t->alloc);
+			}
 		}
 
 		RefPtr_dec(&encrypted);
