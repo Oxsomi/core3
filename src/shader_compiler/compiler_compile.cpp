@@ -71,9 +71,11 @@ Bool Compiler_compile(
 	Error *e_rr
 ) {
 
-	CompilerInterfaces *interfaces = (CompilerInterfaces*) comp->interfaces;
+	CompilerInterfaces *interfaces = NULL;
 
 	Bool s_uccess = true;
+	Bool touchedResult = false;
+	Bool requiresLink = false;
 	IDxcResult *dxcResult = NULL;
 	IDxcBlobUtf8 *error = NULL;
 	IDxcBlob *resultBlob = NULL;
@@ -85,12 +87,18 @@ Bool Compiler_compile(
 	CharString tmpFile = CharString_createNull();
 	ListCharString stringsUTF8 = ListCharString{};        //One day, Microsoft will fix their stuff, I hope.
 
-	Bool requiresLink = toCompile->uniforms.length || (settings->isLib && settings->containsGfxOrComp);
-
 	Compiler_defineStrings;
 
-	if(!interfaces->utils || !result)
-		retError(clean, Error_alreadyDefined(!interfaces->utils ? 0 : 2, "Compiler_compile()::comp is required"));
+	if(!comp || !settings || !toCompile || !alloc || !result)
+		retError(clean, Error_nullPointer(
+			!comp ? 0 : (!settings ? 1 : (!toCompile ? 2 : (!alloc ? 3 : 4))),
+			"Compiler_compile()::comp, settings, toCompile, alloc and result are required"
+		));
+
+	interfaces = (CompilerInterfaces*) comp->interfaces;
+
+	if(!interfaces->utils)
+		retError(clean, Error_invalidParameter(0, 0, "Compiler_compile()::comp is uninitialized"));
 
 	if(!CharString_length(settings->string))
 		retError(clean, Error_invalidParameter(1, 0, "Compiler_compile()::settings->string is required"));
@@ -98,8 +106,10 @@ Bool Compiler_compile(
 	if(toCompile->defines.length & 1)
 		retError(clean, Error_invalidParameter(2, 0, "Compiler_compile()::toCompile->defines.length should be aligned to 2"));
 
-	if(settings->outputType >= EGfxBinaryType_Count || settings->format >= ECompilerFormat_Count)
+	if((U32) settings->outputType >= EGfxBinaryType_Count || (U32) settings->format >= ECompilerFormat_Count)
 		retError(clean, Error_invalidParameter(1, 0, "Compiler_compile()::settings contains invalid format or outputType"));
+
+	requiresLink = toCompile->uniforms.length || (settings->isLib && settings->containsGfxOrComp);
 
 	gotoIfError3(clean, Compiler_setupIncludePaths(&stringsUTF8, settings, alloc, e_rr));
 
@@ -107,6 +117,7 @@ Bool Compiler_compile(
 
 		Compiler_resetIncludeHandler(interfaces->includeHandler);        //Ensure we don't reuse stale caches
 
+		touchedResult = true;
 		result->isSuccess = false;
 
 		U32 lastExtension = 0;
@@ -230,9 +241,12 @@ Bool Compiler_compile(
 				));
 
 			if (
-				listExtensions &&
-				toCompile->stageType >= EGfxPipelineStage_RtStartExt &&
-				toCompile->stageType <= EGfxPipelineStage_RtEndExt
+				listExtensions && (
+					settings->isRt || (
+						toCompile->stageType >= EGfxPipelineStage_RtStartExt &&
+						toCompile->stageType <= EGfxPipelineStage_RtEndExt
+					)
+				)
 			)
 				gotoIfError3(clean, Compiler_registerArgCStr(
 					&stringsUTF8, "-fspv-extension=SPV_KHR_ray_tracing", alloc, e_rr
@@ -605,7 +619,7 @@ Bool Compiler_compile(
 
 clean:
 
-	if(!s_uccess && result)
+	if(!s_uccess && touchedResult)
 		CompileResult_free(result, alloc);
 
 	if(resultBlob)

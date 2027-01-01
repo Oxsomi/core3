@@ -263,6 +263,40 @@ clean:
 
 	Test_assert(t, "reflect produced no error", s_uccess);
 
+	//Compiler_compile: reject NULL/uninitialized inputs without dereferencing, and pass SPV_KHR_ray_tracing
+	// when settings->isRt is set on a library compile (stageType == EGfxPipelineStage_Count).
+
+	if (created) {
+
+		Compiler uninit = (Compiler) { 0 };
+		CompilerSettings rtSet = (CompilerSettings) {
+			.string = CharString_createRefCStrConst("struct P { float x; }; [shader(\"miss\")] void m(inout P p) { p.x = 1; }"),
+			.outputType = EGfxBinaryType_SPIRV,
+			.isLib = true,
+			.isRt = true
+		};
+		SHBinaryIdentifier rtId = (SHBinaryIdentifier) {
+			.stageType = EGfxPipelineStage_Count,
+			.shaderVersion = (6 << 8) | 5
+		};
+		CompileResult cr = (CompileResult) { 0 };
+
+		Test_assert(t, "compile rejects NULL/uninit",
+			!Compiler_compile(NULL, &rtSet, &rtId, alloc, &cr, NULL) &&
+			!Compiler_compile(&comp, NULL, &rtId, alloc, &cr, NULL) &&
+			!Compiler_compile(&comp, &rtSet, NULL, alloc, &cr, NULL) &&
+			!Compiler_compile(&comp, &rtSet, &rtId, NULL, &cr, NULL) &&
+			!Compiler_compile(&comp, &rtSet, &rtId, alloc, NULL, NULL) &&
+			!Compiler_compile(&uninit, &rtSet, &rtId, alloc, &cr, NULL)
+		);
+
+		Test_assert(t, "compile RT lib SPIR-V passes SPV_KHR_ray_tracing",
+			Compiler_compile(&comp, &rtSet, &rtId, alloc, &cr, e_rr) && cr.isSuccess && Buffer_length(cr.binary) > 0
+		);
+
+		CompileResult_free(&cr, alloc);
+	}
+
 	SRFile_free(&reflection, alloc);
 	SRFile_free(&roundTrip, alloc);
 	RefPtr_dec(&stream);
