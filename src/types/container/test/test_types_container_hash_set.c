@@ -29,6 +29,7 @@
 #include "types/container/hash_set_impl.h"
 #include "types/container/list_impl.h"
 #include "types/container/list_basic_types.h"
+#include "types/container/ref_ptr.h"
 #include "types/base/allocator.h"
 #include "types/base/mathi.h"
 
@@ -198,6 +199,27 @@ static U64 HashSetTest_wordKey(U64 i) {
 
 static Bool HashSetTest_sameEntry(KeyedEntry a, KeyedEntry b) {
 	return a.payload == b.payload && a.id == b.id && a.value == b.value;
+}
+
+typedef struct RefPtrPoisonParent { RefPtrType childType; } RefPtrPoisonParent;
+typedef struct RefPtrPoisonChild { RefPtr *parent; RefPtr **selfSlot; Bool *sawNull; } RefPtrPoisonChild;
+
+static Bool RefPtrPoison_alloc(void *p, U64 len, Buffer *out, Error *e_rr) {
+	return ((const Allocator*) p)->alloc(((const Allocator*) p)->ptr, len, out, e_rr);
+}
+
+static void RefPtrPoison_free(void *p, Buffer b) {
+	Buffer_setAllToU8(b, 0xDD, NULL);
+	((const Allocator*) p)->free(((const Allocator*) p)->ptr, b);
+}
+
+static void RefPtrPoison_freeParent(void *obj, const Allocator *a) { (void) obj; (void) a; }
+
+static void RefPtrPoison_freeChild(void *obj, const Allocator *a) {
+	(void) a;
+	RefPtrPoisonChild *c = (RefPtrPoisonChild*) obj;
+	*c->sawNull = !*c->selfSlot;
+	RefPtr_dec(&c->parent);
 }
 
 void Test_hashSet(Test *t) {
@@ -1015,5 +1037,29 @@ void Test_hashSet(Test *t) {
 		Test_assert(t, "Key set is consistent after the swap", HashSetTest_wordConsistent(&set));
 
 		HashSetWord_free(&set, alloc);
+	}
+
+	//RefPtr_dec must clear *pptr before calling free and snapshot RefPtrType before the destructor can free its owner.
+	{
+		const Allocator poison = { .ptr = (void*) alloc, .alloc = RefPtrPoison_alloc, .free = RefPtrPoison_free };
+		const RefPtrType pt = { 0x2001, RefPtrType_pack(sizeof(RefPtrPoisonParent), 8), &poison, RefPtrPoison_freeParent, 0 };
+		RefPtr *parent = NULL, *child = NULL;
+		Bool sawNull = false;
+
+		if(Test_assert(t, "RefPtr parent create", RefPtr_create(&pt, &parent, e_rr))) {
+			RefPtrPoisonParent *pd = RefPtr_data(parent, RefPtrPoisonParent);
+			pd->childType = (RefPtrType) {
+				0x2002, RefPtrType_pack(sizeof(RefPtrPoisonChild), 64), &poison, RefPtrPoison_freeChild, 0
+			};
+
+			if(Test_assert(t, "RefPtr child create", RefPtr_create(&pd->childType, &child, e_rr))) {
+				RefPtr_inc(parent);
+				*RefPtr_data(child, RefPtrPoisonChild) = (RefPtrPoisonChild) { parent, &child, &sawNull };
+			}
+
+			RefPtr_dec(&parent);
+			RefPtr_dec(&child);
+			Test_assert(t, "RefPtr_dec safe when destructor frees RefPtrType owner", !parent && !child && sawNull);
+		}
 	}
 }

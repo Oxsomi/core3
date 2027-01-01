@@ -83,29 +83,36 @@ void RefPtr_dec(RefPtr **pptr) {
 		return;
 
 	RefPtr *ptr = *pptr;
+	*pptr = NULL;
 
 	if(!AtomicI64_dec(&ptr->refCount)) {
 
+		const RefPtrType *type = ptr->refPtrType;
+		const Allocator *alloc = type->alloc;
+		const U64 length = sizeof(*ptr) + RefPtrType_length(type);
+		const U64 alignment = RefPtrType_alignment(type);
+		ObjectFreeInvoke freeInvoke = type->freeInvoke;
+		ObjectFreeFunc freeFunc = type->free;
+
 		//freeInvoke first: a wrapper registers that one precisely because its own callback can't carry the
 		// Allocator type (see ObjectFreeInvoke).
+		//Snapshot the RefPtrType fields before invoking the destructor, because a child's free callback may
+		// release the parent object that embeds this RefPtrType.
 
-		if(ptr->refPtrType->freeInvoke)
-			ptr->refPtrType->freeInvoke(RefPtr_data(ptr, void), ptr->refPtrType->alloc);
+		if(freeInvoke)
+			freeInvoke(RefPtr_data(ptr, void), alloc);
 
-		else if(ptr->refPtrType->free)
-			ptr->refPtrType->free(RefPtr_data(ptr, void), ptr->refPtrType->alloc);
+		else if(freeFunc)
+			freeFunc(RefPtr_data(ptr, void), alloc);
 
-		const RefPtrType *type = ptr->refPtrType;
-		Buffer orig = Buffer_createManagedPtr(ptr, sizeof(*ptr) + RefPtrType_length(type));
+		Buffer orig = Buffer_createManagedPtr(ptr, length);
 
 		//The Buffer that carried the aligned bit went away when only the pointer was kept, so it has to be put
 		// back before freeing, or Buffer_free hands the allocator the payload instead of the real base.
 
-		if(RefPtrType_alignment(type) > BUFFER_DEFAULT_ALIGNMENT)
+		if(alignment > BUFFER_DEFAULT_ALIGNMENT)
 			Buffer_markAligned(&orig);
 
-		Buffer_free(&orig, type->alloc);
+		Buffer_free(&orig, alloc);
 	}
-
-	*pptr = NULL;
 }
