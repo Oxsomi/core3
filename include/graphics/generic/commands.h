@@ -86,6 +86,17 @@ Bool CommandListRef_copyBuffer(
 	CommandListRef *commandList, DeviceBufferRef *src, DeviceBufferRef *dst, CopyBufferRegion region, Error *e_rr
 );
 
+//Fills disjoint byte ranges of a ShaderWrite buffer with a 32-bit value (multiples of 4, a zero length means the rest).
+//Needs a bound heap with maxPushDescriptors >= 1, no render pass, and transitions the whole buffer for the scope.
+//The fills (1 slot) and rotated copies (2 slots) taken from one heap stay within its maxPushDescriptors per command list
+// and per submit.
+
+TList(FillBufferRange);
+
+Bool CommandListRef_fillBuffer(
+	CommandListRef *commandList, DeviceBufferRef *buffer, ListFillBufferRange ranges, U32 value, Error *e_rr
+);
+
 //Draw calls and dispatches
 
 TList(Transition);

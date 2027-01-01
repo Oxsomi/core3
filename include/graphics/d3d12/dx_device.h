@@ -72,6 +72,7 @@ typedef struct DxCommandQueue {
 typedef enum ECPUDescriptorHeapType {
 	ECPUDescriptorHeapType_DSV,               //Depth stencils
 	ECPUDescriptorHeapType_RTV,               //Render targets
+	ECPUDescriptorHeapType_UAV,
 	ECPUDescriptorHeapType_Count
 } ECPUDescriptorHeapType;
 

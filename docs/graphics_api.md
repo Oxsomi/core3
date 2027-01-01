@@ -1924,7 +1924,7 @@ A region can ask for the copied pixels to land rotated, with `outputRotation` se
 
 Neither API's image copy can express a rotation, so a rotated region is replayed as a dispatch of the device's own copy shader rather than as a transfer. That changes what the command needs:
 
-- A descriptor heap with `maxPushDescriptors >= 2` has to be bound in the scope (`CommandListRef_bindDescriptorHeap`): the replay's two transient descriptors come from that heap's push ring, and the runtime deliberately never binds a heap of its own choosing, because a hidden `SetDescriptorHeaps` is heavy (it can drain the GPU on NV). Vulkan needs no heap, but recording is refused on both backends so a command list that records on one records on the other. A bindless app does not need a heap of its own for this: the device's heap reserves a ring (`OXC3_MAX_PUSH_DESCRIPTORS * 64` per frame in flight, also when the device was created from a user supplied bindless layout), so binding `Device::defaultHeap()` explicitly serves the copy, and a scope already running bindless work has that heap current anyway, making the bind free.
+- A descriptor heap with `maxPushDescriptors >= 2` has to be bound in the scope (`CommandListRef_bindDescriptorHeap`): the replay's two transient descriptors come from that heap's push ring, and the runtime deliberately never binds a heap of its own choosing, because a hidden `SetDescriptorHeaps` is heavy (it can drain the GPU on NV). Vulkan needs no heap, but recording is refused on both backends so a command list that records on one records on the other. A bindless app does not need a heap of its own for this: the device's heap reserves a ring (`OXC3_MAX_PUSH_DESCRIPTORS * 64` per frame in flight, also when the device was created from a user supplied bindless layout), so binding `Device::defaultHeap()` explicitly serves the copy, and a scope already running bindless work has that heap current anyway, making the bind free. A rotated copy is also refused once the earlier fills and rotated copies the command list took from the bound heap have used its `maxPushDescriptors`.
 
 The same heap can also hold **bindful descriptor tables**: `GraphicsDeviceRef_create` takes an optional `reservedDescriptors` (a `DescriptorHeapInfo`), extra capacity added on top of what the bindless set consumes, `maxDescriptorTables` included since the default table takes the one the heap starts with. A bindful table created from `Device::defaultHeap()` then lives beside the bindless set, so interleaving bindful and bindless work never switches heaps at all.
 
@@ -1958,6 +1958,30 @@ gotoIfError3(clean, CommandListRef_copyBuffer(
 ```
 
 src and dst must be different buffers of the command list's device: the command transitions the whole of src for a copy read and the whole of dst for a copy write, and a scope holds one transition per resource, so neither can be used for anything else in that scope (copy within one buffer by way of a second). Acceleration structure buffers are refused; they are compacted or rebuilt, not copied. Like every copy it is refused in a predicated scope.
+
+### fillBuffer
+
+Write the same 32-bit value to one or more byte ranges of a buffer. The buffer must belong to the command list's device and have `ShaderWrite` so D3D12 can create an unordered access view. Both bindful and bindless devices support fills. Record fills outside render passes. Acceleration structure buffers and predicated scopes are excluded.
+
+Offsets and lengths must be multiples of four. A length of zero selects the remaining bytes, so `{ 0, 0 }` fills the entire buffer. Each range must be nonempty and fit in the buffer. Pass the ranges in any order. The recorder sorts a copy and rejects overlaps. Adjacent ranges are valid.
+
+The scope needs a bound descriptor heap with `maxPushDescriptors` of at least 1 (`defaultHeap()` on a bindless device), like a rotated `copyImage`; a fill without one is refused on every backend. A fill is also refused once the earlier fills and rotated copies the command list took from the bound heap have used its maxPushDescriptors. The count is per heap, so slots taken from another heap bound in the same list do not count against this one. The lists of one submit are also added up per heap at submit. On D3D12 each fill takes one slot of that heap's push ring, however many ranges it has, and binding the heap the scope already uses costs no heap switch.
+
+```c
+const FillBufferRange spans[] = { { 64, 0 }, { 0, 16 } };
+ListFillBufferRange ranges = (ListFillBufferRange) { 0 };
+gotoIfError3(clean, ListFillBufferRange_createRefConst(spans, 2, &ranges, e_rr));
+gotoIfError3(clean, CommandListRef_bindDescriptorHeap(commandList, heap, e_rr));
+gotoIfError3(clean, CommandListRef_fillBuffer(commandList, buffer, ranges, 0x12345678, e_rr));
+```
+
+```cpp
+return scope.bindDescriptorHeap(device.defaultHeap(), e_rr) &&
+    scope.fillBuffer(buffer, { { 64, 0 }, { 0, 16 } }, 0x12345678, e_rr) &&
+    scope.fillBuffer(otherBuffer, 0, 0, 0, e_rr);
+```
+
+A single transition covers the buffer. Put other uses of that buffer in a separate scope. Vulkan records one `vkCmdFillBuffer` per range; D3D12 makes one raw view of the buffer and clears every range as a rectangle of it with `ClearUnorderedAccessViewUint`, up to 64 per call. Pull the result to update `cpuData`.
 
 ### setComputePipeline/setGraphicsPipeline/setRaytracingPipeline
 
@@ -2202,7 +2226,7 @@ All of them are written at once rather than one at a time, because a partial set
 **Textures** can be pushed too, but not as a root descriptor, because an address has nowhere to carry a format, a mip range or a swizzle. D3D12 gives the binding a single entry descriptor table instead and fills it at the work op; Vulkan writes an image descriptor through its native or emulated push path. That table needs a shader visible slot, and it has to come from a heap the CALLER put in play: a heap the runtime picked itself would need a `SetDescriptorHeaps` behind the caller's back, and that switch is heavy (it can drain the GPU on NV), which is the entire reason heap binds are explicit. So a heap carries a ring of its own for them, sized by `DescriptorHeapInfo::maxPushDescriptors`:
 
 - The slot comes from the bound DescriptorHeap (`bindDescriptorHeap`), or, only when the pipeline layout uses the runtime bindless set, from the device's own heap, since that pipeline binds the device heap for itself either way and the push adds no switch. Anything else is refused at the work op; there is no silent fallback.
-- `maxPushDescriptors` is **per frame in flight**, and every emission takes fresh slots rather than reusing them, because the earlier ones stay live until that frame retires. Size it for a frame's worth of texture pushes, not for a single bind. The device's own heap reserves `OXC3_MAX_PUSH_DESCRIPTORS * 64`. Exhausting it mid frame logs an error and wraps.
+- `maxPushDescriptors` is **per frame in flight**, and every emission takes fresh slots rather than reusing them, because the earlier ones stay live until that frame retires. Size it for a frame's worth of texture pushes, not for a single bind. The device's own heap reserves `OXC3_MAX_PUSH_DESCRIPTORS * 64`. A command list refuses a buffer fill or a rotated copyImage at record time (OutOfBounds, parameter 0) when the bound heap's maxPushDescriptors is already used up by the earlier fills (1 slot each) and rotated copy commands (2 slots each) that command list took from it. The command lists of one submit share each heap's window, and a list given twice takes its slots twice, so the submit adds them up per heap and refuses with OutOfBounds (parameter 1) when one heap's total exceeds its maxPushDescriptors; slots taken from different heaps never count against each other. Texture push descriptors take their slots from the same window but are not counted: a submit whose texture pushes, fills and rotated copies together need more than the window wraps it, which logs an error at execution.
 - The texture needs `EGraphicsResourceFlag_ShaderRead`, or `EGraphicsResourceFlag_ShaderWrite` when the binding writes, since that is what makes the backend give it `ALLOW_UNORDERED_ACCESS` / `VK_IMAGE_USAGE_STORAGE_BIT` at creation. Checked when the work op records.
 - The requirement is enforced on both Vulkan push paths too, so a layout that records on one backend records on both.
 
@@ -2272,6 +2296,7 @@ startScope		//Transitions resources
 	clearImages								//Keeps scope alive
     copyImageRegions						//Keeps scope alive
     copyBufferRegions						//Keeps scope alive
+    fillBuffer								//Keeps scope alive
 	setGraphicsPipeline
     setComputePipeline
     	dispatch(Indirect)					//Keeps scope alive
@@ -2299,7 +2324,7 @@ startScope		//Transitions resources
     endScope
 ```
 
-Because a scope hoists the transitions of operations such as clearImages, copyImages, copyBuffers, drawIndirect(Count), setPrimitiveBuffers it is impossible to use the same (sub)resource in the same scope for different usages (be it copy/shader write/read). If this is the case then a separate scope is needed. The exception is reading a buffer in several ways at once (vertex, index, indirect arguments, shader read, copy read, predicate), which is allowed; writes are never combined with another usage.
+Because a scope hoists the transitions of operations such as clearImages, copyImages, copyBuffers, fillBuffer, drawIndirect(Count), setPrimitiveBuffers it is impossible to use the same (sub)resource in the same scope for different usages (be it copy/shader write/read). If this is the case then a separate scope is needed. The exception is reading a buffer in several ways at once (vertex, index, indirect arguments, shader read, copy read, predicate), which is allowed; writes are never combined with another usage.
 
 A scope's barriers all run at its start, and none between the work inside it: its dispatches, draws and ray dispatches may run concurrently and in any order, on both APIs. Putting work in one scope is how a caller says it belongs together, so it is also how a caller lets it overlap. Anything that has to see another command's writes, or has to finish before another command writes what it reads, goes in a later scope. OxC3 can't check this: shaders reach resources through bindless handles, so it never sees which bytes a dispatch reads or writes. Two dispatches in one scope may write the same resource only where their writes can't collide (disjoint elements, or atomics where order doesn't matter).
 

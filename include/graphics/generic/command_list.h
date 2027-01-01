@@ -34,10 +34,20 @@
 	extern "C" {
 #endif
 
+//The push ring slots a command list's fills and rotated copies take from one descriptor heap at execution, with that
+// heap's maxPushDescriptors for the check at submit.
+
+typedef struct PushRingUse {
+	DescriptorHeapRef *heap;
+	U32 slots;
+	U32 maxPushDescriptors;
+} PushRingUse;
+
 TList(CommandOpInfo);
 TList(TransitionInternal);
 TList(AttachmentInfoInternal);
 TList(CommandScope);
+TList(PushRingUse);
 THashSet(CommandScope);                                //Keyed on scopeId
 
 typedef struct CommandList {
@@ -93,6 +103,14 @@ typedef struct CommandList {
 	U8 pushDescriptorCount;
 	U8 padding2[7];
 
+	//Push ring slots the fills and rotated copies recorded so far take at execution, per descriptor heap they came from:
+	// every heap has a ring of its own with maxPushDescriptors slots per frame in flight.
+	//The first heap is kept inline, so a list that uses one heap never allocates for it.
+	//Reset by CommandListRef_clear only, so begin(false) keeps them.
+
+	PushRingUse pushRingFirstHeap;
+	ListPushRingUse pushRingOtherHeaps;
+
 	//The (pipeline, table, heap) triple the last successful work op validation ran against.
 	//Bind state validation only depends on those identities, so as long as they match, re-validating is
 	// skipped: 5000 draws with nothing rebound between them pay the price once.
@@ -142,7 +160,7 @@ typedef struct CommandList {
 	ListTransitionInternal pendingTransitions;
 
 	ListDeviceResourceVersion activeSwapchains;        //Locks swapchain when it's first inserted
-	U8 padding5[56];
+	U8 padding5[16];
 
 } CommandList;
 
@@ -162,6 +180,10 @@ Bool GraphicsDeviceRef_createCommandList(
 	CommandListRef **commandList,
 	Error *e_rr
 );
+
+//The push ring slots this recording's fills and rotated copies take from the heap at execution, 0 if it took none.
+
+U32 CommandList_pushRingSlots(const CommandList *commandList, const DescriptorHeapRef *heap);
 
 #ifdef __cplusplus
 	}

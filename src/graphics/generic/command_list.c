@@ -45,6 +45,7 @@
 TListImpl(CommandOpInfo);
 TListImpl(TransitionInternal);
 TListImpl(CommandScope);
+TListImpl(PushRingUse);
 THashSetImplKeyField(CommandScope, U32, scopeId);
 TListImpl(Transition);
 TListImpl(CommandScopeDependency);
@@ -52,6 +53,7 @@ TListImpl(ClearImageCmd);
 TListImpl(AttachmentInfo);
 TListImpl(CopyImageRegion);
 TListImpl(CopyBufferRegion);
+TListImpl(FillBufferRange);
 
 //The reference is taken only for a resource that isn't tracked yet, so the lookup comes before the insert.
 
@@ -121,6 +123,7 @@ Bool CommandListRef_clear(CommandListRef *commandListRef, Error *e_rr) {
 	gotoIfError3(clean, ListCommandOpInfo_clear(&commandList->commandOps, e_rr));
 	gotoIfError3(clean, HashSetRefPtr_clear(&commandList->resources, e_rr));
 	gotoIfError3(clean, ListTransitionInternal_clear(&commandList->transitions, e_rr));
+	gotoIfError3(clean, ListPushRingUse_clear(&commandList->pushRingOtherHeaps, e_rr));
 	gotoIfError3(clean, HashSetCommandScope_clear(&commandList->activeScopes, e_rr));
 
 	gotoIfError3(clean, ListDeviceResourceVersion_clear(&commandList->activeSwapchains, e_rr));
@@ -129,6 +132,7 @@ Bool CommandListRef_clear(CommandListRef *commandListRef, Error *e_rr) {
 	// each frame counts only its own slots rather than accumulating across frames.
 
 	commandList->timingSlotCount = 0;
+	commandList->pushRingFirstHeap = (PushRingUse) { 0 };
 
 	commandList->next = 0;
 
@@ -327,6 +331,21 @@ Bool CommandList_updatesTLAS(const CommandList *commandList, TLASRef *tlas) {
 	return false;
 }
 
+U32 CommandList_pushRingSlots(const CommandList *commandList, const DescriptorHeapRef *heap) {
+
+	if(!commandList || !heap)
+		return 0;
+
+	if(commandList->pushRingFirstHeap.heap == heap)
+		return commandList->pushRingFirstHeap.slots;
+
+	for(U64 i = 0; i < commandList->pushRingOtherHeaps.length; ++i)
+		if(commandList->pushRingOtherHeaps.ptr[i].heap == heap)
+			return commandList->pushRingOtherHeaps.ptr[i].slots;
+
+	return 0;
+}
+
 Bool CommandList_append(CommandList *commandList, ECommandOp op, Buffer buf, U32 extraSkipStacktrace, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -357,6 +376,7 @@ Bool CommandList_append(CommandList *commandList, ECommandOp op, Buffer buf, U32
 			case ECommandOp_ClearImages:
 			case ECommandOp_CopyImage:
 			case ECommandOp_CopyBuffer:
+			case ECommandOp_FillBuffer:
 			case ECommandOp_UpdateBLASExt:
 			case ECommandOp_CompactBLASExt:
 			case ECommandOp_UpdateTLASExt:
@@ -431,6 +451,14 @@ Bool CommandListRef_transitionBuffer(
 	TransitionInternal *oldState = NULL;
 
 	if(CommandListRef_isBound(commandList, buffer, (ResourceRange) { .buffer = range }, &oldState)) {
+
+		//Same type transitions merge, so a second fill in one scope has to be refused here
+
+		if(type == ETransitionType_FillWrite && oldState->type == (U32) type)
+			retError(clean, Error_invalidOperation(
+				5, "CommandListRef_transitionBuffer()::buffer was used as a fill target in the same scope, "
+				"this is a write hazard and needs a separate scope to handle synchronization properly."
+			));
 
 		//Reads of one buffer combine into one state; KeepAlive adds nothing; a write or a NoCombine type is refused
 
@@ -1114,6 +1142,7 @@ void CommandList_free(void *cmdGeneric, const Allocator *alloc) {
 	HashSetCommandScope_free(&cmd->activeScopes, alloc);
 	ListTransitionInternal_free(&cmd->transitions, alloc);
 	ListTransitionInternal_free(&cmd->pendingTransitions, alloc);
+	ListPushRingUse_free(&cmd->pushRingOtherHeaps, alloc);
 	ListDeviceResourceVersion_free(&cmd->activeSwapchains, alloc);
 	Buffer_free(&cmd->data, alloc);
 

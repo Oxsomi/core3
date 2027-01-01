@@ -893,6 +893,18 @@ void VK_WRAP_FUNC(CommandList_process)(
 			break;
 		}
 
+		case ECommandOp_FillBuffer: {
+
+			const FillBufferCmd *fill = (const FillBufferCmd*) data;
+			const FillBufferRange *ranges = (const FillBufferRange*) (fill + 1);
+			const VkBuffer dst = DeviceBuffer_ext(DeviceBufferRef_ptr(fill->buffer), Vk)->buffer;
+
+			for(U32 i = 0; i < fill->rangeCount; ++i)
+				deviceExt->cmdFillBuffer(buffer, dst, ranges[i].offset, ranges[i].length, fill->value);
+
+			break;
+		}
+
 		//Dynamic rendering / direct rendering
 
 		case ECommandOp_StartRenderingExt: {
@@ -1763,6 +1775,14 @@ void VK_WRAP_FUNC(CommandList_process)(
 
 					if(transition.type == ETransitionType_CopyWrite) {
 						pipelineStage |= VK_PIPELINE_STAGE_2_COPY_BIT;
+						access |= VK_ACCESS_2_TRANSFER_WRITE_BIT;
+					}
+
+					//A fill is no copy, and the spec does not pin vkCmdFillBuffer to one transfer stage:
+					// ALL_TRANSFER is the union of them, so the barrier covers the fill whichever stage it lands under
+
+					if(transition.type == ETransitionType_FillWrite) {
+						pipelineStage |= VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
 						access |= VK_ACCESS_2_TRANSFER_WRITE_BIT;
 					}
 				}
