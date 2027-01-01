@@ -151,7 +151,14 @@ static void Test_streamedTail(
 }
 
 //A stream source the flag cannot honor, refused at create rather than accepted and quietly ignored.
-static void Test_streamRefusals(c::Test *t, gfx::Device &dev, c::StreamRef *source, c::U64 elemsSize) {
+static void Test_streamRefusals(
+	c::Test *t,
+	c::GraphicsDeviceRef *deviceRef,
+	gfx::Device &dev,
+	const c::RefPtrType &streamType,
+	c::StreamRef *source,
+	c::U64 elemsSize
+) {
 
 	//Refusals first, because both of them are the reason the flag exists rather than being a silent fallback.
 
@@ -173,6 +180,122 @@ static void Test_streamRefusals(c::Test *t, gfx::Device &dev, c::StreamRef *sour
 			c::EDeviceBufferUsage_None, c::EGraphicsResourceFlag_ShaderRead,
 			"Stream null", nullptr, elemsSize, refused, false, nullptr, nullptr
 		));
+	}
+
+	//Wrong RefPtr types and U64 overflow guards across buffer/texture markDirty and stream pull/create paths.
+
+	{
+		gfx::DeviceBuffer buf;
+		gfx::RenderTexture rt;
+		gfx::DeviceTexture dt;
+		oxc::Buffer pixels(*dev.alloc());
+		const c::CharString badName = gfx::name("Bad stream");
+
+		using namespace oxc::c;
+
+		Error *e_rr = &t->err;
+		DeviceBufferRef *badBuf = nullptr;
+		Error err = Error_none();
+
+		//Pass a StreamRef whose offset 0 is a function pointer rather than a GraphicsDeviceRef*.
+
+		Test_assert(t, "markDirtyBadBufType", !DeviceBufferRef_markDirty((c::RefPtr*) source, 0, 1, nullptr));
+		Test_assert(t, "markDirtyBadTexType", !DeviceTextureRef_markDirty((c::RefPtr*) source, 0, 0, 0, 1, 1, 1, nullptr));
+
+		const Bool bufOk = Test_assert(t, "refusalBufCreate", dev.createBuffer(
+			EDeviceBufferUsage_None, EGraphicsResourceFlag_CPUBacked, "Bad stream buf", 64, buf, nullptr, e_rr
+		));
+
+		if(bufOk) {
+			err = Error_none();
+
+			Test_assert(
+				t, "markDirtyCountWrap",
+				!DeviceBufferRef_markDirty(buf.handle(), 1, U64_MAX, &err) &&
+				err.genericError == EGenericError_OutOfBounds
+			);
+
+			err = Error_none();
+
+			Test_assert(
+				t, "createBufferBadStreamType",
+				!GraphicsDeviceRef_createBufferStream(
+					deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_ShaderRead, nullptr, &badName,
+					buf.handle(), 64, false, &badBuf, &err
+				) && err.genericError == EGenericError_InvalidParameter
+			);
+
+			err = Error_none();
+
+			Test_assert(
+				t, "pullBufBadStreamType",
+				!DeviceBufferRef_pullRegionStream(
+					buf.handle(), 0, 16, buf.handle(), 0, nullptr, nullptr, &err
+				) && err.genericError == EGenericError_InvalidParameter
+			);
+
+			err = Error_none();
+
+			Test_assert(
+				t, "pullLenWrap",
+				!DeviceBufferRef_pullRegion(buf.handle(), 1, U64_MAX, nullptr, nullptr, &err) &&
+				err.genericError == EGenericError_OutOfBounds
+			);
+
+			MemoryStreamRef *pullStream = nullptr;
+
+			const Bool wrapStreamOk = Test_assert(t, "pullWrapStream", MemoryStream_create(
+				64, EMemoryStreamFlags_IsWritable, &streamType, &pullStream, e_rr
+			));
+
+			if(wrapStreamOk) {
+				err = Error_none();
+
+				Test_assert(
+					t, "pullZeroLenStreamOffsetWrap",
+					!DeviceBufferRef_pullRegionStream(
+						buf.handle(), 0, 0, (StreamRef*) pullStream, U64_MAX, nullptr, nullptr, &err
+					) && err.genericError == EGenericError_Overflow
+				);
+
+				RefPtr_dec((c::RefPtr**) &pullStream);
+			}
+
+			const Bool rtOk = Test_assert(t, "pullRtCreate", dev.createRenderTexture(
+				4, 4, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None, "Bad stream rt", rt, EMSAASamples_Off,
+				nullptr, e_rr
+			));
+
+			if(rtOk) {
+				err = Error_none();
+
+				Test_assert(
+					t, "pullTexBadStreamType",
+					!TextureRef_pullRegionStream(
+						rt.handle(), 0, 0, 0, 4, 4, 1, 0, buf.handle(), 0, nullptr, nullptr, &err
+					) && err.genericError == EGenericError_InvalidParameter
+				);
+			}
+
+			const Bool dtOk = Test_assert(
+				t, "pullDtCreate",
+				pixels.createEmptyBytes(4 * 4 * 4, e_rr) && dev.createTexture(
+					ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 4, 4, 1,
+					"Bad stream dt", &pixels.handle(), dt, nullptr, e_rr
+				)
+			);
+
+			if(dtOk) {
+				err = Error_none();
+
+				Test_assert(
+					t, "pullDevTexBadStreamType",
+					!DeviceTextureRef_pullRegionStream(
+						dt.handle(), 0, 0, 0, 4, 4, 1, buf.handle(), 0, nullptr, nullptr, &err
+					) && err.genericError == EGenericError_InvalidParameter
+				);
+			}
+		}
 	}
 }
 
@@ -795,7 +918,7 @@ extern "C" void Test_graphicsBufferStream(oxc::c::Test *t, oxc::c::GraphicsDevic
 	)))
 		return;
 
-	Test_streamRefusals(t, dev, (c::StreamRef*) source, sizeof(elems));
+	Test_streamRefusals(t, deviceRef, dev, streamType, (c::StreamRef*) source, sizeof(elems));
 	gfxtest::OwnedSHFile file(dev.alloc());
 
 	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_structured.oiSH", file.list)) {
@@ -915,5 +1038,6 @@ extern "C" void Test_graphicsBufferStream(oxc::c::Test *t, oxc::c::GraphicsDevic
 	//The input above was created WITH keepSource, which is why its partial update worked at all.
 
 	Test_assert(t, "keptSourceSurvived", input.data()->cpuStream != nullptr);
+
 	Test_streamFanOutPolicy(t, fx);
 }

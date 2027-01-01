@@ -27,6 +27,7 @@
 #include "graphics/generic/device_texture.h"
 #include "graphics/generic/pipeline_structs.h"
 #include "types/container/buffer.h"
+#include "types/container/container_types.h"
 #include "types/container/ref_ptr.h"
 #include "types/container/texture_format.h"
 #include "types/container/string.h"
@@ -44,7 +45,7 @@ static inline U16 alignUp(U16 x, U16 alignment) {
 Bool DeviceTextureRef_markDirty(DeviceTextureRef *tex, U16 x, U16 y, U16 z, U16 w, U16 h, U16 l, Error *e_rr) {
 
 	Bool s_uccess = true;
-	const Allocator *alloc = tex ? GraphicsDeviceRef_getAlloc(DeviceTextureRef_ptr(tex)->base.resource.device) : NULL;
+	const Allocator *alloc = NULL;
 
 	DeviceTexture *texture = NULL;
 	GraphicsDevice *device = NULL;
@@ -56,6 +57,7 @@ Bool DeviceTextureRef_markDirty(DeviceTextureRef *tex, U16 x, U16 y, U16 z, U16 
 
 	texture = DeviceTextureRef_ptr(tex);
 	UnifiedTexture *utex = &texture->base;
+	alloc = GraphicsDeviceRef_getAlloc(utex->resource.device);
 
 	//Check range
 
@@ -415,10 +417,18 @@ static Bool DeviceTextureRef_queuePull(
 	if(!stream && !(texture->base.resource.flags & EGraphicsResourceFlag_CPUBacked))
 		retError(clean, Error_invalidOperation(0, "DeviceTextureRef_pullRegion() requires a CPUBacked texture"));
 
-	if(stream && !RefPtr_data(stream, OxStream)->write)
-		retError(clean, Error_invalidOperation(
-			1, "DeviceTextureRef_pullRegionStream()::stream is not writable"
-		));
+	if(stream) {
+
+		if(stream->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+			retError(clean, Error_invalidParameter(
+				7, 0, "DeviceTextureRef_pullRegionStream()::stream must be a Stream"
+			));
+
+		if(!RefPtr_data(stream, OxStream)->write)
+			retError(clean, Error_invalidOperation(
+				1, "DeviceTextureRef_pullRegionStream()::stream is not writable"
+			));
+	}
 
 	//Same region semantics as markDirty: zero means the rest of that axis and the region snaps outward
 	// to whole blocks for compressed formats, so pulling can refresh slightly more than was asked
