@@ -209,6 +209,14 @@ void Test_mathi(Test *test) {
 	Test_assert(test, "I32_safeDiv", I32_safeDiv(-9, 3) == -3);
 	Test_assert(test, "I32_safeDiv", I32_safeDiv(9, -3) == -3);
 	Test_assert(test, "I32_safeDiv", I32_safeDiv(9, 0) == 0);
+	{
+		volatile I32 min32 = I32_MIN, neg1 = -1, neg2 = -2, pos2 = 2;
+		Test_assert(test, "I32_safeDiv min/-1", I32_safeDiv(min32, neg1) == I32_MAX);
+		Test_assert(test, "I32_safeDiv min/0", I32_safeDiv(min32, 0) == 0);
+		Test_assert(test, "I32_safeDiv min/1", I32_safeDiv(min32, 1) == I32_MIN);
+		Test_assert(test, "I32_safeDiv min/-2", I32_safeDiv(min32, neg2) == 0x40000000);
+		Test_assert(test, "I32_safeDiv min/2", I32_safeDiv(min32, pos2) == -0x40000000);
+	}
 
 	//I64
 
@@ -230,6 +238,7 @@ void Test_mathi(Test *test) {
 
 	Test_assert(test, "I64_safeDiv", I64_safeDiv(100, 7) == 14);
 	Test_assert(test, "I64_safeDiv", I64_safeDiv(100, 0) == 0);
+	Test_assert(test, "I64_safeDiv min/-1", I64_safeDiv(I64_MIN, -1) == I64_MAX);
 
 	//I16
 
@@ -249,6 +258,7 @@ void Test_mathi(Test *test) {
 	Test_assert(test, "I16_abs I16_MIN", I16_abs(I16_MIN) == I16_MIN);
 	Test_assert(test, "I16_safeDiv", I16_safeDiv(100, 5) == 20);
 	Test_assert(test, "I16_safeDiv", I16_safeDiv(100, 0) == 0);
+	Test_assert(test, "I16_safeDiv min/-1", I16_safeDiv(I16_MIN, -1) == I16_MAX);
 
 	//I8
 
@@ -268,6 +278,7 @@ void Test_mathi(Test *test) {
 	Test_assert(test, "I8_abs I8_MIN", I8_abs(I8_MIN) == I8_MIN);
 	Test_assert(test, "I8_safeDiv", I8_safeDiv(100, 5) == 20);
 	Test_assert(test, "I8_safeDiv", I8_safeDiv(100, 0) == 0);
+	Test_assert(test, "I8_safeDiv min/-1", I8_safeDiv(I8_MIN, -1) == I8_MAX);
 
 	//Compare takes pointers to the values and is signed
 

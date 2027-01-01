@@ -60,7 +60,6 @@ static const U64 U64_EXP10[] = {
 //Uint
 
 //Exp10 and exp2 give (T)-1 for an exponent out of range or a power that doesn't fit the type.
-//SafeDiv gives 0 instead of dividing by zero.
 #define XINT_OP(T, TUint, TLimit, TSigned)                                                              \
 ARIT_OP(T);                                                                                             \
 static inline T T##_exp10(T v) {                                                                        \
@@ -72,8 +71,6 @@ static inline T T##_exp10(T v) {                                                
 static inline T T##_exp2(T v) {                                                                         \
 	return (TUint)v >= (T)(sizeof(T) * 8 - TSigned) ? (T)-1 : (T) ((U64)1 << v);                        \
 }                                                                                                       \
-																										\
-static inline T T##_safeDiv(T a, T b) { return b == 0 ? 0 : a / b; }                                    \
 																										\
 /* The arguments point at the values. */                                                                \
 static inline ECompareResult T##_compare(const void *a, const void *b, void *context) {                 \
@@ -91,6 +88,9 @@ static inline ECompareResult T##_compare(const void *a, const void *b, void *con
 
 #define UINT_OP(T)                                                                                      \
 XINT_OP(T, T, (U64)(T)-1, 0);                                                                           \
+																										\
+/* SafeDiv gives 0 instead of dividing by zero; unsigned division never overflows. */                   \
+static inline T T##_safeDiv(T a, T b) { return b == 0 ? 0 : a / b; }                                    \
 																										\
 static inline T T##_rol(T a, U8 bits) {                                                                 \
 	bits &= sizeof(T) * 8 - 1;                                                                          \
@@ -169,11 +169,18 @@ static inline U8 U8_bitScanReverse(U8 v) { return U64_bitScanReverse(v); }
 
 //Int
 
+//SafeDiv gives 0 for b == 0 and saturates T_MIN / -1 to T_MAX.
+//Signed division overflows at T_MIN / -1, which is undefined behavior.
+
 #define INT_IOP(T, TUint)                                                                            \
 XINT_OP(T, TUint, (U64)1 << (sizeof(T) * 8 - 1), 1);                                                 \
 static inline T T##_abs(T v) {                                                                       \
 	const TUint mask = (TUint)0 - ((TUint)v >> (sizeof(T) * 8 - 1));                                 \
 	return (T)(((TUint)v ^ mask) - mask);                                                            \
+}                                                                                                    \
+static inline T T##_safeDiv(T a, T b) {                                                              \
+	const TUint minVal = (TUint) 1 << (sizeof(T) * 8 - 1);                                           \
+	return b == 0 ? 0 : ((TUint) a == minVal && b == -1 ? (T) (minVal - 1) : a / b);                 \
 }
 
 INT_IOP(I64, U64);
