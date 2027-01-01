@@ -346,4 +346,28 @@ void Test_mathd(Test *test) {
 	Test_assert(test, "F64_isValid", F64_isValid(1));
 	Test_assert(test, "F64_isValid", !F64_isValid(0 / zero));
 	Test_assert(test, "F64_isValid", !F64_isValid(1 / zero));
+
+	//approxEq / approxEqRel infinities and NaN
+
+	const F64 inf64 = 1.0 / zero, nan64 = 0.0 / zero;
+	const F32 inf32 = (F32) inf64, nan32 = (F32) nan64;
+
+	Test_assert(test, "F32_approxEq inf", F32_approxEq(inf32, inf32, 1e-6f) && F32_approxEq(-inf32, -inf32, 1e-6f));
+	Test_assert(test, "F32_approxEq inf neg", !F32_approxEq(inf32, -inf32, 1e-6f) && !F32_approxEq(inf32, 0, 1e-6f));
+	Test_assert(test, "F32_approxEq nan/negeps", !F32_approxEq(nan32, nan32, 1e-6f) && !F32_approxEq(inf32, inf32, -1e-6f));
+	Test_assert(test, "F32_approxEqRel inf", F32_approxEqRel(inf32, inf32, 1e-6f) && !F32_approxEqRel(inf32, 0, 1e-6f));
+	Test_assert(
+		test, "F32_approxEqRel inf diff",
+		!F32_approxEqRel(inf32, -inf32, 1e-6f) && !F32_approxEqRel(nan32, nan32, 1e-6f) &&
+		!F32_approxEqRel(0, inf32, 1e-6f) && !F32_approxEqRel(inf32, inf32, -1e-6f)
+	);
+
+	Test_assert(test, "F64_approxEq inf", F64_approxEq(inf64, inf64, eps) && F64_approxEq(-inf64, -inf64, eps));
+	Test_assert(test, "F64_approxEq inf neg", !F64_approxEq(inf64, -inf64, eps) && !F64_approxEq(inf64, 0, eps));
+	Test_assert(test, "F64_approxEqRel inf", F64_approxEqRel(inf64, inf64, eps) && !F64_approxEqRel(inf64, 0, eps));
+	Test_assert(
+		test, "F64_approxEqRel inf diff",
+		!F64_approxEqRel(inf64, -inf64, eps) && !F64_approxEqRel(nan64, nan64, eps) &&
+		!F64_approxEqRel(0, inf64, eps) && !F64_approxEqRel(inf64, inf64, -eps)
+	);
 }

@@ -87,13 +87,17 @@ T T##_mod(T v, T mod);                                                          
 																										\
 static inline T T##_sign(T v) { return v < 0 ? -1.##suffix : (v > 0 ? 1.##suffix : 0.##suffix); }       \
 static inline T T##_signInc(T v) { return v < 0 ? -1.##suffix : 1.##suffix; }                           \
-static inline Bool T##_approxEq(T a, T b, T eps) { return T##_abs(a - b) <= eps; }                      \
+static inline Bool T##_approxEq(T a, T b, T eps) {                                                      \
+	return (a == b && eps >= 0) || T##_abs(a - b) <= eps;                                               \
+}                                                                                                       \
 																										\
 /* Same, but eps is scaled by magnitude so it keeps meaning the same number of ULP as values grow. */   \
 /* A fixed eps silently tightens: 1e-7f is already under one ULP of an F32 at 1.5, so comparing */      \
 /* results around PI against it is really demanding the two agree bit for bit. */                       \
 																										\
 static inline Bool T##_approxEqRel(T a, T b, T eps) {                                                   \
+	if(a == b) return eps >= 0;                                                                         \
+	if(!T##_isValid(a) || !T##_isValid(b)) return false;                                                \
 	const T scale = T##_max(1, T##_max(T##_abs(a), T##_abs(b)));                                        \
 	return T##_abs(a - b) <= eps * scale;                                                               \
 }

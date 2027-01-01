@@ -103,6 +103,19 @@ void Test_vec2i(Test *test) {
 	Test_assert(test, "I32x2_max",        !I32x2_neq2(I32x2_max(a, b),                                 I32x2_create2(3, 2)));
 	Test_assert(test, "I32x2_sign",       !I32x2_neq2(I32x2_sign(I32x2_create2(-3, 4)),                I32x2_create2(-1, 1)));
 	Test_assert(test, "I32x2_abs",        !I32x2_neq2(I32x2_abs(I32x2_create2(-3, 4)),                 I32x2_create2(3, 4)));
+	Test_assert(test, "I32x2_abs min",    I32x2_eq2(I32x2_abs(I32x2_create2(I32_MIN, -3)), I32x2_create2(I32_MIN, 3)));
+	Test_assert(test, "I32x2_neg min",    I32x2_eq2(I32x2_negate(I32x2_create2(I32_MIN, 1)), I32x2_create2(I32_MIN, -1)));
+	Test_assert(
+		test, "I32x2_add wrap",
+		I32x2_eq2(I32x2_add(I32x2_create2(I32_MAX, I32_MIN), I32x2_create2(1, -1)), I32x2_create2(I32_MIN, I32_MAX))
+	);
+
+	Test_assert(
+		test, "I32x2_mul wrap",
+		I32x2_eq2(I32x2_mul(I32x2_create2(I32_MIN, I32_MAX), I32x2_create2(-1, 2)), I32x2_create2(I32_MIN, -2))
+	);
+
+	Test_assert(test, "I32x2_reduce wrap", I32x2_reduce(I32x2_create2(I32_MAX, 1)) == I32_MIN);
 
 	//swapEndianness
 

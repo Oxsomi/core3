@@ -35,7 +35,7 @@
 // (e.g. the process is out of memory); the pool is reset before each fallback print.
 //32KiB fits a long message, its UTF16 conversion for the console and a symbolicated stack trace.
 
-static U8 Log_reservedMem[32768];
+static alignas(16) U8 Log_reservedMem[32768];
 static U64 Log_reservedOff = 0;
 static SpinLock Log_reservedLock = { 0 };
 
@@ -158,17 +158,24 @@ static Bool Error_printFormat(const Allocator *alloc, const Error *e_rr, CharStr
 
 	//TODO: Replace this with something less annoying.
 
+	const C8 *genericStr =
+		(U32) e_rr->genericError <= (U32) EGenericError_Stderr ? EGenericError_TO_STRING[e_rr->genericError] : "Unknown";
+
+	const U64 platformErrLen = CharString_length(platformErr);
+	const int platformErrLenInt = (int) (platformErrLen > (U64) I32_MAX ? (U64) I32_MAX : platformErrLen);
+
 	return CharString_format(
 		alloc, result,
 		NULL,
-		"%s (%s)\nsub id: %"PRIu32"X, param id: %"PRIu32", param0: %08X, param1: %08X.\nPlatform/std error: %.*s.",
-		e_rr->errorStr,
-		EGenericError_TO_STRING[e_rr->genericError],
+		"%s (%s)\nsub id: %"PRIu32"X, param id: %"PRIu32", param0: %08"PRIX64", param1: %08"PRIX64".\n"
+		"Platform/std error: %.*s.",
+		e_rr->errorStr ? e_rr->errorStr : "",
+		genericStr,
 		e_rr->errorSubId,
 		e_rr->paramId,
 		e_rr->paramValue0,
 		e_rr->paramValue1,
-		CharString_length(platformErr), platformErr.ptr
+		platformErrLenInt, platformErr.ptr ? platformErr.ptr : ""
 	);
 }
 
