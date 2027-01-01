@@ -289,14 +289,19 @@ static inline Bool F32x4_any2(F32x4 a) { return F32x4_reduce(F32x4_trunc2(F32x4_
 static inline F32x4 F32x4_epsilonDiff(F32x4 a, F32x4 b, F32 relEpsilon, F32 absEpsilon) {
 	return F32x4_max(F32x4_mul(F32x4_max(F32x4_abs(a), F32x4_abs(b)), F32x4_xxxx4(relEpsilon)), F32x4_xxxx4(absEpsilon));
 }
+
+//Exact equality catches matching infinities (+Inf/+Inf, -Inf/-Inf), while requiring a finite diff rejects
+// (+Inf, -Inf) and (+Inf, finite) where epsilonDiff itself saturates to +Inf.
 static inline F32x4 F32x4_eqApproxAdv(F32x4 a, F32x4 b, F32 relEpsilon, F32 absEpsilon) {
-	F32x4 eps = F32x4_epsilonDiff(a, b, relEpsilon, absEpsilon);
-	return F32x4_leq(F32x4_abs(F32x4_sub(a, b)), eps);
+	const F32x4 exact = F32x4_eqExact(a, b);
+	const F32x4 diff = F32x4_abs(F32x4_sub(a, b));
+	const F32x4 eps = F32x4_epsilonDiff(a, b, relEpsilon, absEpsilon);
+	const F32x4 finiteDiff = F32x4_leq(diff, F32x4_xxxx4(F32_MAX));
+	return F32x4_max(exact, F32x4_mul(finiteDiff, F32x4_leq(diff, eps)));
 }
 
 static inline F32x4 F32x4_neqApproxAdv(F32x4 a, F32x4 b, F32 relEpsilon, F32 absEpsilon) {
-	F32x4 eps = F32x4_epsilonDiff(a, b, relEpsilon, absEpsilon);
-	return F32x4_gt(F32x4_abs(F32x4_sub(a, b)), eps);
+	return F32x4_sub(F32x4_one(), F32x4_eqApproxAdv(a, b, relEpsilon, absEpsilon));
 }
 
 static inline F32x4 F32x4_eqApprox(F32x4 a, F32x4 b) { return F32x4_eqApproxAdv(a, b, 1e-5f, 1e-6f); }
