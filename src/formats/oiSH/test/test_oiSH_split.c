@@ -218,6 +218,15 @@ void Test_SHFileSplitMissingTypeRejected(Test *t) {
 
 	Test_assert(t, "no DXIL to split off", !SHFile_split(&sh, EGfxBinaryType_DXIL, t->alloc, &out, NULL));
 
+	SHFile live = (SHFile) { 0 };
+	Test_assert(t, "create live", Test_SHFileCreate(t, &live));
+	SHBinaryInfo liveBin = makeBinaryInfo(EGfxPipelineStage_Compute, "cs", false);
+	Test_assert(t, "live addBin", SHFile_addBinary(&live, &liveBin, t->alloc, &t->err));
+	Test_assert(t, "non-empty split output refused without clobbering",
+		!SHFile_split(&sh, EGfxBinaryType_SPIRV, t->alloc, &live, NULL) && live.binaries.length == 1
+	);
+
+	SHFile_free(&live, t->alloc);
 	SHFile_free(&sh, t->alloc);
 }
 

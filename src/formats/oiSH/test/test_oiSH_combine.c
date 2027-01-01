@@ -574,6 +574,53 @@ void Test_SHFileCombineConflictingBinaryContents(Test *t) {
 	Test_assert(t, "B addEntry", addComputeEntry(&shB, "cs", 8, 8, 1, t, false, &id));
 
 	Test_assert(t, "conflicting SPIRV rejected", !SHFile_combine(&shA, &shB, t->alloc, &out, NULL));
+	Test_assert(t, "non-empty combined refused without clobbering",
+		!SHFile_combine(&shA, &shB, t->alloc, &shA, NULL) && shA.binaries.length == 1
+	);
+
+	//Unbounded array [0] must not merge with scalar []; a matching first register exercises rollback cleanup
+
+	SHFile shU = (SHFile) { 0 }, shS = (SHFile) { 0 }, outArr = (SHFile) { 0 };
+	Test_assert(t, "create U/S", Test_SHFileCreate(t, &shU) && Test_SHFileCreate(t, &shS));
+	SHBinaryInfo bU = makeBinaryInfo(EGfxPipelineStage_Compute, "cs", false);
+	SHBinaryInfo bS = makeBinaryInfo(EGfxPipelineStage_Compute, "cs", false);
+	static const U8 dx[5] = { 0x44, 0x58, 0x42, 0x43, 0x00 };
+	bS.binaries[EGfxBinaryType_SPIRV] = Buffer_createNull();
+	bS.binaries[EGfxBinaryType_DXIL] = Buffer_createRefConst(dx, sizeof(dx));
+
+	U32 zeroDim = 0;
+	ListU32 unbounded = (ListU32) { 0 };
+	CharString preU = CharString_createRefCStrConst("gPre"), preS = CharString_createRefCStrConst("gPre");
+	CharString tnU = CharString_createRefCStrConst("gTex"), tnS = CharString_createRefCStrConst("gTex");
+	GfxBindings bdU = GfxBindings_dummy(), bdS = GfxBindings_dummy();
+	GfxBindings pbU = GfxBindings_dummy(), pbS = GfxBindings_dummy();
+	pbU.arr[EGfxBinaryType_SPIRV] = (GfxBinding) { .binding = 0, .space = 0 };
+	pbS.arr[EGfxBinaryType_DXIL] = (GfxBinding) { .binding = 0, .space = 0 };
+	bdU.arr[EGfxBinaryType_SPIRV] = (GfxBinding) { .binding = 1, .space = 0 };
+	bdS.arr[EGfxBinaryType_DXIL] = (GfxBinding) { .binding = 1, .space = 0 };
+
+	const U8 texPrim = EGfxTexturePrimitive_Float | EGfxTexturePrimitive_Component4;
+
+	Test_assert(t, "add unbounded/scalar tex",
+		ListU32_createRefConst(&zeroDim, 1, &unbounded, &t->err) &&
+		ListSHRegisterRuntime_addSampler(&bU.registers, 1, false, &preU, NULL, pbU, t->alloc, &t->err) &&
+		ListSHRegisterRuntime_addSampler(&bS.registers, 2, false, &preS, NULL, pbS, t->alloc, &t->err) &&
+		ListSHRegisterRuntime_addTexture(
+			&bU.registers, ESHTextureType_Texture2D, false, false, 1, texPrim, &tnU, &unbounded, bdU, t->alloc, &t->err
+		) &&
+		ListSHRegisterRuntime_addTexture(
+			&bS.registers, ESHTextureType_Texture2D, false, false, 2, texPrim, &tnS, NULL, bdS, t->alloc, &t->err
+		) &&
+		SHFile_addBinary(&shU, &bU, t->alloc, &t->err) &&
+		SHFile_addBinary(&shS, &bS, t->alloc, &t->err)
+	);
+
+	Test_assert(t, "unbounded [0] vs scalar [] rejected", !SHFile_combine(&shU, &shS, t->alloc, &outArr, NULL));
+	Test_assert(t, "scalar [] vs unbounded [0] rejected", !SHFile_combine(&shS, &shU, t->alloc, &outArr, NULL));
+
+	SHFile_free(&outArr, t->alloc);
+	SHFile_free(&shU, t->alloc);
+	SHFile_free(&shS, t->alloc);
 
 	SHFile_free(&shA, t->alloc);
 	SHFile_free(&shB, t->alloc);

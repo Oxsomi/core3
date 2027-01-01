@@ -73,6 +73,7 @@ clean:
 Bool SHFile_combine(const SHFile *a, const SHFile *b, const Allocator *alloc, SHFile *combined, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Bool created = false;
 	ListU16 remappedBinaries = (ListU16) { 0 };
 	ListU16 tmpBins = (ListU16) { 0 };
 	SHRegisterRuntime tmpReg = (SHRegisterRuntime) { 0 };
@@ -95,6 +96,8 @@ Bool SHFile_combine(const SHFile *a, const SHFile *b, const Allocator *alloc, SH
 		combined,
 		e_rr
 	));
+
+	created = true;
 
 	gotoIfError3(clean, ListSHInclude_reserve(&combined->includes, a->includes.length + b->includes.length, alloc, e_rr));
 	gotoIfError3(clean, ListSHBinaryInfo_reserve(&combined->binaries, a->binaries.length + b->binaries.length, alloc, e_rr));
@@ -255,12 +258,12 @@ Bool SHFile_combine(const SHFile *a, const SHFile *b, const Allocator *alloc, SH
 
 				//One of them might be flat and the other one might be dynamic
 
-				if (arrayA.length == 1 || arrayB.length == 1) {
+				if(arrayA.length && arrayB.length && (arrayA.length == 1 || arrayB.length == 1)) {
 
 					//Saturating, so a product that overflows can't wrap into an equal one.
 
-					U64 dimsA = arrayA.length ? SHRegister_arrayCount(&arrayA) : 0;
-					U64 dimsB = arrayB.length ? SHRegister_arrayCount(&arrayB) : 0;
+					U64 dimsA = SHRegister_arrayCount(&arrayA);
+					U64 dimsB = SHRegister_arrayCount(&arrayB);
 
 					if(dimsA != dimsB)
 						retError(clean, Error_invalidState(
@@ -593,11 +596,11 @@ Bool SHFile_combine(const SHFile *a, const SHFile *b, const Allocator *alloc, SH
 clean:
 
 	SHRegisterRuntime_free(&tmpReg, alloc);
-	ListSHRegisterRuntime_free(&registers, alloc);
+	ListSHRegisterRuntime_freeUnderlying(&registers, alloc);
 	ListU16_free(&remappedBinaries, alloc);
 	ListU16_free(&tmpBins, alloc);
 
-	if(!s_uccess && combined)
+	if(!s_uccess && created)
 		SHFile_free(combined, alloc);
 
 	return s_uccess;

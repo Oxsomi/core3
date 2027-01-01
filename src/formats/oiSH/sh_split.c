@@ -31,6 +31,7 @@
 Bool SHFile_split(const SHFile *a, EGfxBinaryType type, const Allocator *alloc, SHFile *split, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Bool created = false;
 	ListU16 remappedBinaries = (ListU16) { 0 };
 	ListU16 tmpBins = (ListU16) { 0 };
 	SHRegisterRuntime tmpReg = (SHRegisterRuntime) { 0 };
@@ -52,6 +53,7 @@ Bool SHFile_split(const SHFile *a, EGfxBinaryType type, const Allocator *alloc, 
 	const Bool reflectionOnly = (a->flags & ESHSettingsFlags_ReflectionOnly) != 0;
 
 	gotoIfError3(clean, SHFile_create(a->flags, a->compilerVersion, a->sourceHash, alloc, split, e_rr));
+	created = true;
 
 	gotoIfError3(clean, ListSHInclude_reserve(&split->includes, a->includes.length, alloc, e_rr));
 	gotoIfError3(clean, ListSHBinaryInfo_reserve(&split->binaries, a->binaries.length, alloc, e_rr));
@@ -179,7 +181,7 @@ clean:
 	ListU16_free(&remappedBinaries, alloc);
 	ListU16_free(&tmpBins, alloc);
 
-	if(!s_uccess && split)
+	if(!s_uccess && created)
 		SHFile_free(split, alloc);
 
 	return s_uccess;
