@@ -293,5 +293,58 @@ extern "C" void Test_jsonRefusals(Test *t) {
 		CharString_free(&out, t->alloc);
 	}
 
+	//Verify fmt checks w->out and failed calls roll back output and state
+
+	{
+		CharString out = CharString_createNull();
+		JsonWriter w = JsonWriter_create(NULL, false, NULL);
+		Error err = Error_none();
+
+		Test_assert(t, "fmt with NULL out",
+			!JsonWriter_fmt(&w, &err, "%u", 1u) && err.genericError == EGenericError_NullPointer && err.paramId == 0
+		);
+
+		w = JsonWriter_create(&out, false, t->alloc);
+		err = Error_none();
+		Bool ok = JsonWriter_beginObject(&w, &err) && JsonWriter_keyU64(&w, "a", 1, &err);
+		const U64 lenBefore = CharString_length(out);
+		const Bool rawRefused = !JsonWriter_keyRaw(&w, "r", NULL, &err);
+		const Bool rawRolledBack = rawRefused && err.genericError == EGenericError_NullPointer &&
+			CharString_length(out) == lenBefore;
+
+		err = Error_none();
+		ok = ok && rawRolledBack && JsonWriter_endObject(&w, &err);
+		const CharString expectA = CharString_createRefCStrConst("{\"a\":1}");
+		Test_assert(t, "keyRaw(NULL) rolls back key", ok && CharString_equalsStringSensitive(&out, &expectA));
+		CharString_free(&out, t->alloc);
+
+		//At depth 64 inside an object, keyObject/keyArray must fail without leaving a dangling key
+		out = CharString_createNull();
+		w = JsonWriter_create(&out, false, t->alloc);
+		err = Error_none();
+		Bool nested = true;
+
+		for(U64 i = 0; i < 63 && nested; ++i)
+			nested = JsonWriter_beginArray(&w, &err);
+
+		nested = nested && JsonWriter_beginObject(&w, &err);
+		const U64 depthLen = CharString_length(out);
+		const Bool koRefused = !JsonWriter_keyObject(&w, "k", &err) && err.genericError == EGenericError_OutOfBounds &&
+			CharString_length(out) == depthLen;
+
+		err = Error_none();
+		const Bool kaRefused = !JsonWriter_keyArray(&w, "k", &err) && err.genericError == EGenericError_OutOfBounds &&
+			CharString_length(out) == depthLen;
+
+		err = Error_none();
+		Bool closed = nested && koRefused && kaRefused && JsonWriter_endObject(&w, &err);
+
+		for(U64 i = 0; i < 63 && closed; ++i)
+			closed = JsonWriter_endArray(&w, &err);
+
+		Test_assert(t, "keyObject/keyArray at max depth roll back", closed && JsonWriter_isComplete(&w));
+		CharString_free(&out, t->alloc);
+	}
+
 	Test_setModule(t, NULL);
 }

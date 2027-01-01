@@ -22,9 +22,24 @@
 
 #include "test_json_shared.h"
 #include "formats/json/json_writer.h"
+#include "types/base/allocator.h"
 #include "types/container/string.h"
 #include "types/base/string_read_helper.h"
 #include <locale.h>
+
+static Bool jsonFailAlloc(void *ptr, U64 length, Buffer *output, Error *e_rr) {
+	(void) ptr;
+	(void) length;
+	(void) output;
+	if(e_rr)
+		*e_rr = Error_outOfMemory(0, "test OOM");
+	return false;
+}
+
+static void jsonFailFree(void *ptr, Buffer buf) {
+	(void) ptr;
+	(void) buf;
+}
 
 //The bytes are pinned exactly: a document is consumed by parsers and by the recording the web frontend
 //commits, so a stray space or a moved comma is a change, not a style choice.
@@ -246,6 +261,31 @@ void Test_jsonSingleRoot(Test *t) {
 		Test_assert(t, "a scalar is a root", JsonWriter_f64(&w, 2.5, &t->err) && JsonWriter_isComplete(&w));
 		Test_assert(t, "and refuses a second", !JsonWriter_null(&w, NULL));
 		Test_assert(t, "which reads 2.5", jsonEquals(&out, "2.5"));
+	}
+
+	CharString_free(&out, t->alloc);
+
+	{
+		const Allocator failAlloc = { .ptr = NULL, .alloc = jsonFailAlloc, .free = jsonFailFree };
+		JsonWriter w = JsonWriter_create(&out, false, &failAlloc);
+		Error err = Error_none();
+
+		Test_assert(t, "fmt preserves OOM", !JsonWriter_u64(&w, 123, &err) && err.genericError == EGenericError_OutOfMemory);
+		Test_assert(t, "failed root stays incomplete", !JsonWriter_isComplete(&w) && !CharString_length(out));
+
+		w = JsonWriter_create(&out, false, t->alloc);
+		err = Error_none();
+		const Bool keyOk = JsonWriter_beginObject(&w, &err) && JsonWriter_key(&w, "k", &err);
+		const U64 keyLen = CharString_length(out);
+		w.alloc = &failAlloc;
+		CharString big = CharString_createRefCStrConst("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+		const Bool valFailed = !JsonWriter_str(&w, big, &err) && CharString_length(out) == keyLen;
+		w.alloc = t->alloc;
+		err = Error_none();
+		const Bool closeRefused = !JsonWriter_endObject(&w, &err) && err.genericError == EGenericError_InvalidState &&
+			err.errorSubId == 2;
+
+		Test_assert(t, "OOM value keeps key pending", keyOk && valFailed && closeRefused);
 	}
 
 	CharString_free(&out, t->alloc);
