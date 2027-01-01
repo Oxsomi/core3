@@ -226,8 +226,11 @@ extern "C" void Test_graphicsPciAddresses(Test *t) {
 	//Failed createPipelineLayout/createSampler preserve live out-params; wrong-type device RefPtrs fail safely.
 	TestPci_sentinelFrees = 0;
 
+	struct TestPci_Sentinel { U64 bogusInstance, pad; };
+
 	const RefPtrType sentinelType{
-		.typeId = 0x7FFFFFFEu, .lengthAndAlignment = RefPtrType_pack(sizeof(U64) * 2, alignof(U64)),
+		.typeId = 0x7FFFFFFEu,
+		.lengthAndAlignment = RefPtrType_pack(sizeof(TestPci_Sentinel), alignof(TestPci_Sentinel)),
 		.alloc = t->alloc, .freeInvoke = TestPci_sentinelFree
 	};
 	c::RefPtr *sentinel = NULL;
@@ -236,7 +239,7 @@ extern "C" void Test_graphicsPciAddresses(Test *t) {
 
 	if(sentinel) {
 
-		*(U64*) (sentinel + 1) = (U64) 0x100;
+		RefPtr_data(sentinel, TestPci_Sentinel)->bogusInstance = (U64) 0x100;
 		c::RefPtr *const saved = sentinel;
 		PipelineLayoutRef *layoutOut = (PipelineLayoutRef*) sentinel;
 		SamplerRef *samplerOut = (SamplerRef*) sentinel;
