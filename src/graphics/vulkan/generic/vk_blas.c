@@ -387,6 +387,9 @@ Bool VK_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 
 	Bool s_uccess = true;
 	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
+	U32 claimedQuery = U32_MAX;
+	Bool unbackedQuery = false;
+	VkQueryPool nextPool = NULL;
 
 	VkCommandBufferState *commandBuffer = (VkCommandBufferState*) commandBufferExt;
 
@@ -475,6 +478,9 @@ Bool VK_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 			device, VK_COMPACTION_QUERIES_BASE, &query, &needsPool, e_rr
 		));
 
+		claimedQuery = query;
+		unbackedQuery = needsPool;
+
 		if(needsPool) {
 
 			const VkQueryPoolCreateInfo queryInfo = (VkQueryPoolCreateInfo) {
@@ -483,13 +489,13 @@ Bool VK_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 				.queryCount = poolSize
 			};
 
-			VkQueryPool nextPool = NULL;
-
 			gotoIfError3(clean, checkVkError(
 				deviceExt->createQueryPool(deviceExt->device, &queryInfo, NULL, &nextPool), e_rr
 			));
 
 			gotoIfError3(clean, ListVkQueryPool_pushBack(&deviceExt->compactionPools, nextPool, alloc, e_rr));
+			nextPool = NULL;
+			unbackedQuery = false;
 		}
 
 		U32 poolId = 0, slot = 0;
@@ -525,6 +531,7 @@ Bool VK_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 
 		blas->base.compactionQuery = query;
 		blas->base.compactionSubmitId = device->submitId;
+		claimedQuery = U32_MAX;
 
 		deviceExt->writeAccelerationStructuresProperties(
 			commandBuffer->buffer, 1, &blasExt->as,
@@ -562,6 +569,16 @@ Bool VK_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 	blas->base.isCompleted = true;
 
 clean:
+
+	if(nextPool)
+		deviceExt->destroyQueryPool(deviceExt->device, nextPool, NULL);
+
+	if(claimedQuery != U32_MAX) {
+		if(unbackedQuery)
+			--device->compactionQueryCount;
+		else GraphicsDevice_releaseCompactionQuery(device, claimedQuery, alloc);
+	}
+
 	return s_uccess;
 }
 

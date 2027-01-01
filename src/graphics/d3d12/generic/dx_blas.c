@@ -471,6 +471,9 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 
 	Bool s_uccess = true;
 	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
+	U32 claimedQuery = U32_MAX;
+	Bool unbackedQuery = false;
+	DeviceBufferRef *emitPool = NULL, *readbackPool = NULL;
 
 	DxCommandBufferState *commandBuffer = (DxCommandBufferState*) commandBufferExt;
 
@@ -551,10 +554,12 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 			device, DX_COMPACTION_QUERIES_BASE, &query, &needsPool, e_rr
 		));
 
+		claimedQuery = query;
+		unbackedQuery = needsPool;
+
 		if(needsPool) {
 
 			CharString emitName = CharString_createRefCStrConst("BLAS compacted sizes");
-			DeviceBufferRef *emitPool = NULL;
 
 			//InternalWeakDeviceRef, because the DEVICE owns these pools: a strong ref here would be a
 			// cycle (pool holds device, device holds pool) that keeps both alive forever, and the pools are
@@ -565,10 +570,7 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 				NULL, &emitName, poolBytes, &emitPool, e_rr
 			));
 
-			gotoIfError3(clean, ListRefPtr_pushBack(&deviceExt->compactionEmitPools, emitPool, alloc, e_rr));
-
 			CharString readbackName = CharString_createRefCStrConst("BLAS compacted sizes readback");
-			DeviceBufferRef *readbackPool = NULL;
 
 			gotoIfError3(clean, GraphicsDeviceRef_createBuffer(
 				blas->base.device, EDeviceBufferUsage_None,
@@ -577,7 +579,15 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 				NULL, &readbackName, poolBytes, &readbackPool, e_rr
 			));
 
+			gotoIfError3(clean, ListRefPtr_reserveForPush(&deviceExt->compactionEmitPools, alloc, e_rr));
+			gotoIfError3(clean, ListRefPtr_reserveForPush(&deviceExt->compactionReadbackPools, alloc, e_rr));
+
+			gotoIfError3(clean, ListRefPtr_pushBack(&deviceExt->compactionEmitPools, emitPool, alloc, e_rr));
+			emitPool = NULL;
+
 			gotoIfError3(clean, ListRefPtr_pushBack(&deviceExt->compactionReadbackPools, readbackPool, alloc, e_rr));
+			readbackPool = NULL;
+			unbackedQuery = false;
 		}
 
 		U32 pool = 0, slot = 0;
@@ -645,6 +655,7 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 
 		blas->base.compactionQuery = query;
 		blas->base.compactionSubmitId = device->submitId;
+		claimedQuery = U32_MAX;
 	}
 
 	//Add as flight and ensure flushes are done if too many ASes are queued this frame
@@ -677,5 +688,15 @@ Bool DX_WRAP_FUNC(BLASRef_flush)(void *commandBufferExt, GraphicsDeviceRef *devi
 	blas->base.isCompleted = true;
 
 clean:
+
+	RefPtr_dec(&emitPool);
+	RefPtr_dec(&readbackPool);
+
+	if(claimedQuery != U32_MAX) {
+		if(unbackedQuery)
+			--device->compactionQueryCount;
+		else GraphicsDevice_releaseCompactionQuery(device, claimedQuery, alloc);
+	}
+
 	return s_uccess;
 }
