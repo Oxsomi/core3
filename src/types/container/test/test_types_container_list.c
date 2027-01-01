@@ -70,11 +70,18 @@ static ECompareResult cmpU32ByKey(const void *a, const void *b, void *context) {
 typedef struct CountingAllocator {
 	const Allocator *inner;
 	I64 live;
+	I64 failAfter;
 } CountingAllocator;
 
 static Bool CountingAllocator_alloc(void *allocator, U64 length, Buffer *output, Error *e_rr) {
 
 	CountingAllocator *counting = (CountingAllocator*) allocator;
+
+	if(counting->failAfter > 0 && --counting->failAfter == 0) {
+		if(e_rr)
+			*e_rr = Error_outOfMemory(0, "CountingAllocator budget");
+		return false;
+	}
 
 	if(!counting->inner->alloc(counting->inner->ptr, length, output, e_rr))
 		return false;
@@ -574,6 +581,38 @@ void Test_list(Test *t) {
 		ListListU32_freeUnderlying(&lists, &countingAlloc);
 		Test_assert(t, "freeUnderlying empties", !lists.length && !lists.ptr);
 		Test_assert(t, "freeUnderlying frees every element", counting.live == 0);
+	}
+
+	//Partial OOM in ListListU*_createCopyUnderlying must roll back outer + already-copied inner lists.
+	{
+		CountingAllocator counting = (CountingAllocator) { .inner = alloc };
+		const Allocator fa = (Allocator) {
+			.ptr = &counting, .alloc = CountingAllocator_alloc, .free = CountingAllocator_free
+		};
+
+		const U8 d8[1] = { 1 }; const U16 d16[1] = { 2 }; const U32 d32[1] = { 3 }; const U64 d64[1] = { 4 };
+		ListU8 s8[2] = { 0 }; ListU16 s16[2] = { 0 }; ListU32 s32[2] = { 0 }; ListU64 s64[2] = { 0 };
+		ListListU8 l8 = { 0 }, o8 = { 0 }; ListListU16 l16 = { 0 }, o16 = { 0 };
+		ListListU32 l32 = { 0 }, o32 = { 0 }; ListListU64 l64 = { 0 }, o64 = { 0 };
+
+		for(U8 i = 0; i < 2; ++i) {
+			ListU8_createRefConst(d8, 1, &s8[i], NULL); ListU16_createRefConst(d16, 1, &s16[i], NULL);
+			ListU32_createRefConst(d32, 1, &s32[i], NULL); ListU64_createRefConst(d64, 1, &s64[i], NULL);
+		}
+
+		ListListU8_createRefConst(s8, 2, &l8, NULL); ListListU16_createRefConst(s16, 2, &l16, NULL);
+		ListListU32_createRefConst(s32, 2, &l32, NULL); ListListU64_createRefConst(s64, 2, &l64, NULL);
+
+		counting.failAfter = 3;
+		const Bool ok8 = !ListListU8_createCopyUnderlying(&l8, &fa, &o8, NULL) && !o8.ptr && !counting.live;
+		counting.failAfter = 3;
+		const Bool ok16 = !ListListU16_createCopyUnderlying(&l16, &fa, &o16, NULL) && !o16.ptr && !counting.live;
+		counting.failAfter = 3;
+		const Bool ok32 = !ListListU32_createCopyUnderlying(&l32, &fa, &o32, NULL) && !o32.ptr && !counting.live;
+		counting.failAfter = 3;
+		const Bool ok64 = !ListListU64_createCopyUnderlying(&l64, &fa, &o64, NULL) && !o64.ptr && !counting.live;
+
+		Test_assert(t, "createCopyUnderlying OOM rollback U8/16/32/64", ok8 && ok16 && ok32 && ok64);
 	}
 
 	Test_setModule(t, NULL);

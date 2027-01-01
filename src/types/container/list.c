@@ -103,6 +103,7 @@ void ListListU64_freeUnderlying(ListListU64 *list, const Allocator *alloc) {
 Bool ListListU8_createCopyUnderlying(const ListListU8 *src, const Allocator *alloc, ListListU8 *dst, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	if(!dst || !src)
 		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU8_createCopyUnderlying()::src and dst are required"));
@@ -111,67 +112,90 @@ Bool ListListU8_createCopyUnderlying(const ListListU8 *src, const Allocator *all
 		retError(clean, Error_invalidParameter(2, 0, "ListListU8_createCopyUnderlying()::dst not empty, indicates memleak"));
 
 	gotoIfError3(clean, ListListU8_resize(dst, src->length, alloc, e_rr));
+	allocated = true;
 
 	for(U64 i = 0; i < src->length; ++i)
 		gotoIfError3(clean, ListU8_createCopy(src->ptr[i], alloc, &dst->ptrNonConst[i], e_rr));
 
 clean:
+
+	if(allocated && !s_uccess)
+		ListListU8_freeUnderlying(dst, alloc);
+
 	return s_uccess;
 }
 
 Bool ListListU16_createCopyUnderlying(const ListListU16 *src, const Allocator *alloc, ListListU16 *dst, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	if (!dst || !src)
-		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU8_createCopyUnderlying()::src and dst are required"));
+		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU16_createCopyUnderlying()::src and dst are required"));
 
 	if(dst->ptr)
 		retError(clean, Error_invalidParameter(2, 0, "ListListU16_createCopyUnderlying()::dst not empty, indicates memleak"));
 
 	gotoIfError3(clean, ListListU16_resize(dst, src->length, alloc, e_rr));
+	allocated = true;
 
 	for(U64 i = 0; i < src->length; ++i)
 		gotoIfError3(clean, ListU16_createCopy(src->ptr[i], alloc, &dst->ptrNonConst[i], e_rr));
 
 clean:
+
+	if(allocated && !s_uccess)
+		ListListU16_freeUnderlying(dst, alloc);
+
 	return s_uccess;
 }
 
 Bool ListListU32_createCopyUnderlying(const ListListU32 *src, const Allocator *alloc, ListListU32 *dst, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	if (!dst || !src)
-		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU8_createCopyUnderlying()::src and dst are required"));
+		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU32_createCopyUnderlying()::src and dst are required"));
 
 	if(dst->ptr)
 		retError(clean, Error_invalidParameter(2, 0, "ListListU32_createCopyUnderlying()::dst not empty, indicates memleak"));
 
 	gotoIfError3(clean, ListListU32_resize(dst, src->length, alloc, e_rr));
+	allocated = true;
 
 	for(U64 i = 0; i < src->length; ++i)
 		gotoIfError3(clean, ListU32_createCopy(src->ptr[i], alloc, &dst->ptrNonConst[i], e_rr));
 
 clean:
+
+	if(allocated && !s_uccess)
+		ListListU32_freeUnderlying(dst, alloc);
+
 	return s_uccess;
 }
 
 Bool ListListU64_createCopyUnderlying(const ListListU64 *src, const Allocator *alloc, ListListU64 *dst, Error *e_rr) {
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	if (!dst || !src)
-		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU8_createCopyUnderlying()::src and dst are required"));
+		retError(clean, Error_nullPointer(!src ? 0 : 2, "ListListU64_createCopyUnderlying()::src and dst are required"));
 
 	if(dst->ptr)
 		retError(clean, Error_invalidParameter(2, 0, "ListListU64_createCopyUnderlying()::dst not empty, indicates memleak"));
 
 	gotoIfError3(clean, ListListU64_resize(dst, src->length, alloc, e_rr));
+	allocated = true;
 
 	for(U64 i = 0; i < src->length; ++i)
 		gotoIfError3(clean, ListU64_createCopy(src->ptr[i], alloc, &dst->ptrNonConst[i], e_rr));
 
 clean:
+
+	if(allocated && !s_uccess)
+		ListListU64_freeUnderlying(dst, alloc);
+
 	return s_uccess;
 }
