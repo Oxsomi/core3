@@ -351,7 +351,7 @@ Bool CommandListRef_startRenderExt(
 
 		UnifiedTexture depthStencilImg = TextureRef_getUnifiedTexture(!depthStencil ? NULL : depthStencil->image, NULL);
 
-		if(depthStencilImg.depthFormat != EDepthStencilFormat_S8X24Ext)
+		if(depthStencilImg.depthFormat && depthStencilImg.depthFormat != EDepthStencilFormat_S8X24Ext)
 			startRender->flags |= EStartRenderFlags_Depth;
 
 		if(depthStencil->depthLoad == ELoadAttachmentType_Clear)
