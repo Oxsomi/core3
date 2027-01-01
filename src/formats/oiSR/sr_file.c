@@ -106,7 +106,7 @@ const C8 *ESRInterpolation_name(ESRInterpolation mode) {
 	return names[mode];
 }
 
-static Bool srFileIsFilled(const SRFile *f) {
+Bool SRFile_isFilled(const SRFile *f) {
 	return DLFile_isAllocated(&f->names) || f->names.cache.ptr ||
 		f->names.entryStrings.ptr || f->names.entryStrings.length || f->names.entryStreams.length ||
 		f->nodes.ptr || f->nodes.length || f->symbols.ptr || f->symbols.length ||
@@ -123,7 +123,7 @@ Bool SRFile_create(ESRSettingsFlags flags, U32 features, const Allocator *alloc,
 	if(!srFile)
 		retError(clean, Error_nullPointer(3, "SRFile_create()::srFile is required"));
 
-	if(srFileIsFilled(srFile))
+	if(SRFile_isFilled(srFile))
 		retError(clean, Error_invalidOperation(0, "SRFile_create()::srFile isn't empty, might indicate memleak"));
 
 	Bool avoidReserve = flags & ESRSettingsFlags_CreateNoReserve;
@@ -169,7 +169,7 @@ Bool SRFile_createCopy(const SRFile *src, const Allocator *alloc, SRFile *srFile
 	if(!srFile || !src)
 		retError(clean, Error_nullPointer(!src ? 0 : 2, "SRFile_createCopy()::srFile and src are required"));
 
-	if(srFileIsFilled(srFile))
+	if(SRFile_isFilled(srFile))
 		retError(clean, Error_invalidParameter(2, 0, "SRFile_createCopy()::srFile is filled, indicates memleak"));
 
 	gotoIfError3(clean, DLFile_createCopy(&src->names, alloc, &srFile->names, e_rr));

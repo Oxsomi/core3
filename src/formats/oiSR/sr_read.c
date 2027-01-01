@@ -29,6 +29,8 @@
 #include "types/base/allocator.h"
 #include "types/base/error.h"
 
+Bool SRFile_isFilled(const SRFile *srFile);
+
 Bool SRFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Allocator *alloc, SRFile *srFile, Error *e_rr) {
 
 	Bool s_uccess = true;
@@ -49,14 +51,7 @@ Bool SRFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 	if(!offset || !srFile)
 		retError(clean, Error_nullPointer(!offset ? 1 : 4, "SRFile_read()::srFile and offset are required"));
 
-	if (
-		DLFile_isAllocated(&srFile->names) || srFile->names.cache.ptr ||
-		srFile->names.entryStrings.ptr || srFile->names.entryStrings.length || srFile->names.entryStreams.length ||
-		srFile->nodes.ptr || srFile->nodes.length || srFile->symbols.ptr || srFile->symbols.length ||
-		srFile->annotations.ptr || srFile->annotations.length || srFile->registers.ptr || srFile->registers.length ||
-		srFile->enumValues.ptr || srFile->enumValues.length || srFile->types.ptr || srFile->types.length ||
-		srFile->arrayDims.ptr || srFile->arrayDims.length
-	)
+	if(SRFile_isFilled(srFile))
 		retError(clean, Error_invalidParameter(4, 0, "SRFile_read()::srFile is already present, possible memleak"));
 
 	if(*offset & 15)
