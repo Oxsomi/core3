@@ -88,13 +88,14 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineRaytracingInternal)(
 	ListVkShaderModule modules = (ListVkShaderModule) { 0 };
 	ListVkPipelineShaderStageCreateInfo stages = (ListVkPipelineShaderStageCreateInfo) { 0 };
 	ListVkRayTracingShaderGroupCreateInfoKHR groups = (ListVkRayTracingShaderGroupCreateInfoKHR) { 0 };
+	ListCharString stageNames = (ListCharString) { 0 };
 	GenericList shaderHandles = (GenericList) { .stride = raytracingShaderIdSize };
 	Buffer shaderBindings = Buffer_createNull();
 	CharString temp = CharString_createNull();
 
 	gotoIfError3(clean, ListVkShaderModule_resize(&modules, binaryCount, alloc, e_rr));
 	gotoIfError3(clean, ListVkPipelineShaderStageCreateInfo_resize(&stages, stageCount, alloc, e_rr));
-	gotoIfError3(clean, GenericList_resize(&shaderHandles, stageCount, alloc, e_rr));
+	gotoIfError3(clean, GenericList_resize(&shaderHandles, hitGroupCount + stageCount, alloc, e_rr));
 
 	gotoIfError3(clean, Buffer_createEmptyBytes(
 		(hitGroupCount + stageCount) * raytracingShaderAlignment,
@@ -220,17 +221,23 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineRaytracingInternal)(
 
 		U64 libId = ListU32_findFirst(*binaryIndices, binId, 0, NULL);
 
-		if(!CharString_isNullTerminated(entry.name))
+		const C8 *entryName = entry.name.ptr;
+
+		//Keep null-terminated copies alive through hashing and vkCreateRayTracingPipelinesKHR
+
+		if(!CharString_isNullTerminated(entry.name)) {
 			gotoIfError3(clean, CharString_createCopy(entry.name, alloc, &temp, e_rr));
+			entryName = temp.ptr ? temp.ptr : entry.name.ptr;
+			gotoIfError3(clean, ListCharString_pushBack(&stageNames, temp, alloc, e_rr));
+			temp = CharString_createNull();
+		}
 
 		stages.ptrNonConst[stageCounter++] = (VkPipelineShaderStageCreateInfo) {
 			.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
 			.stage = shaderStage,
 			.module = modules.ptrNonConst[libId],
-			.pName = temp.ptr ? temp.ptr : entry.name.ptr
+			.pName = entryName
 		};
-
-		CharString_free(&temp, alloc);
 	}
 
 	//Init create info
@@ -271,7 +278,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineRaytracingInternal)(
 	VkRayTracingPipelineCreateInfoKHR info = (VkRayTracingPipelineCreateInfoKHR) {
 		.sType = VK_STRUCTURE_TYPE_RAY_TRACING_PIPELINE_CREATE_INFO_KHR,
 		.flags = flags,
-		.stageCount = (U32) stageCount,
+		.stageCount = stageCounter,
 		.pStages = stages.ptr,
 		.groupCount = (U32) groupCounter,
 		.pGroups = groups.ptr,
@@ -281,7 +288,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineRaytracingInternal)(
 
 	//Create vulkan pipelines; the groups hold only indices (their pointers are null), so they hash as they are
 
-	for(U64 j = 0; j < stageCount; ++j) {
+	for(U64 j = 0; j < stageCounter; ++j) {
 		key = Pipeline_hash(key, &stages.ptr[j].stage, sizeof(stages.ptr[j].stage));
 		key = Pipeline_hashString(key, stages.ptr[j].pName);
 	}
@@ -336,9 +343,12 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineRaytracingInternal)(
 		U64 groupId = j;
 
 		if (j >= hitGroupCount)
-			for (U64 k = 0; k < stageCounter; ++k) {
+			for(U64 k = 0; k < stageCount; ++k) {
 
 				PipelineStage stage = pipeline->stages.ptr[k];
+
+				if(stage.stageType >= EPipelineStage_RtHitStart && stage.stageType <= EPipelineStage_RtHitEnd)
+					continue;
 
 				if (stage.groupId != groupId)        //TODO: Better search
 					continue;
@@ -387,6 +397,7 @@ clean:
 		deviceExt->destroyShaderModule(deviceExt->device, modules.ptr[i], NULL);
 
 	ListVkShaderModule_free(&modules, alloc);
+	ListCharString_freeUnderlying(&stageNames, alloc);
 	CharString_free(&temp, alloc);
 	GenericList_free(&shaderHandles, alloc);
 	Buffer_free(&shaderBindings, alloc);
