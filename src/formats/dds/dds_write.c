@@ -121,9 +121,9 @@ Bool DDS_write(
 	if(totalSubResources != buf->length)
 		retError(clean, Error_invalidParameter(2, 0, "DDS_write()::info's subresource count and buf.length mismatched"));
 
-	if(info->type == ETextureType_Cube && info->layers % 6)
+	if(info->type == ETextureType_Cube && (info->layers % 6 || info->w != info->h))
 		retError(clean, Error_invalidParameter(
-			3, 0, "DDS_write()::info specifies a cubemap, but its layers aren't a multiple of 6 faces"
+			3, 0, "DDS_write()::info specifies a cubemap, but its faces aren't square or layers aren't a multiple of 6"
 		));
 
 	if(info->l > 1 && info->type != ETextureType_3D)
@@ -195,6 +195,22 @@ Bool DDS_write(
 
 				if(dat.streamLen != len)
 					retError(clean, Error_invalidParameter(2, 0, "DDS_write()::buf contained invalid stream length"));
+
+				if(streamRef) {
+
+					if(!dat.stream || dat.stream->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
+						retError(clean, Error_invalidParameter(2, 0, "DDS_write()::buf subresource stream is invalid"));
+
+					const OxStream *subStream = RefPtr_data(dat.stream, OxStream);
+
+					if(!subStream->read || (subStream->streamType & EStreamType_DisableSeek))
+						retError(clean, Error_invalidParameter(2, 0, "DDS_write()::buf subresource stream is not readable"));
+
+					if(dat.streamOff > subStream->size || subStream->size - dat.streamOff < dat.streamLen)
+						retError(clean, Error_outOfBounds(
+							2, dat.streamOff, subStream->size, "DDS_write()::buf subresource range out of bounds"
+						));
+				}
 			}
 
 			//Every sum is checked before it is formed, so neither the file's size nor its end in the stream can wrap

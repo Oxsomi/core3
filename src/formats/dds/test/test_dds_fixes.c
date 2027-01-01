@@ -725,6 +725,46 @@ void Test_DDSWriteHugeExtents(Test *t) {
 	Test_assert(t, "stream untouched", !out || RefPtr_data(out, OxStream)->size == 0);
 	Test_assert(t, "offset is still unchanged", !off);
 
+	//Non-square cubemap, invalid/OOB subresource streams, 1D excess mips, and stray cube flag must fail
+
+	DDSInfo badCube = { .w = 4, .h = 2, .l = 1, .mips = 1, .layers = 6, .type = ETextureType_Cube, .textureFormatId = fmtId };
+	SubResourceData cubeArr[6] = { 0 };
+	ListSubResourceData cubeSubs = (ListSubResourceData) { 0 };
+	Error ddsErr = Error_none();
+
+	Test_assert(t, "non-square cube refused",
+		ListSubResourceData_createRef(cubeArr, 6, &cubeSubs, &t->err) &&
+		!DDS_write(NULL, &off, &cubeSubs, &badCube, t->alloc, &ddsErr) && ddsErr.paramId == 3
+	);
+
+	if(out && subs.length) {
+		DDSInfo v2d = { .w = 2, .h = 2, .l = 1, .mips = 1, .layers = 1, .type = ETextureType_2D, .textureFormatId = fmtId };
+		SubResourceData s0 = subs.ptr[0], s1 = subs.ptr[0];
+		s0.streamLen = 64;
+		s0.streamOff = RefPtr_data(s0.stream, OxStream)->size;
+		s1.streamLen = 64;
+		s1.stream = NULL;
+		ListSubResourceData l0 = (ListSubResourceData) { 0 }, l1 = (ListSubResourceData) { 0 };
+
+		Test_assert(t, "oob/null subresource refused before write",
+			ListSubResourceData_createRef(&s0, 1, &l0, &t->err) &&
+			ListSubResourceData_createRef(&s1, 1, &l1, &t->err) &&
+			!DDS_write(out, &off, &l0, &v2d, t->alloc, &ddsErr) && ddsErr.genericError == EGenericError_OutOfBounds &&
+			!DDS_write(out, &off, &l1, &v2d, t->alloc, &ddsErr) && ddsErr.genericError == EGenericError_InvalidParameter &&
+			!RefPtr_data(out, OxStream)->size
+		);
+	}
+
+	const DXFormat rgba8Dx = ETextureFormatId_toDXFormat(ETextureFormatId_RGBA8);
+	DDSHeaderMax d1d = makeHeader(1, 16, 4, EDDSFlag_Mips), dCube = makeHeader(4, 4, 1, 0);
+	d1d.header.format.flags = dCube.header.format.flags = EDDSPixelFormatFlag_MagicNumber;
+	d1d.header.format.magicNumber = dCube.header.format.magicNumber = EDDSFormatMagic_DX10;
+	d1d.header10 = (DDSHeaderDXT10) { .format = rgba8Dx, .dim = EDX10Dim_1D, .arraySize = 1 };
+	dCube.header.caps.flag2 = EDDSCapsFlags2_Cubemap;
+	dCube.header10 = (DDSHeaderDXT10) { .format = rgba8Dx, .dim = EDX10Dim_2D, .arraySize = 1 };
+	Test_assert(t, "1D excess mips refused", !readHeaderOnly(t, &d1d, sizeof(d1d) + 64, t->alloc, NULL));
+	Test_assert(t, "stray cube flag refused", !readHeaderOnly(t, &dCube, sizeof(dCube) + 64, t->alloc, NULL));
+
 	RefPtr_dec(&out);
 	RefPtr_dec(&data);
 	ListSubResourceData_freeUnderlying(&subs, t->alloc);
