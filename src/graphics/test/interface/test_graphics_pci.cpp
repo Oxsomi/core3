@@ -32,6 +32,10 @@ namespace oxc { namespace c {
 	#include "types/test/test.h"
 	#include "graphics/generic/device_info.h"
 	#include "graphics/generic/device_info_internal.h"
+	#include "graphics/generic/pipeline.h"
+	#include "graphics/generic/pipeline_layout.h"
+	#include "graphics/generic/sampler.h"
+	#include "types/container/ref_ptr.h"
 	#include "test_graphics_shared.h"
 } }
 
@@ -59,6 +63,14 @@ static Bool TestPci_formats(U64 slot, const C8 *expected) {
 
 static Bool TestPci_listed(const C8 *list, U64 slot) {
 	return GraphicsDeviceInfo_pciListContains(CharString_createRefCStrConst(list), slot);
+}
+
+static U64 TestPci_sentinelFrees = 0;
+
+static void TestPci_sentinelFree(void *data, const void *alloc) {
+	(void) data;
+	(void) alloc;
+	++TestPci_sentinelFrees;
 }
 
 // -- 69. PCI addresses and the ignore list (pure, no device) ---------------------
@@ -210,4 +222,55 @@ extern "C" void Test_graphicsPciAddresses(Test *t) {
 
 	Test_assert(t, "gatePassesUnknown", GraphicsDeviceInfo_checkUsable(&info, t->alloc, &err));
 	Test_assert(t, "gateNullInfo", !GraphicsDeviceInfo_checkUsable(NULL, t->alloc, NULL));
+
+	//Failed createPipelineLayout/createSampler preserve live out-params; wrong-type device RefPtrs fail safely.
+	TestPci_sentinelFrees = 0;
+
+	const RefPtrType sentinelType{
+		.typeId = 0x7FFFFFFEu, .lengthAndAlignment = RefPtrType_pack(sizeof(U64) * 2, alignof(U64)),
+		.alloc = t->alloc, .freeInvoke = TestPci_sentinelFree
+	};
+	c::RefPtr *sentinel = NULL;
+
+	Test_assert(t, "createSentinel", RefPtr_create(&sentinelType, &sentinel, &err));
+
+	if(sentinel) {
+
+		*(U64*) (sentinel + 1) = (U64) 0x100;
+		c::RefPtr *const saved = sentinel;
+		PipelineLayoutRef *layoutOut = (PipelineLayoutRef*) sentinel;
+		SamplerRef *samplerOut = (SamplerRef*) sentinel;
+		SamplerInfo samplerInfo{};
+		SHFile sh{};
+		SHEntry shEntry{};
+		PipelineRef *pipeOut = NULL;
+		PipelineStage stage{};
+		ListPipelineStage stages{};
+		ListSHFile bins{};
+		ListPipelineRaytracingGroup groups{};
+		PipelineRaytracingInfo rtInfo{};
+		Error errC = Error_none(), errR = Error_none();
+		ListSHEntry_createRef(&shEntry, 1, &sh.entries, NULL);
+		ListPipelineStage_createRef(&stage, 1, &stages, NULL);
+		ListSHFile_createRef(&sh, 1, &bins, NULL);
+
+		Test_assert(
+			t, "createPreservesOutParamAndRejectsWrongDevType",
+			!GraphicsDeviceRef_createPipelineLayout(NULL, NULL, NULL, &layoutOut, &err) &&
+			layoutOut == (PipelineLayoutRef*) saved &&
+			!GraphicsDeviceRef_createSampler(NULL, samplerInfo, false, NULL, NULL, &samplerOut, &err) &&
+			samplerOut == (SamplerRef*) saved &&
+			!TestPci_sentinelFrees && AtomicI64_load(&sentinel->refCount) == 1 &&
+			!GraphicsDeviceRef_createPipelineCompute(
+				(GraphicsDeviceRef*) sentinel, &sh, NULL, 0, NULL, EPipelineFlags_None, NULL, &pipeOut, &errC
+			) && errC.genericError == EGenericError_InvalidParameter &&
+			!GraphicsDeviceRef_createPipelineRaytracingExt(
+				(GraphicsDeviceRef*) sentinel, &stages, &bins, &groups, &rtInfo, NULL, EPipelineFlags_None, NULL,
+				&pipeOut, &errR
+			) && errR.genericError == EGenericError_InvalidParameter && !pipeOut
+		);
+
+		RefPtr_dec(&sentinel);
+		Test_assert(t, "sentinelFreedOnce", !sentinel && TestPci_sentinelFrees == 1);
+	}
 }

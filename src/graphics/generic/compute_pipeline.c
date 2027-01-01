@@ -40,7 +40,7 @@ Bool GraphicsDeviceRef_createPipelineCompute(
 ) {
 
 	Bool s_uccess = true;
-	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
+	const Allocator *alloc = NULL;
 
 	U16 entrypointId = (U16) entryId;
 	U16 binaryId = (U16) (entryId >> 16);
@@ -56,6 +56,8 @@ Bool GraphicsDeviceRef_createPipelineCompute(
 		retError(clean, Error_invalidParameter(
 			0, 0, "GraphicsDeviceRef_createPipelineCompute()::deviceRef is an invalid type"
 		));
+
+	alloc = GraphicsDeviceRef_getAlloc(deviceRef);
 
 	if(*pipeline)
 		retError(clean, Error_invalidParameter(

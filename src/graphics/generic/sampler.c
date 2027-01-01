@@ -63,6 +63,7 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 ) {
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	if(!dev || dev->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_createSampler()::dev is required"));
@@ -166,6 +167,7 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 		));
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->sampler, sampler, e_rr));
+	allocated = true;
 
 	if(!(flags & ESamplerFlags_InternalWeakDeviceRef))
 		gotoIfError3(clean, RefPtr_inc(dev));
@@ -199,7 +201,7 @@ Bool GraphicsDeviceRef_createSamplerInternal(
 
 clean:
 
-	if(!s_uccess)
+	if(!s_uccess && allocated)
 		RefPtr_dec(sampler);
 
 	return s_uccess;

@@ -47,7 +47,7 @@ Bool GraphicsDeviceRef_createPipelineRaytracingExt(
 ) {
 
 	Bool s_uccess = true;
-	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
+	const Allocator *alloc = NULL;
 
 	Bool madePipeline = false;
 	U64 totalBinaryCount = 0;
@@ -71,6 +71,8 @@ Bool GraphicsDeviceRef_createPipelineRaytracingExt(
 		retError(clean, Error_invalidParameter(
 			0, 0, "GraphicsDeviceRef_createPipelineRaytracing()::deviceRef is an invalid type"
 		));
+
+	alloc = GraphicsDeviceRef_getAlloc(deviceRef);
 
 	if(*pipelineRef)
 		retError(clean, Error_invalidParameter(
