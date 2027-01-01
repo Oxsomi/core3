@@ -46,15 +46,21 @@ Bool Platform_checkCPUSupport() {
 		(1 << 0) | (1 << 1) | (1 << 9) | (1 << 12) | (1 << 19) | (1 << 20) | (1 << 25) | (1 << 27) | (1 << 28) |
 		(1 << 29);
 
-	//Zeroed because cpuid leaves the array untouched when the leaf is above the CPU's maximum.
-	//Leaf 7 can be above it on pre-2012 parts and on VM CPU models that report an older family.
-	//Reading it uninitialized decides CPU support from stack garbage.
+	//Query basic leaf 0 first: on x86, requesting a leaf above the CPU's maximum basic leaf returns the highest
+	// supported basic leaf rather than zeroes, which would let unrelated bits impersonate BMI1/BMI2.
+
+	U32 cpuInfo0[4] = { 0 };
+	Platform_getCPUId(0, cpuInfo0);
 
 	U32 cpuInfo[4] = { 0 };
-	Platform_getCPUId(1, cpuInfo);
+
+	if(cpuInfo0[0] >= 1)
+		Platform_getCPUId(1, cpuInfo);
 
 	U32 cpuInfo1[4] = { 0 };
-	Platform_getCPUId(7, cpuInfo1);
+
+	if(cpuInfo0[0] >= 7)
+		Platform_getCPUId(7, cpuInfo1);
 
 	U32 mask1_1 = (1 << 3) | (1 << 8);                //BMI1, BMI2
 

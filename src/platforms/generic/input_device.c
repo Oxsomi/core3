@@ -42,7 +42,10 @@ Bool InputDevice_create(
 	if(!result)
 		retError(clean, Error_nullPointer(3, "InputDevice_create()::result is required"));
 
-	if(result->handles.ptr || result->states.ptr)
+	if((U32) type == EInputDeviceType_Undefined || (U32) type > EInputDeviceType_Controller)
+		retError(clean, Error_invalidParameter(2, 0, "InputDevice_create()::type must be a valid device type"));
+
+	if(result->handles.ptr || result->states.ptr || result->dataExt.ptr)
 		retError(clean, Error_invalidOperation(0, "InputDevice_create()::result wasn't empty, indicating possible memleak"));
 
 	if(!buttons && !axes)

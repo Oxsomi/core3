@@ -26,6 +26,7 @@
 
 namespace oxc { namespace c {
 	#include "types/test/test.h"
+	#include "platforms/input_device.h"
 	#include "../../generic/platform_internal.h"
 }}
 
@@ -94,4 +95,43 @@ extern "C" void Test_platformsAllocatorAccounting(Test *t) {
 	#endif
 
 	HashSetDebugAllocation_free(&set, t->alloc);
+
+	//InputDevice_create must reject invalid/undefined device types and non-empty dataExt
+
+	InputDevice dev = {};
+	Error devErr = Error_none();
+
+	Test_assert(t, "inputDeviceRejectsUndefined",
+		!InputDevice_create(4, 1, EInputDeviceType_Undefined, &dev, t->alloc, &devErr) &&
+		devErr.genericError == EGenericError_InvalidParameter && !dev.handles.ptr && !dev.states.ptr
+	);
+
+	devErr = Error_none();
+	Test_assert(t, "inputDeviceRejectsNegativeType",
+		!InputDevice_create(4, 1, (EInputDeviceType) -1, &dev, t->alloc, &devErr) &&
+		devErr.genericError == EGenericError_InvalidParameter
+	);
+
+	devErr = Error_none();
+	Test_assert(t, "inputDeviceRejectsOutOfRangeType",
+		!InputDevice_create(4, 1, (EInputDeviceType) (EInputDeviceType_Controller + 1), &dev, t->alloc, &devErr) &&
+		devErr.genericError == EGenericError_InvalidParameter
+	);
+
+	U8 extBytes[4] = { 1, 2, 3, 4 };
+	InputDevice occupied = {};
+	occupied.dataExt = Buffer_createRef(extBytes, sizeof(extBytes));
+	devErr = Error_none();
+
+	Test_assert(t, "inputDeviceRejectsOccupiedDataExt",
+		!InputDevice_create(4, 1, EInputDeviceType_Controller, &occupied, t->alloc, &devErr) &&
+		devErr.genericError == EGenericError_InvalidOperation && occupied.dataExt.ptr == extBytes
+	);
+
+	Test_assert(t, "inputDeviceCreatesController",
+		InputDevice_create(4, 1, EInputDeviceType_Controller, &dev, t->alloc, &t->err) &&
+		dev.type == EInputDeviceType_Controller && dev.handles.ptr && dev.states.ptr
+	);
+
+	InputDevice_free(&dev, t->alloc);
 }
