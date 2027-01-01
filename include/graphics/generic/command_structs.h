@@ -428,7 +428,7 @@ typedef enum EStartRenderFlags {
 
 	EStartRenderFlags_DepthFlags                =
 		EStartRenderFlags_Depth | EStartRenderFlags_ClearDepth | EStartRenderFlags_DepthReadOnly |
-		EStartRenderFlags_PreserveDepth | EStartRenderFlags_StencilUnusedAfterRender,
+		EStartRenderFlags_PreserveDepth | EStartRenderFlags_DepthUnusedAfterRender,
 
 	EStartRenderFlags_StencilFlags              =
 		EStartRenderFlags_Stencil | EStartRenderFlags_ClearStencil | EStartRenderFlags_StencilReadOnly |

@@ -927,9 +927,11 @@ Bool CommandListRef_checkDispatchBuffer(GraphicsDeviceRef *device, DeviceBufferR
 			3, "CommandListRef_checkDispatchBuffer()::buffer is owned by different device"
 		));
 
-	if(offset + siz > buf->resource.size)
+	if(offset > buf->resource.size || siz > buf->resource.size - offset)
 		retError(clean, Error_outOfBounds(
-			1, offset + siz, buf->resource.size, "CommandListRef_checkDispatchBuffer()::offset + size is out of bounds"
+			1, offset > buf->resource.size ? offset : siz,
+			offset > buf->resource.size ? buf->resource.size : buf->resource.size - offset,
+			"CommandListRef_checkDispatchBuffer()::offset + size is out of bounds"
 		));
 
 	if(!(buf->usage & EDeviceBufferUsage_Indirect))
@@ -1085,7 +1087,7 @@ Bool CommandList_drawIndirectBase(
 
 	const BufferRange range = (BufferRange) {
 		.startRange = bufferOffset,
-		.endRange = bufferOffset + bufferStride * drawCalls
+		.endRange = bufferOffset + (U64) bufferStride * drawCalls
 	};
 
 	gotoIfError3(clean, CommandListRef_transitionBuffer(

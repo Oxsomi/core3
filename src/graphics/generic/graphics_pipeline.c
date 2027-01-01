@@ -219,7 +219,7 @@ Bool GraphicsDeviceRef_createPipelineGraphics(
 			5, "GraphicsDeviceRef_createPipelinesGraphics()::info contains a compute stage"
 		));
 
-	if(stageFlags & (((1 << EGfxPipelineStage_RtEndExt) - 1) &~ ((1 << EGfxPipelineStage_RtStartExt) - 1)))
+	if(stageFlags & (((1 << (EGfxPipelineStage_RtEndExt + 1)) - 1) &~ ((1 << EGfxPipelineStage_RtStartExt) - 1)))
 		retError(clean, Error_invalidOperation(6, "GraphicsDeviceRef_createPipelineGraphics()::info contains RT stage(s)"));
 
 	//Validate if stages are allowed due to GeometryShader

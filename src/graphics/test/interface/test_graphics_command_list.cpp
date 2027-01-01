@@ -665,6 +665,18 @@ extern "C" void Test_graphicsCommandValidation(oxc::c::Test *t, oxc::c::Graphics
 			Test_assert(t, "indirectZeroCalls", !c::CommandListRef_drawIndirect(l, indirect.handle(), 0, 0, false, nullptr));
 			Test_assert(t, "indirectWrongUsage", !c::CommandListRef_drawIndirect(l, buffer.handle(), 0, 1, false, nullptr));
 			Test_assert(t, "indirectOOB", !c::CommandListRef_drawIndirect(l, indirect.handle(), 256, 1, false, nullptr));
+
+			{
+				using namespace oxc::c;
+
+				Error wrapErr = Error_none();
+				Test_assert(
+					t, "indirectOffsetWrap",
+					!CommandListRef_drawIndirect(l, indirect.handle(), 0xFFFFFFFFFFFFFFF0ULL, 1, false, &wrapErr) &&
+					wrapErr.genericError == EGenericError_OutOfBounds
+				);
+			}
+
 			Test_assert(t, "dispatchIndirectNeedsPipeline", !scope.dispatchIndirect(indirect, 0));
 		}
 }
@@ -875,6 +887,61 @@ extern "C" void Test_graphicsRenderPass(oxc::c::Test *t, oxc::c::GraphicsDeviceR
 
 		const Bool ended = CommandListRef_endRenderExt(scope.raw(), e_rr);
 		Test_assert(t, "depthOnlyEnd: accepted", ended);
+
+		AttachmentInfo smallColor{};
+		smallColor.image = smaller.handle();
+		smallColor.load = ELoadAttachmentType_Clear;
+
+		DepthStencilAttachmentInfo emptyDepth{};
+		CommandRender withEmptyDepth = scope.render(zero, zero, { smallColor }, &emptyDepth, e_rr);
+		Test_assert(t, "emptyDepthStencilAccepted", (Bool) withEmptyDepth && withEmptyDepth.end(e_rr));
+
+		Test_assert(
+			t, "depthFlagsMask",
+			(EStartRenderFlags_DepthFlags & EStartRenderFlags_DepthUnusedAfterRender) &&
+			!(EStartRenderFlags_DepthFlags & EStartRenderFlags_StencilUnusedAfterRender)
+		);
+
+		U32 dummyBin = 0;
+		U16 binIdx = 0;
+
+		SHBinaryInfo bin{};
+		bin.vendorMask = ESHVendor_allMask(ESHVendor_Count);
+		bin.binaries[EGfxBinaryType_SPIRV] = Buffer_createRefConst(&dummyBin, sizeof(dummyBin));
+		bin.binaries[EGfxBinaryType_DXIL] = Buffer_createRefConst(&dummyBin, sizeof(dummyBin));
+
+		SHEntry entry{};
+		entry.stage = EGfxPipelineStage_IntersectionExt;
+		ListU16_createRefConst(&binIdx, 1, &entry.binaryIds, e_rr);
+
+		SHFile shFile{};
+		ListSHBinaryInfo_createRefConst(&bin, 1, &shFile.binaries, e_rr);
+		ListSHEntry_createRefConst(&entry, 1, &shFile.entries, e_rr);
+
+		ListSHFile shFiles{};
+		ListSHFile_createRefConst(&shFile, 1, &shFiles, e_rr);
+
+		PipelineStage stage{};
+		stage.stageType = EPipelineStage_Vertex;
+
+		ListPipelineStage stages{};
+		ListPipelineStage_createRef(&stage, 1, &stages, e_rr);
+
+		PipelineGraphicsInfo info{};
+		info.attachmentCountExt = 1;
+		info.attachmentFormatsExt[0] = ETextureFormatId_RGBA8;
+		info.vertexLayout.bufferStrides12_isInstance1[0] = 2049;
+
+		const CharString pname = name("rt stage test");
+		PipelineRef *badPipe = nullptr;
+		Error rtErr = Error_none();
+
+		Test_assert(
+			t, "graphicsPipelineRejectsIntersection",
+			!GraphicsDeviceRef_createPipelineGraphics(
+				deviceRef, &shFiles, &stages, &info, &pname, EPipelineFlags_None, nullptr, &badPipe, &rtErr
+			) && rtErr.genericError == EGenericError_InvalidOperation && rtErr.errorSubId == 6
+		);
 	}
 
 	//A resolve-only pass still writes its destination, so it keeps its scope
