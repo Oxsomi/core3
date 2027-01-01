@@ -67,6 +67,9 @@ Bool DynamicLibrary_load(CharString str, Bool isAppDir, DynamicLibrary *dynamicL
 		&str, &isVirtual, 0, &Platform_instance->workDirectory, Platform_instance->alloc, &loc, e_rr
 	));
 
+	if(isVirtual)
+		retError(clean, Error_invalidParameter(0, 0, "DynamicLibrary_load()::str can't be a virtual file"));
+
 	gotoIfError3(clean, CharString_toLongPath(path, &loc, e_rr));
 
 	*dynamicLib = (void*) LoadLibraryW(path);
@@ -90,13 +93,16 @@ Bool DynamicLibrary_loadSystem(CharString str, DynamicLibrary *dynamicLib, Error
 			1, 0, "DynamicLibrary_loadSystem()::dynamicLib was already set, indicates memleak"
 		));
 
+	if(!CharString_length(str))
+		retError(clean, Error_invalidParameter(0, 0, "DynamicLibrary_loadSystem()::str is required"));
+
 	if(!CharString_isNullTerminated(str))
 		retError(clean, Error_invalidParameter(0, 0, "DynamicLibrary_loadSystem()::str must be null-terminated"));
 
 	//Only allow a bare library name so this can't be abused to load an arbitrary DLL from a caller-chosen path;
-	//reject any path separator, leaving resolution to the OS's standard (system) search path.
+	//reject any path separator or drive qualifier, leaving resolution to the OS's standard (system) search path.
 	for(U64 i = 0; i < CharString_length(str); ++i)
-		if(str.ptr[i] == '/' || str.ptr[i] == '\\')
+		if(str.ptr[i] == '/' || str.ptr[i] == '\\' || str.ptr[i] == ':')
 			retError(clean, Error_invalidParameter(
 				0, 0, "DynamicLibrary_loadSystem()::str must be a bare library name (no path separators)"
 			));
@@ -118,6 +124,9 @@ Bool DynamicLibrary_loadSymbol(DynamicLibrary dynamicLib, CharString str, void *
 
 	if(!dynamicLib || !ptr)
 		retError(clean, Error_invalidState(!dynamicLib ? 0 : 2, "DynamicLibrary_load()::dynamicLib and ptr are required"));
+
+	if(!CharString_length(str))
+		retError(clean, Error_invalidParameter(1, 0, "DynamicLibrary_loadSymbol()::str is required"));
 
 	if(!CharString_isNullTerminated(str))
 		gotoIfError3(clean, CharString_createCopy(str, Platform_instance->alloc, &tmp, e_rr));
