@@ -109,30 +109,72 @@ Bool TLASRef_setInstancesExt(TLASRef *tlasRef, const ListTLASInstance *instances
 	//Referenced up front, so an invalid BLAS halfway down the list leaves the TLAS exactly as it was rather
 	// than half swapped.
 
-	for (; referenced < instances->length; ++referenced) {
+	ETLASFlag dataAccessFlags = ETLASFlag_BlasDataAccessKnown | ETLASFlag_BlasDataAccessAll;
+	Bool pendingCompaction = false;
 
-		BLASRef *blas = instances->ptr[referenced].data.blasCpu;
+	for(; referenced < instances->length; ++referenced) {
+
+		const TLASInstanceData dat = instances->ptr[referenced].data;
+		BLASRef *blas = dat.blasCpu;
 
 		if(!blas)
 			continue;
 
-		if(blas->refPtrType->typeId != (TypeId) EGraphicsTypeId_BLASExt || !RefPtr_inc(blas))
+		if(blas->refPtrType->typeId != (TypeId) EGraphicsTypeId_BLASExt)
 			retError(clean, Error_invalidParameter(
 				1, 0, "TLASRef_setInstancesExt()::instances[i].data.blasCpu is invalid"
 			));
+
+		const BLAS *blasPtr = BLASRef_ptr(blas);
+
+		if(blasPtr->base.device != tlas->base.device)
+			retError(clean, Error_invalidOperation(
+				1, "TLASRef_setInstancesExt() BLAS device is incompatible"
+			));
+
+		if(!(dat.instanceId24_mask8 >> 24))
+			retError(clean, Error_invalidOperation(
+				2,
+				"TLASRef_setInstancesExt() BLAS mask is 0, this might be unintended. "
+				"Set blasCpu to NULL instead to explicitly hide the instance."
+			));
+
+		if(!RefPtr_inc(blas))
+			retError(clean, Error_invalidParameter(
+				1, 0, "TLASRef_setInstancesExt()::instances[i].data.blasCpu is invalid"
+			));
+
+		if(!(blasPtr->base.flags & ERTASBuildFlags_AllowDataAccessExt))
+			dataAccessFlags &=~ ETLASFlag_BlasDataAccessAll;
+
+		if(blasPtr->base.pendingCompactBuffer)
+			pendingCompaction = true;
 	}
 
-	for (U64 i = 0; i < tlas->cpuInstances.length; ++i) {
+	for(U64 i = 0; i < tlas->cpuInstances.length; ++i) {
 		TLASInstanceData *old = NULL;
 		TLAS_getInstanceDataCpuInternal(tlas, i, &old);
 		RefPtr_dec(&old->blasCpu);
 	}
 
-	for (U64 i = 0; i < instances->length; ++i)
+	for(U64 i = 0; i < instances->length; ++i)
 		tlas->cpuInstances.ptrNonConst[i] = instances->ptr[i];
 
 	referenced = 0;        //Handed over to the TLAS
-	tlas->base.flagsExt |= (U8) ETLASFlag_InstancesDirty;
+
+	tlas->base.flagsExt = (U8) (
+		(tlas->base.flagsExt &~ (U8) (ETLASFlag_BlasDataAccessKnown | ETLASFlag_BlasDataAccessAll)) |
+		(U8) dataAccessFlags | (U8) ETLASFlag_InstancesDirty
+	);
+
+	if(pendingCompaction) {
+		const U64 submitId = GraphicsDeviceRef_ptr(tlas->base.device)->submitId;
+
+		if(!TLAS_hasFlag(tlas, ETLASFlag_AddressesStale) || submitId < tlas->staleAtSubmitId)
+			tlas->staleAtSubmitId = submitId;
+
+		tlas->base.flagsExt |= (U8) ETLASFlag_AddressesStale;
+	}
 
 clean:
 
@@ -226,7 +268,7 @@ Bool GraphicsDeviceRef_createTLAS(
 ) {
 
 	Bool s_uccess = true;
-	const Allocator *alloc = GraphicsDeviceRef_getAlloc(dev);
+	const Allocator *alloc = NULL;
 	Bool allocated = false;
 
 	//See the matching fields in TLAS; only the CPU instance path below can prove anything.
@@ -241,6 +283,8 @@ Bool GraphicsDeviceRef_createTLAS(
 
 	if(!dev || dev->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_createTLAS()::dev is required"));
+
+	alloc = GraphicsDeviceRef_getAlloc(dev);
 
 	if(!tlas)
 		retError(clean, Error_nullPointer(1, "GraphicsDeviceRef_createTLAS()::tlas is required"));
@@ -367,6 +411,18 @@ Bool GraphicsDeviceRef_createTLAS(
 
 	*tlasPtr = *tlas;
 	tlasPtr->base.name = CharString_createNull();
+	tlasPtr->bindlessDescriptorTable = NULL;
+	tlasPtr->tempInstanceBuffer = NULL;
+
+	//Clear caller-supplied payload before anything can fail so TLAS_free never frees or decs unowned handles.
+
+	if(tlas->base.asConstructionType == ETLASConstructionType_Serialized)
+		tlasPtr->cpuData = Buffer_createNull();
+
+	else if(TLAS_hasFlag(tlas, ETLASFlag_UseDeviceMemory))
+		tlasPtr->deviceData = (DeviceData) { 0 };
+
+	else tlasPtr->cpuInstances = (ListTLASInstance) { 0 };
 
 	//The input struct is caller-constructed, so the cached validation bits are set here rather than trusted.
 
@@ -392,7 +448,7 @@ Bool GraphicsDeviceRef_createTLAS(
 			));
 
 		const Bool registered = ListRefPtr_pushBack(
-			&device->liveTlases, (RefPtr*) *tlasRef, GraphicsDeviceRef_getAlloc(dev), NULL
+			&device->liveTlases, (RefPtr*) *tlasRef, alloc, NULL
 		);
 
 		if(regAcq == ELockAcquire_Acquired)
@@ -455,14 +511,17 @@ Bool GraphicsDeviceRef_createTLAS(
 
 				if(invalidData) {
 
-					for (U64 j = 0; j < length; ++j) {
+					for(U64 j = 0; j < length; ++j) {
+
+						TLASInstanceData *datj = NULL;
+						TLAS_getInstanceDataCpuInternal(tlasPtr, j, &datj);
 
 						//Ensure we don't dec refs that don't belong to us yet
 
 						if(j < i)
-							RefPtr_dec(&dat->blasCpu);
+							RefPtr_dec(&datj->blasCpu);
 
-						else dat->blasCpu = NULL;
+						else datj->blasCpu = NULL;
 					}
 
 					break;

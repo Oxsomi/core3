@@ -113,7 +113,8 @@ Bool GraphicsDeviceRef_createOpacityMicromapExt(
 ) {
 
 	Bool s_uccess = true;
-	const Allocator *alloc = GraphicsDeviceRef_getAlloc(dev);
+	const Allocator *alloc = NULL;
+	Bool allocated = false;
 
 	DeviceData inputBuffer = (DeviceData) { 0 };
 	DeviceData entryBuffer = (DeviceData) { 0 };
@@ -122,6 +123,8 @@ Bool GraphicsDeviceRef_createOpacityMicromapExt(
 		retError(clean, Error_nullPointer(
 			0, "GraphicsDeviceRef_createOpacityMicromapExt()::dev is required"
 		));
+
+	alloc = GraphicsDeviceRef_getAlloc(dev);
 
 	if(!info)
 		retError(clean, Error_nullPointer(
@@ -223,6 +226,7 @@ Bool GraphicsDeviceRef_createOpacityMicromapExt(
 	//Allocate refPtr
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->opacityMicromap, micromapRef, e_rr));
+	allocated = true;
 
 	OpacityMicromap *micromap = OpacityMicromapRef_ptr(*micromapRef);
 
@@ -255,7 +259,7 @@ Bool GraphicsDeviceRef_createOpacityMicromapExt(
 
 clean:
 
-	if(!s_uccess)
+	if(!s_uccess && allocated)
 		RefPtr_dec(micromapRef);
 
 	return s_uccess;

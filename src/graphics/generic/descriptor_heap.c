@@ -53,6 +53,7 @@ Bool GraphicsDeviceRef_createDescriptorHeap(
 ) {
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	if(!dev || dev->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_createDescriptorHeap()::dev is required"));
@@ -97,6 +98,12 @@ Bool GraphicsDeviceRef_createDescriptorHeap(
 			0, "GraphicsDeviceRef_createDescriptorHeap()::info contains maxDescriptorTables of 0"
 		));
 
+	if(info->maxDescriptorTables > 1000000)
+		retError(clean, Error_outOfBounds(
+			1, info->maxDescriptorTables, 1000000,
+			"GraphicsDeviceRef_createDescriptorHeap()::info.maxDescriptorTables must not exceed 1M"
+		));
+
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(dev);
 
 	if (
@@ -113,6 +120,7 @@ Bool GraphicsDeviceRef_createDescriptorHeap(
 		));
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->descriptorHeap, heapRef, e_rr));
+	allocated = true;
 
 	if(!(info->flags & EDescriptorHeapFlags_InternalWeakDeviceRef))
 		gotoIfError3(clean, RefPtr_inc(dev));
@@ -125,7 +133,7 @@ Bool GraphicsDeviceRef_createDescriptorHeap(
 
 clean:
 
-	if(!s_uccess)
+	if(!s_uccess && allocated)
 		RefPtr_dec(heapRef);
 
 	return s_uccess;

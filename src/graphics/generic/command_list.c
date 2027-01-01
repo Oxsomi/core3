@@ -1131,6 +1131,7 @@ Bool GraphicsDeviceRef_createCommandList(
 ) {
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	//Checked first, since getTypes on a NULL device yields a non NULL member pointer that faults in RefPtr_create.
 
@@ -1140,6 +1141,7 @@ Bool GraphicsDeviceRef_createCommandList(
 	const Allocator *alloc = GraphicsDeviceRef_getAlloc(deviceRef);
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(deviceRef)->commandList, commandListRef, e_rr));
+	allocated = true;
 
 	CommandList *commandList = CommandListRef_ptr(*commandListRef);
 
@@ -1155,11 +1157,10 @@ Bool GraphicsDeviceRef_createCommandList(
 	commandList->device = deviceRef;
 	commandList->allowResize = allowResize;
 
-	goto success;
-
 clean:
-	RefPtr_dec(commandListRef);
 
-success:
+	if(!s_uccess && allocated)
+		RefPtr_dec(commandListRef);
+
 	return s_uccess;
 }
