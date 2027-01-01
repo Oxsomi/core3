@@ -26,11 +26,16 @@
 
 //Symbols shared between the lwindow*.c translation units only.
 
+#ifdef __cplusplus
+	extern "C" {
+#endif
+
 //lwindow.c; creates an anonymous shm fd of the requested size.
 Bool LWindow_openShmFd(U64 size, I32 *fdOut, Error *e_rr);
 
 //lwindow_decor.c; client-side decoration bar drawing and (re)allocation.
 void LWindow_redrawBar(Window *w);
+Bool LWindow_barReusable(const LWindow *lwin, U32 width);
 Bool LWindow_initBar(Window *w, U32 width, Error *e_rr);
 
 //lwindow_input.c; seat listeners wired up by WindowManager_createWindowPhysical.
@@ -41,3 +46,7 @@ extern const struct wl_touch_listener LWindow_touchListener;
 //lwindow_monitor.c; tracks which outputs the window is currently on.
 extern const struct wl_surface_listener LWindow_surfaceListener;
 void LWindow_updateMonitors(Window *w);
+
+#ifdef __cplusplus
+	}
+#endif

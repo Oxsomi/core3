@@ -1897,6 +1897,10 @@ static void Test_platformEnv(Test *t) {
 //The platform memory rows live in test/interface/<platform>/; CMake picks the folder like the library sources.
 void Test_platformMemoryPlatformRows(Test *t);
 
+#if _PLATFORM_TYPE == PLATFORM_LINUX
+	void Test_platformWindowBarPlatformRows(Test *t);
+#endif
+
 //The memory the machine reports.
 //Available memory is a part of the installed memory where that is known, and what can still be committed is only a
 // number where the system enforces a commit limit.
@@ -2111,6 +2115,9 @@ OXC3_TEST_ENTRY(platforms_interface) {
 
 	Test_resolution(&t);
 	Test_windowNullguards(&t);
+	#if _PLATFORM_TYPE == PLATFORM_LINUX
+		Test_platformWindowBarPlatformRows(&t);
+	#endif
 	Test_platformMemory(&t);
 	Test_allocatorAlignment(&t);
 	Test_allocatorTracking(&t);
