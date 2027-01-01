@@ -23,6 +23,8 @@
 #include "test_oiDL_shared.h"
 #include "formats/oiDL/dl_entry.h"
 #include "formats/oiDL/dl_file.h"
+#include "formats/oiDL/dl_list.h"
+#include "types/container/list_basic_types.h"
 #include "types/container/ref_ptr.h"
 #include "types/container/memory_stream.h"
 #include "types/container/encryption_stream.h"
@@ -135,6 +137,48 @@ void Test_DLWriteSizeConsistency(Test *t) {
 		Test_assert(t, "SizeConsistency hideMagic", DLFile_testSizeConsistency(&f, NULL, &memStreamType, t));
 		Buffer_free(&buf, t->alloc);
 		DLFile_free(&f, t->alloc);
+	}
+
+	//DLFile_create*List: empty lists stay allocated; refs, bad UTF-8, and bad streams are refused.
+	{
+		const Allocator *a = t->alloc;
+		DLFile fb = { 0 }, fs = { 0 }, fst = { 0 };
+		ListBuffer eb = { 0 }, refB = { 0 }; ListCharString es = { 0 }, badU = { 0 }, refS = { 0 };
+		Buffer one = Buffer_createRefConst("x", 1), keep = Buffer_createRefConst("y", 1);
+		CharString okS = CharString_createRefCStrConst("hi"), keepS = CharString_createRefCStrConst("ok");
+		StreamRef *ms = NULL; ListDLEntryStream sl = { 0 }, refSl = { 0 };
+
+		ListBuffer_createRefConst(&keep, 1, &refB, NULL); ListCharString_createRefConst(&keepS, 1, &refS, NULL);
+		Test_assert(t, "empty createBufferList/StringList allocated & ref/UTF-8 rejected",
+			DLFile_createBufferList(&sData, &eb, a, &fb, &t->err) && DLFile_isAllocated(&fb) &&
+			DLFile_testSizeConsistency(&fb, NULL, &memStreamType, t) && DLFile_addEntry(&fb, &one, a, &t->err) &&
+			DLFile_createStringList(&sStr, &es, a, &fs, &t->err) && DLFile_isAllocated(&fs) &&
+			DLFile_testSizeConsistency(&fs, NULL, &memStreamType, t) && DLFile_addEntryString(&fs, &okS, a, &t->err) &&
+			!DLFile_createBufferList(&sData, &refB, a, &fst, NULL) && !DLFile_createStringList(&sStr, &refS, a, &fst, NULL) &&
+			ListCharString_pushBack(&badU, CharString_createRefSizedConst("\xFF", 1, false), a, &t->err) &&
+			!DLFile_createStringList(&sStr, &badU, a, &fst, NULL)
+		);
+
+		Bool okSl = MemoryStream_create(16, EMemoryStreamFlags_IsWritable, &memStreamType, &ms, &t->err);
+
+		if(okSl) {
+			DLEntryStream e = { .stream = NULL, .dataOff = 0, .len = 4 };
+			okSl = ListDLEntryStream_createRefConst(&e, 1, &refSl, NULL) &&
+				!DLFile_createStreamList(&sData, &refSl, a, &fst, NULL) &&
+				ListDLEntryStream_pushBack(&sl, e, a, &t->err) &&
+				!DLFile_createStreamList(&sData, &sl, a, &fst, NULL) && !DLFile_createStreamList(NULL, &sl, a, &fst, NULL);
+			if(okSl) {
+				sl.ptrNonConst[0] = (DLEntryStream) { .stream = ms, .dataOff = 10, .len = 10 };
+				okSl = !DLFile_createStreamList(&sData, &sl, a, &fst, NULL);
+				sl.ptrNonConst[0] = (DLEntryStream) { .stream = ms, .dataOff = 0, .len = 8 };
+				okSl = okSl && DLFile_createStreamList(&sData, &sl, a, &fst, &t->err) &&
+					DLFile_testSizeConsistency(&fst, NULL, &memStreamType, t);
+			}
+			if(!DLFile_isAllocated(&fst)) RefPtr_dec(&ms);
+		}
+		Test_assert(t, "createStreamList validation & valid slice", okSl);
+		ListDLEntryStream_free(&sl, a); ListCharString_free(&badU, a);
+		DLFile_free(&fst, a); DLFile_free(&fs, a); DLFile_free(&fb, a);
 	}
 }
 
