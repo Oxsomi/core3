@@ -31,18 +31,45 @@
 #include "SPIRV-Reflect/spirv_reflect.h"
 #include "compiler_spv_internal.hpp"
 
-Bool spvTypeToESBType(SpvReflectTypeDescription *desc, ESBType *type, Error *e_rr) {
+static Bool spvTypeToESBTypeWithLayout(
+	const SpvReflectTypeDescription *desc,
+	const SpvReflectNumericTraits *memberNumeric,
+	SpvReflectDecorationFlags memberDecorations,
+	Bool isPacked,
+	ESBType *type,
+	Error *e_rr
+) {
 
 	Bool s_uccess = true;
-	SpvReflectNumericTraits numeric = desc->traits.numeric;
 
 	ESBPrimitive prim = ESBPrimitive_Invalid;
 	ESBStride stride = ESBStride_X8;
 	ESBVector vector = ESBVector_N1;
 	ESBMatrix matrix = ESBMatrix_N1;
+	SpvReflectNumericTraits numeric = {};
+	SpvReflectDecorationFlags majorMask = SPV_REFLECT_DECORATION_ROW_MAJOR | SPV_REFLECT_DECORATION_COLUMN_MAJOR;
+	SpvReflectDecorationFlags majorFlags = 0;
+	Bool isColMajor = false;
+	U32 vecCount = 0, matCount = 0, vecBytes = 0, expectedMatStride = 0;
 
 	if(!desc || !type)
 		retError(clean, Error_nullPointer(!desc ? 0 : 1, "spvTypeToESBType()::desc and type are required"));
+
+	numeric = desc->traits.numeric;
+
+	if(memberNumeric) {
+
+		if(memberNumeric->matrix.column_count) {
+			numeric.matrix.column_count = memberNumeric->matrix.column_count;
+			numeric.matrix.row_count = memberNumeric->matrix.row_count;
+		}
+
+		if(memberNumeric->matrix.stride)
+			numeric.matrix.stride = memberNumeric->matrix.stride;
+	}
+
+	majorFlags =
+		(memberDecorations & majorMask) ? (memberDecorations & majorMask) : (desc->decoration_flags & majorMask);
 
 	switch (desc->type_flags) {
 
@@ -111,7 +138,18 @@ Bool spvTypeToESBType(SpvReflectTypeDescription *desc, ESBType *type, Error *e_r
 			));
 	}
 
-	switch(numeric.matrix.column_count ? numeric.matrix.column_count : numeric.vector.component_count) {
+	isColMajor =
+		(majorFlags & SPV_REFLECT_DECORATION_COLUMN_MAJOR) && !(majorFlags & SPV_REFLECT_DECORATION_ROW_MAJOR);
+
+	vecCount = numeric.matrix.column_count ?
+		(isColMajor ? numeric.matrix.row_count : numeric.matrix.column_count) :
+		numeric.vector.component_count;
+
+	matCount = numeric.matrix.column_count ?
+		(isColMajor ? numeric.matrix.column_count : numeric.matrix.row_count) :
+		numeric.matrix.row_count;
+
+	switch(vecCount) {
 
 		case 0:
 		case 1:  vector = ESBVector_N1;  break;
@@ -126,7 +164,7 @@ Bool spvTypeToESBType(SpvReflectTypeDescription *desc, ESBType *type, Error *e_r
 			));
 	}
 
-	switch(numeric.matrix.row_count) {
+	switch(matCount) {
 
 		case 0:
 		case 1:  matrix = ESBMatrix_N1;  break;
@@ -141,13 +179,20 @@ Bool spvTypeToESBType(SpvReflectTypeDescription *desc, ESBType *type, Error *e_r
 			));
 	}
 
-	if(numeric.matrix.stride && numeric.matrix.stride != 0x10)
-		retError(clean, Error_unsupportedOperation(0, "spvTypeToESBType()::desc has matrix with stride != 16"));
+	vecBytes = (1u << (U32) stride) * ((U32) vector + 1u);
+	expectedMatStride = isPacked ? vecBytes : ((vecBytes + 15u) & ~15u);
+
+	if(numeric.matrix.stride && numeric.matrix.stride != expectedMatStride)
+		retError(clean, Error_unsupportedOperation(0, "spvTypeToESBType()::desc has matrix with unexpected stride"));
 
 	*type = (ESBType) ESBType_create(stride, prim, vector, matrix);
 
 clean:
 	return s_uccess;
+}
+
+Bool spvTypeToESBType(SpvReflectTypeDescription *desc, ESBType *type, Error *e_rr) {
+	return spvTypeToESBTypeWithLayout(desc, NULL, 0, false, type, e_rr);
 }
 
 Bool SpvReflectFormatToESBType(SpvReflectFormat format, ESBType *type, Error *e_rr) {
@@ -326,8 +371,14 @@ Bool Compiler_convertMemberSPIRV(
 		retError(clean, Error_invalidState(0, "Compiler_convertMemberSPIRV() unsupported value in cbuffer member"));
 
 	if(!(var->type_description->type_flags & SPV_REFLECT_TYPE_FLAG_STRUCT)) {
-		gotoIfError3(clean, spvTypeToESBType(var->type_description, &shType, e_rr));
-		perElementStride = var->array.dims_count ? var->array.stride : ESBType_getSize(shType, isPacked);
+		gotoIfError3(clean, spvTypeToESBTypeWithLayout(
+			var->type_description, &var->numeric, var->decoration_flags, isPacked, &shType, e_rr
+		));
+
+		perElementStride = var->array.dims_count ? var->array.stride :
+			(!isPacked && ESBType_getMatrix(shType) > ESBMatrix_N1 && var->numeric.matrix.stride ?
+				(U64) var->numeric.matrix.stride * ((U64) ESBType_getMatrix(shType) + 1) :
+				ESBType_getSize(shType, isPacked));
 	}
 
 	else {
@@ -430,7 +481,9 @@ Bool Compiler_convertShaderBufferSPIRV(
 		if(!innerStruct->member_count || !innerStruct->members || !innerStruct->padded_size) {
 
 			ESBType type{};
-			gotoIfError3(clean, spvTypeToESBType(innerStruct->type_description, &type, e_rr));
+			gotoIfError3(clean, spvTypeToESBTypeWithLayout(
+				innerStruct->type_description, &innerStruct->numeric, innerStruct->decoration_flags, isPacked, &type, e_rr
+			));
 
 			if(type && (innerStruct->members || innerStruct->member_count || innerStruct->padded_size))
 				retError(clean, Error_invalidState(
@@ -1058,12 +1111,24 @@ Bool Compiler_convertRegisterSPIRV(
 
 		case SPV_REFLECT_DESCRIPTOR_TYPE_INPUT_ATTACHMENT:
 
-			if(binding->resource_type != SPV_REFLECT_RESOURCE_FLAG_SRV)
+			if (
+				binding->resource_type != SPV_REFLECT_RESOURCE_FLAG_SRV &&
+				binding->resource_type != SPV_REFLECT_RESOURCE_FLAG_UNDEFINED
+			)
 				retError(clean, Error_invalidState(
-					2, "Compiler_convertRegisterSPIRV() mismatching resource_type (not SRV)"
+					2, "Compiler_convertRegisterSPIRV() mismatching resource_type (not SRV/undefined)"
 				));
 
-			if(imagePtrU64[0] || imagePtrU64[1] || imagePtrU64[2])
+			if (
+				binding->decoration_flags ||
+				arrays.length ||
+				binding->image.dim != SpvDimSubpassData ||
+				binding->image.depth > 2 ||
+				binding->image.arrayed ||
+				binding->image.ms ||
+				binding->image.sampled != 2 ||
+				binding->image.image_format != SpvImageFormatUnknown
+			)
 				retError(clean, Error_invalidState(
 					0, "Compiler_convertRegisterSPIRV() invalid input attachment register"
 				));
