@@ -81,6 +81,7 @@ Bool GraphicsDeviceRef_createPipelineLayout(
 ) {
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	if(!dev || dev->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_createPipelineLayout()::dev is required"));
@@ -305,6 +306,7 @@ Bool GraphicsDeviceRef_createPipelineLayout(
 	//Create object
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->pipelineLayout, layoutRef, e_rr));
+	allocated = true;
 
 	PipelineLayout *layout = PipelineLayoutRef_ptr(*layoutRef);
 
@@ -331,7 +333,7 @@ Bool GraphicsDeviceRef_createPipelineLayout(
 
 clean:
 
-	if(!s_uccess)
+	if(!s_uccess && allocated)
 		RefPtr_dec(layoutRef);
 
 	return s_uccess;
