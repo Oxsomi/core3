@@ -62,8 +62,9 @@ static EFloatType_noinline U64 EFloatType_convertSoftware(EFloatType type, U64 v
 
 	//A negative going to an unsigned type has to CLAMP:
 	// signMask is 0 there, so without this the magnitude would convert cleanly and -3.5 would arrive as +3.5.
+	//NaN has no sign semantically (x86-64 indefinite NaN has sign bit 1) and must remain NaN.
 
-	if (!EFloatType_hasSign(conversionType) && EFloatType_sign(type, v))
+	if(!EFloatType_hasSign(conversionType) && EFloatType_sign(type, v) && !EFloatType_isNaN(type, v))
 		return 0;
 
 	const U64 sign = EFloatType_sign(type, v) ? EFloatType_signMask(conversionType) : 0;
