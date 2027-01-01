@@ -147,7 +147,9 @@ clean:
 Bool AudioStream_playExt(AudioStream *stream, Error *e_rr) {
 
 	Bool s_uccess = true;
+	ALAudioDevice *deviceExt = AudioDevice_ext(AudioDeviceRef_ptr(stream->device), AL);
 	ALAudioStream *streamExt = AudioStream_ext(stream, AL);
+	ALC_PROCESS_ERROR(deviceExt->device, alcMakeContextCurrent(deviceExt->context));
 	AL_PROCESS_ERROR(alSourcePlay(streamExt->source));
 
 clean:
@@ -157,15 +159,19 @@ clean:
 Bool AudioStream_stopExt(AudioStream *stream, Error *e_rr) {
 
 	Bool s_uccess = true;
+	ALAudioDevice *deviceExt = AudioDevice_ext(AudioDeviceRef_ptr(stream->device), AL);
 	ALAudioStream *streamExt = AudioStream_ext(stream, AL);
+	ALC_PROCESS_ERROR(deviceExt->device, alcMakeContextCurrent(deviceExt->context));
 	AL_PROCESS_ERROR(alSourceStop(streamExt->source));
 
 	ALint queued = 0;
 	AL_PROCESS_ERROR(alGetSourcei(streamExt->source, AL_BUFFERS_QUEUED, &queued));
 
-	if (queued) {
+	while (queued > 0) {
 		ALuint tmp[ALAudioStream_bufferCount];
-		AL_PROCESS_ERROR(alSourceUnqueueBuffers(streamExt->source, queued, tmp));
+		const ALsizei batch = queued > ALAudioStream_bufferCount ? ALAudioStream_bufferCount : (ALsizei) queued;
+		AL_PROCESS_ERROR(alSourceUnqueueBuffers(streamExt->source, batch, tmp));
+		queued -= batch;
 	}
 
 	streamExt->filledStream = false;
@@ -193,9 +199,11 @@ void AudioStream_freeExt(AudioStream *stream, const Allocator *alloc) {
 		ALint queued = 0;
 		alGetSourcei(streamExt->source, AL_BUFFERS_QUEUED, &queued);
 
-		if (queued) {
+		while (queued > 0) {
 			ALuint tmp[ALAudioStream_bufferCount];
-			alSourceUnqueueBuffers(streamExt->source, queued, tmp);
+			const ALsizei batch = queued > ALAudioStream_bufferCount ? ALAudioStream_bufferCount : (ALsizei) queued;
+			alSourceUnqueueBuffers(streamExt->source, batch, tmp);
+			queued -= batch;
 		}
 	}
 
@@ -218,8 +226,11 @@ Bool AudioStream_update(AudioStream *stream, U64 index, const Allocator *alloc, 
 	U8 freeBufferCount = !streamExt->filledStream ? ALAudioStream_bufferCount : 0;
 
 	AudioDevice *device = AudioDeviceRef_ptr(stream->device);
+	ALAudioDevice *deviceExt = AudioDevice_ext(device, AL);
 
 	StreamCursor cursor = (StreamCursor){ 0 };
+
+	ALC_PROCESS_ERROR(deviceExt->device, alcMakeContextCurrent(deviceExt->context));
 
 	//A seek drops what is queued, so the buffers are refilled from the new offset. Only a stream with queued audio has
 	// anything to drop, and update only sees playing streams, so a stopped one stays stopped.
@@ -258,8 +269,13 @@ Bool AudioStream_update(AudioStream *stream, U64 index, const Allocator *alloc, 
 		ALint buffersProcessed = 0;
 		AL_PROCESS_ERROR(alGetSourcei(streamExt->source, AL_BUFFERS_PROCESSED, &buffersProcessed));
 
-		freeBufferCount = (U8) buffersProcessed;
-		AL_PROCESS_ERROR(alSourceUnqueueBuffers(streamExt->source, freeBufferCount, freeBuffers));
+		if (buffersProcessed > 0) {
+			freeBufferCount = (U8) (
+				buffersProcessed > ALAudioStream_bufferCount ? ALAudioStream_bufferCount : buffersProcessed
+			);
+
+			AL_PROCESS_ERROR(alSourceUnqueueBuffers(streamExt->source, freeBufferCount, freeBuffers));
+		}
 	}
 
 	else Buffer_memcpy(
