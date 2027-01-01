@@ -536,9 +536,9 @@ Bool DescriptorTableRef_unsetDescriptors(
 	if(arrayId >= b.count)
 		retError(clean, Error_outOfBounds(0, arrayId, b.count, "DescriptorTableRef_unsetDescriptors()::arrayId out of bounds"));
 
-	if(arrayId + count > b.count)
+	if(count > b.count - arrayId)
 		retError(clean, Error_outOfBounds(
-			0, arrayId + count, b.count, "DescriptorTableRef_unsetDescriptors()::arrayId + count out of bounds"
+			0, count, b.count - arrayId, "DescriptorTableRef_unsetDescriptors()::arrayId + count out of bounds"
 		));
 
 	//Lock descriptor range and clear descriptor
@@ -722,9 +722,9 @@ Bool DescriptorTableRef_setDescriptors(
 	if(!darr->length)
 		retError(clean, Error_invalidOperation(0, "DescriptorTableRef_setDescriptors()::darr needs a length of >0"));
 
-	if(arrayId + darr->length > b->count)
+	if(darr->length > b->count - arrayId)
 		retError(clean, Error_outOfBounds(
-			0, arrayId + darr->length, b->count, "DescriptorTableRef_setDescriptors()::arrayId + darr.length out of bounds"
+			0, darr->length, b->count - arrayId, "DescriptorTableRef_setDescriptors()::arrayId + darr.length out of bounds"
 		));
 
 	for(U64 j = 0; j < darr->length; ++j) {
@@ -799,7 +799,7 @@ Bool DescriptorTableRef_setDescriptors(
 							2, "DescriptorTableRef_setDescriptors() counter's device is incompatible"
 						));
 
-					if(counterOffset + 4 > res.size)
+					if((U64) counterOffset + 4 > res.size)
 						retError(clean, Error_invalidParameter(
 							3, 0, "DescriptorTableRef_setDescriptors() counter offset out of bounds"
 						));
@@ -1205,6 +1205,7 @@ Bool DescriptorTableRef_setDescriptors(
 				if(addRes)
 					DescriptorTable_loseRef(tablePtr, darr->ptr[j].resource, e_rr);
 
+				s_uccess = false;
 				goto clean;
 			}
 		}
@@ -1388,7 +1389,10 @@ Bool DescriptorTableRef_findBindlessRegister(
 
 	Bool s_uccess = true;
 
-	if(!table || !bindId || !bindlessTypeId || !resource)
+	if (
+		!table || table->refPtrType->typeId != (TypeId) EGraphicsTypeId_DescriptorTable ||
+		!bindId || !bindlessTypeId || !resource
+	)
 		retError(clean, Error_nullPointer(
 			!table || table->refPtrType->typeId != (TypeId) EGraphicsTypeId_DescriptorTable ? 0 : (
 				!bindId ? 3 : (!bindlessTypeId ? 4 : 5)
@@ -1405,7 +1409,7 @@ Bool DescriptorTableRef_findBindlessRegister(
 
 	DescriptorHeap *heapPtr = DescriptorHeapRef_ptr(tablePtr->parent);
 	GraphicsDevice *device = GraphicsDeviceRef_ptr(heapPtr->device);
-	GraphicsInstance *instance = GraphicsInstanceRef_ptr(device);
+	GraphicsInstance *instance = GraphicsInstanceRef_ptr(device->instance);
 
 	U8 resourceType = 0;
 	Bool isDepthStencil = resource->refPtrType->typeId == (TypeId) EGraphicsTypeId_DepthStencil;
@@ -1508,7 +1512,7 @@ Bool DescriptorTableRef_findBindlessRegister(
 			ETextureFormatId formatId = tex.textureFormatId;
 
 			if (isDepthStencil)
-				formatId = !planeId ? ETextureFormatId_R8u : (
+				formatId = planeId ? ETextureFormatId_R8u : (
 					tex.depthFormat == EDepthStencilFormat_D16 ? ETextureFormatId_R16 : ETextureFormatId_R32f
 				);
 

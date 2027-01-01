@@ -89,12 +89,46 @@ extern "C" void Test_graphicsBindfulPushConstants(oxc::c::Test *t, oxc::c::Graph
 
 	c::Test_assert(t, "pushConstantSize", pushConstants.constantBufferSize == sizeof(TestBindfulPushData));
 
+	//Detecting a SPIR-V shader that declares push constants with pushConstantOut == NULL must refuse cleanly.
+
+	{
+		using namespace oxc::c;
+
+		OwnedLayoutInfo noPcInfo(dev.alloc());
+		const Bool okNoPc = GraphicsDeviceRef_detectLayoutFromEntry(
+			deviceRef, &file.list, entryId, EDescriptorLayoutFlags_None, EDetectDescriptorLayoutFlags_None,
+			nullptr, nullptr, nullptr, &noPcInfo.list, nullptr, nullptr
+		);
+
+		if(dev.api() == EGraphicsApi_Vulkan)
+			Test_assert(t, "detectNullPushConstantOutRefused", !okNoPc);
+	}
+
 	DescriptorLayout layout;
 
 	if(!c::Test_assert(t, "layoutCreate", dev.createDescriptorLayout(
 		layoutInfo.list, "Push constant layout", layout, e_rr
 	)))
 		return;
+
+	//Passing a wrong-type RefPtr as dev must fail before reading device allocator.
+
+	{
+		using namespace oxc::c;
+
+		DescriptorLayoutRef *badLayout = nullptr;
+		DescriptorLayoutInfo emptyInfo{};
+		const CharString nm = name("Bad dev");
+
+		Test_assert(t, "createLayoutBadDev", !GraphicsDeviceRef_createDescriptorLayout(
+			layout.handle(), &emptyInfo, &nm, &badLayout, nullptr
+		));
+
+		Test_assert(t, "detectLayoutBadDev", !GraphicsDeviceRef_detectLayoutFromEntry(
+			layout.handle(), &file.list, entryId, EDescriptorLayoutFlags_None, EDetectDescriptorLayoutFlags_None,
+			nullptr, nullptr, nullptr, &emptyInfo, nullptr, nullptr
+		));
+	}
 
 	c::DescriptorHeapInfo heapInfo{};
 	heapInfo.maxBuffersRW = 1;
