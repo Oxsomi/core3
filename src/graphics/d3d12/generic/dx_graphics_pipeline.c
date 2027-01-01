@@ -100,7 +100,7 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 	//TODO: Push constants
 
-	D3D12_INPUT_ELEMENT_DESC elements[8];
+	D3D12_INPUT_ELEMENT_DESC elements[16];
 
 	const PipelineGraphicsInfo *info = Pipeline_info(pipeline, PipelineGraphicsInfo);
 
@@ -114,12 +114,14 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 			.FillMode = D3D12_FILL_MODE_SOLID,
 			.CullMode = D3D12_CULL_MODE_BACK,
 			.FrontCounterClockwise = !(info->rasterizer.flags & ERasterizerFlags_IsClockWise),
+			.DepthClipEnable = !(info->rasterizer.flags & ERasterizerFlags_EnableDepthClamp),
 			.MultisampleEnable = (Bool) info->msaa
 		},
 
 		.DepthStencilState = (D3D12_DEPTH_STENCIL_DESC) {
 			.DepthEnable = (Bool) (info->depthStencil.flags & EDepthStencilFlags_DepthTest),
-			.DepthWriteMask = (Bool) (info->depthStencil.flags & EDepthStencilFlags_DepthWrite),
+			.DepthWriteMask = (info->depthStencil.flags & EDepthStencilFlags_DepthWriteBit) ?
+				D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO,
 			.DepthFunc = mapDxCompareOp(info->depthStencil.depthCompare),
 			.StencilEnable = (Bool) (info->depthStencil.flags & EDepthStencilFlags_StencilTest),
 			.StencilReadMask = info->depthStencil.stencilReadMask,
@@ -143,11 +145,9 @@ Bool DX_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 	if(info->rasterizer.flags & ERasterizerFlags_EnableDepthBias) {
 		graphics.RasterizerState.DepthBias = info->rasterizer.depthBiasConstantFactor;
+		graphics.RasterizerState.DepthBiasClamp = info->rasterizer.depthBiasClamp;
 		graphics.RasterizerState.SlopeScaledDepthBias = info->rasterizer.depthBiasSlopeFactor;
 	}
-
-	if(info->rasterizer.flags & ERasterizerFlags_EnableDepthClamp)
-		graphics.RasterizerState.DepthBiasClamp = info->rasterizer.depthBiasClamp;
 
 	switch(info->rasterizer.cullMode) {
 		default:                                                                            break;

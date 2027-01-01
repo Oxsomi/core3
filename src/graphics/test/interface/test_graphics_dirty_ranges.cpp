@@ -261,6 +261,64 @@ extern "C" void Test_graphicsDirtyRanges(oxc::c::Test *t, oxc::c::GraphicsDevice
 		c::Test_assert(t, "dirtyTextureFullRange", equal);
 	}
 
+	//---- Multi-range disjoint dirty buffer and texture flushes (two separate pendingChanges entries)
+
+	{
+		gfx::DeviceBuffer buf;
+		U32 pulled = 0;
+
+		if(Test_assert(t, "multiDirtyBuf", dev.createBuffer(
+			EDeviceBufferUsage_None,
+			(EGraphicsResourceFlag) (EGraphicsResourceFlag_ShaderRead | EGraphicsResourceFlag_CPUBacked),
+			"MultiBuf", 4096, buf, nullptr, e_rr
+		) && dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr))) {
+			U8 *b = buf.data()->cpuData.ptrNonConst;
+
+			for(U32 j = 0; j < 64; ++j) { b[j] = (U8) (0x40 + j); b[2048 + j] = (U8) (0x80 + j); }
+
+			Bool ok = buf.markDirty(0, 64, e_rr) && buf.markDirty(2048, 64, e_rr) &&
+				dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr);
+
+			for(U32 j = 0; j < 4096; ++j) b[j] = 0xCC;
+
+			ok &= buf.pullRegion(0, 0, countDirtyPull, &pulled, e_rr) && dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr);
+			ok &= pulled == 1;
+
+			for(U32 j = 0; ok && j < 4096; ++j)
+				ok &= b[j] == (j < 64 ? (U8) (0x40 + j) : (j >= 2048 && j < 2112 ? (U8) (0x80 + j - 2048) : 0));
+
+			Test_assert(t, "multiDirtyBufRanges", ok);
+		}
+
+		gfx::DeviceTexture tex;
+		oxc::Buffer texData(*dev.alloc());
+		pulled = 0;
+
+		if(Test_assert(t, "multiDirtyTex", texData.createEmptyBytes(16 * 16 * 4, e_rr) && dev.createTexture(
+			ETextureType_2D, ETextureFormatId_RGBA8, EGraphicsResourceFlag_CPUBacked, 16, 16, 1,
+			"MultiTex", &texData.handle(), tex, nullptr, e_rr
+		) && dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr))) {
+			U32 *px = (U32*) tex.data()->cpuData.ptrNonConst;
+
+			for(U32 y = 0; y < 4; ++y)
+				for(U32 x = 0; x < 4; ++x) { px[y * 16 + x] = 0xAABBCCDDu; px[(y + 12) * 16 + x + 12] = 0x11223344u; }
+
+			Bool ok = tex.markDirty(0, 0, 0, 4, 4, 1, e_rr) && tex.markDirty(12, 12, 0, 4, 4, 1, e_rr) &&
+				dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr);
+
+			for(U32 j = 0; j < 256; ++j) px[j] = 0x5C5C5C5Cu;
+
+			ok &= tex.pullRegion(0, 0, 0, 16, 16, 1, countDirtyPull, &pulled, e_rr) &&
+				dev.submit({}, {}, 0, 0, e_rr) && dev.wait(e_rr) && pulled == 1;
+
+			for(U32 y = 0; ok && y < 16; ++y)
+				for(U32 x = 0; x < 16; ++x)
+					ok &= px[y * 16 + x] == ((x < 4 && y < 4) ? 0xAABBCCDDu : (x >= 12 && y >= 12 ? 0x11223344u : 0));
+
+			Test_assert(t, "multiDirtyTexRanges", ok);
+		}
+	}
+
 	gfx::DeviceBuffer pendingBuffer;
 	gfx::DeviceTexture pendingTexture;
 	oxc::Buffer pixels(*dev.alloc());

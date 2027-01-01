@@ -604,6 +604,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 				if(dependency.NumBarriers) {
 					commandBuffer->buffer->lpVtbl->Barrier(commandBuffer->buffer, 1, &dependency);
 					ListD3D12_BUFFER_BARRIER_clear(&deviceExt->bufferTransitions, e_rr);
+					dependency.NumBarriers = 0;
 				}
 
 				commandBuffer->buffer->lpVtbl->CopyBufferRegion(
@@ -687,6 +688,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 
 				staging = DeviceBufferRef_ptr(device->staging);
 				stagingExt = DeviceBuffer_ext(staging, Dx);
+				tracking = (ID3D12ManualWriteTrackingResource*) staging->resource.debugExt;
 			}
 
 			//Copy into our buffer
@@ -702,8 +704,10 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 					buffer, bufferj.startRange, len, Buffer_createRef(location + allocRange, len), alloc, e_rr
 				));
 
+				const U64 stagingOffset = allocRange + (U64) (location - (const U8*) staging->resource.mappedMemoryExt);
+
 				if (tracking) {
-					D3D12_RANGE rangeD3D12 = (D3D12_RANGE) { .Begin = allocRange, .End = allocRange + len };
+					D3D12_RANGE rangeD3D12 = (D3D12_RANGE) { .Begin = stagingOffset, .End = stagingOffset + len };
 					tracking->lpVtbl->TrackWrite(tracking, 0, &rangeD3D12);
 				}
 
@@ -733,6 +737,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 				if(dependency.NumBarriers) {
 					commandBuffer->buffer->lpVtbl->Barrier(commandBuffer->buffer, 1, &dependency);
 					ListD3D12_BUFFER_BARRIER_clear(&deviceExt->bufferTransitions, e_rr);
+					dependency.NumBarriers = 0;
 				}
 
 				commandBuffer->buffer->lpVtbl->CopyBufferRegion(
@@ -740,7 +745,7 @@ Bool DX_WRAP_FUNC(DeviceBufferRef_flush)(
 					bufferExt->buffer,
 					bufferj.startRange,
 					stagingExt->buffer,
-					allocRange + (location - (const U8*) staging->resource.mappedMemoryExt),        //Resource relative
+					stagingOffset,        //Resource relative
 					len
 				);
 

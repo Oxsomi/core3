@@ -746,6 +746,85 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 		}
 	}
 
+	//DepthTest without DepthWriteBit keeps depth 0 (blue wins); also exercises EnableDepthBias + clamp and sampler-only heap.
+
+	if(depth) {
+		c::PipelineGraphicsInfo dtInfo = depthInfo;
+		dtInfo.rasterizer = { .flags = c::ERasterizerFlags_EnableDepthBias, .depthBiasClamp = 0.01f };
+		dtInfo.depthStencil = { .flags = c::EDepthStencilFlags_DepthTest, .depthCompare = c::ECompareOp_Gt };
+		gfx::Pipeline dtPipe;
+
+		if(TestBindful_graphicsPipeline(t, dev, files, 7, 2, 3, "main", "main", dtInfo, pipelineLayout, dtPipe)) {
+			const c::DepthStencilAttachmentInfo da = {
+				.image = depth.handle(), .depthLoad = c::ELoadAttachmentType_Clear, .clearDepth = 0
+			};
+
+			Test_assert(t, "beginDepthTestOnly", commandList.begin(true, e_rr));
+			gfx::CommandScope sc = commandList.scope({}, 1, {}, e_rr);
+			gfx::CommandRender rn = sc.render(
+				c::I32x2_zero, c::I32x2_create2(8, 8),
+				{ { .image = target.handle(), .load = c::ELoadAttachmentType_Clear } }, &da, e_rr
+			);
+
+			Test_assert(t, "drawDepthTestOnly",
+				rn.setViewportAndScissor(c::I32x2_zero, c::I32x2_zero, e_rr) &&
+				rn.setGraphicsPipeline(dtPipe, e_rr) && rn.drawUnindexed(9, 1, e_rr)
+			);
+
+			if(TestBindful_closeDraw(t, sc, rn, commandList) && gfxtest::submitAndWait(t, dev, commandList)) {
+				(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFFFF0000u);
+				c::TestShaderPixels dp{};
+				c::U32 z = 0;
+
+				if(gfxtest::pullPixels(t, dev, emptyList, depth.handle(), dp)) {
+					for(c::U64 i = 0; i < 64; ++i) z += dp.pixels[i] == 0;
+					Test_assert(t, "depthTestNoWriteValues", z == 64);
+				}
+			}
+		}
+	}
+
+	{
+		c::DescriptorLayoutInfo sLayInfo{};
+		const c::DescriptorBinding sBind = {
+			.registerType = c::EGfxRegisterType_Sampler, .count = 1, .visibility = c::U32_MAX
+		};
+
+		const c::CharString sName = c::CharString_createRefCStrConst("_onlySampler");
+		gfx::DescriptorLayout sLay;
+		gfx::DescriptorHeap sHeap;
+		gfx::DescriptorTable sTable;
+		gfx::PipelineLayout sPl;
+		gfx::Pipeline sPipe;
+		gfx::Sampler samp;
+		gfxtest::TableGuard sampGuard{ { &sTable } };
+
+		if (
+			c::ListDescriptorBinding_pushBack(&sLayInfo.bindings, sBind, dev.alloc(), e_rr) &&
+			c::ListCharString_pushBack(&sLayInfo.bindingNames, sName, dev.alloc(), e_rr) &&
+			Test_assert(t, "sampOnlySetup",
+				dev.createDescriptorLayout(sLayInfo, "SampOnlyLay", sLay, e_rr) &&
+				dev.createDescriptorHeap({ .maxSamplers = 1, .maxDescriptorTables = 1 }, "SampOnlyHeap", sHeap, e_rr) &&
+				sHeap.createTable(sLay, "SampOnlyTab", sTable, c::EDescriptorTableFlags_None, e_rr) &&
+				dev.createSampler({ .filter = c::ESamplerFilterMode_Nearest }, "SampOnly", samp, nullptr, true, e_rr) &&
+				sTable.setByName("_onlySampler", c::Descriptor_sampler(samp.handle()), 0, false, e_rr) &&
+				dev.createPipelineLayout({ .bindings = sLay.handle() }, "SampOnlyPl", sPl, e_rr)
+			) &&
+			TestBindful_graphicsPipeline(t, dev, files, 7, 0, 1, "main", "main", flatInfo, sPl, sPipe) &&
+			Test_assert(t, "beginSampOnly", commandList.begin(true, e_rr))
+		) {
+			gfxtest::DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), sPipe);
+
+			if(pass && Test_assert(t, "sampOnlyDraw",
+				pass.render.bindDescriptorHeap(sHeap, e_rr) &&
+				pass.render.bindDescriptorTable(sTable, e_rr) && pass.render.drawUnindexed(3, 1, e_rr)
+			) && TestBindful_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
+				(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF3366FFu);
+		}
+
+		c::DescriptorLayoutInfo_free(&sLayInfo, dev.alloc());
+	}
+
 	//Indexed and instanced draw through real buffers: instance 0 covers the left half, instance 1 the right,
 	// so full coverage proves the index buffer, the vertex fetch and both instances all worked.
 	//Both streams sit past zeros and are bound at an offset: one that was ignored fetches zero vertices or indices,
@@ -1063,6 +1142,46 @@ extern "C" void Test_graphicsBindfulDrawFixed(oxc::c::Test *t, oxc::c::GraphicsD
 		slotErr.genericError == EGenericError_OutOfBounds && slotErr.paramId == 0 &&
 		slotErr.errorSubId == 0 && slotErr.paramValue0 == 8 && slotErr.paramValue1 == 4
 	);
+
+	//12 vertex attributes (> 8) + unindexed draw with instanceOffset = 1 picking per-instance green.
+
+	{
+		gfxtest::OwnedSHFile slotVs(dev.alloc());
+
+		if(gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_vertex_slot_vs.oiSH", slotVs.list)) {
+			const SHFile slotFiles[2] = { slotVs.list, files[3] };
+			const F32 triPos[6] = { -1, -1, 3, -1, -1, 3 }, instColors[8] = { 1, 0, 0, 1, 0, 1, 0, 1 };
+			c::Buffer posRef = Buffer_createRefConst(triPos, sizeof(triPos));
+			c::Buffer colRef = Buffer_createRefConst(instColors, sizeof(instColors));
+			gfx::DeviceBuffer posBuf, colBuf;
+			gfx::Pipeline manyPipe;
+
+			PipelineGraphicsInfo manyInfo = flatInfo;
+			manyInfo.vertexLayout.bufferStrides12_isInstance1[0] = sizeof(F32) * 2;
+			manyInfo.vertexLayout.bufferStrides12_isInstance1[1] = (sizeof(F32) * 4) | (1u << 12);
+			for(U8 a = 0; a < 12; ++a) manyInfo.vertexLayout.attributes[a] = { .format = ETextureFormatId_RG32f };
+			manyInfo.vertexLayout.attributes[2] = { .bufferId4 = 1, .format = ETextureFormatId_RGBA32f };
+
+			if (
+				Test_assert(t, "instBufs",
+					dev.createBufferData(EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None, "P", &posRef, posBuf) &&
+					dev.createBufferData(EDeviceBufferUsage_Vertex, EGraphicsResourceFlag_None, "C", &colRef, colBuf)
+				) &&
+				TestBindful_graphicsPipeline(t, dev, slotFiles, 2, 0, 1, "main", "main", manyInfo, pipelineLayout, manyPipe) &&
+				Test_assert(t, "beginInstOffset", commandList.begin(true, e_rr))
+			) {
+				gfxtest::DrawPass pass = TestBindful_openDraw(t, commandList, 1, target.handle(), manyPipe);
+				SetPrimitiveBuffersCmd prims{};
+				prims.vertexBuffers[0] = posBuf.handle();
+				prims.vertexBuffers[1] = colBuf.handle();
+
+				if(pass && Test_assert(t, "instDrawOffset1",
+					pass.render.setPrimitiveBuffers(prims, e_rr) && pass.render.drawUnindexedAdv(3, 1, 0, 1, e_rr)
+				) && TestBindful_closeDraw(t, pass, commandList) && gfxtest::submitAndWait(t, dev, commandList))
+					(void) gfxtest::checkPixels(t, dev, emptyList, target.handle(), 0xFF00FF00u);
+			}
+		}
+	}
 
 	//Indirect draw from CPU written arguments: 3 vertices, 1 instance, so it lands the same fullscreen pixels
 
