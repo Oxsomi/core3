@@ -144,4 +144,45 @@ extern "C" void Test_shaderCompilerTargets(Test *t) {
 
 	const Bool pixelSemantic1 = pixelOneEntry && pixelEntries.ptr[0].outputSemanticNames[1] == 1;
 	Test_assert(t, "Output 1 keeps SV_Target1", pixelSemantic1);
+
+	const C8 *texcoord15Source =
+		"[shader(\"vertex\")]\n"
+		"float4 main([[vk::location(15)]] float4 p : TEXCOORD15) : SV_Position { return p; }\n";
+
+	oxc::SHFile spv15(*t->alloc), dxil15(*t->alloc), combined15(*t->alloc);
+
+	const Bool spv15Ok = compile(texcoord15Source, "texcoord15", EGfxBinaryType_SPIRV, spv15);
+	const Bool dxil15Ok = compile(texcoord15Source, "texcoord15", EGfxBinaryType_DXIL, dxil15);
+
+	const Bool comb15Ok = spv15Ok && dxil15Ok &&
+		SHFile_combine(&spv15.handle(), &dxil15.handle(), t->alloc, &combined15.handle(), &t->err);
+
+	Test_assert(
+		t, "TEXCOORD15 vertex input compiles to SPIRV+DXIL and preserves index 15",
+		comb15Ok && combined15.handle().entries.length == 1 &&
+		combined15.handle().entries.ptr[0].inputSemanticNames[15] == 15
+	);
+
+	//Compiler_process must reject NULL toCompile before dereferencing it.
+
+	Compiler comp = {};
+
+	if(Test_assert(t, "Compiler_create for process NULL guard", Compiler_create(t->alloc, &comp, &t->err))) {
+
+		oxc::Buffer dummy(*t->alloc);
+		ListSHRegisterRuntime regs = {};
+		ESHExtension dem1 = ESHExtension_None;
+		ESHExtension2 dem2 = ESHExtension2_None;
+		Error nullErr = Error_none();
+
+		Test_assert(
+			t, "Compiler_process rejects NULL toCompile",
+			!Compiler_process(
+				&comp, EGfxBinaryType_SPIRV, &dummy.handle(), &regs, false, false,
+				NULL, NULL, NULL, false, &dem1, &dem2, NULL, t->alloc, &nullErr
+			) && nullErr.genericError == EGenericError_NullPointer
+		);
+
+		Compiler_free(&comp, t->alloc);
+	}
 }

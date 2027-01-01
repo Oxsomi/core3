@@ -563,7 +563,10 @@ void Test_shaderCompilerAnnotations(Test *t) {
 				"[[oxc::binary()]]\n[[oxc::stage(\"compute\")]]\n[numthreads(1,1,1)]\nvoid main() {}\n" },
 
 			{ "duplicate binary type in one annotation rejected",
-				"[[oxc::binary(\"spv\", \"spv\")]]\n[[oxc::stage(\"compute\")]]\n[numthreads(1,1,1)]\nvoid main() {}\n" }
+				"[[oxc::binary(\"spv\", \"spv\")]]\n[[oxc::stage(\"compute\")]]\n[numthreads(1,1,1)]\nvoid main() {}\n" },
+
+			{ "CoopVecTraining typo in byte 2 rejected",
+				"[[oxc::extension(\"CoXpVecTraining\")]]\n[[oxc::stage(\"compute\")]]\n[numthreads(1,1,1)]\nvoid main() {}\n" }
 		};
 
 		for (U64 i = 0; i < sizeof(negatives) / sizeof(negatives[0]); ++i) {

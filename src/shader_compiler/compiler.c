@@ -439,7 +439,7 @@ Bool Compiler_parseErrors(CharString errs, const Allocator *alloc, ListCompileEr
 					retError(clean, Error_invalidState(0, "Compiler_parseErrors() num is limited to U32"));
 			}
 
-			if(it == U64_MAX || it == 0)    //Invalid, skip
+			if(it == U64_MAX)    //Invalid, skip
 				goto next;
 
 			U64 secondNum = num;
@@ -450,24 +450,26 @@ Bool Compiler_parseErrors(CharString errs, const Allocator *alloc, ListCompileEr
 			//a20:21 (where a20 = file)
 			//  ^
 
-			num = C8_dec(errs.ptr[it--]);
+			const U64 afterFirstColon = it;
+			num = C8_dec(errs.ptr[it]);
 			multiplier = 10;
 
-			Bool hasSecondNum = num != U8_MAX;
+			Bool hasSecondNum = false;
 
-			if (hasSecondNum) {
+			if(num != U8_MAX) {
+
+				--it;
 
 				for (; it != U64_MAX; --it) {
 
 					C8 c = errs.ptr[it];
 					U8 dec = C8_dec(c);
 
-					if (dec == U8_MAX && c != ':') {
-						hasSecondNum = false;
+					if(dec == U8_MAX && c != ':')
 						break;
-					}
 
 					if(c == ':') {
+						hasSecondNum = true;
 						--it;
 						break;
 					}
@@ -492,7 +494,11 @@ Bool Compiler_parseErrors(CharString errs, const Allocator *alloc, ListCompileEr
 				lineOff = (U16) secondNum;
 			}
 
-			else lineId = (U32) num;
+			else {
+				it = afterFirstColon;
+				lineId = (U32) secondNum;
+				lineOff = 0;
+			}
 
 			//Prefixed by file (D:\test.hlsl:24:3: error: Whoopsie)
 
@@ -720,7 +726,7 @@ static Bool Compiler_paddingCheck(
 
 			//Remember size so struct size can also be checked for padding
 
-			unpaddedOffset += ((siz + 15) &~ 15) * (var1D - 1) + siz;
+			unpaddedOffset += isPacked ? siz * var1D : ((siz + 15) &~ 15) * (var1D - 1) + siz;
 			continue;
 		}
 
@@ -745,7 +751,7 @@ static Bool Compiler_paddingCheck(
 				(16 - (stride & 15)) * (var1D - 1)
 			);
 
-		unpaddedOffset += ((stride + 15) &~ 15) * (var1D - 1) + stride;
+		unpaddedOffset += isPacked ? stride * var1D : ((stride + 15) &~ 15) * (var1D - 1) + stride;
 	}
 
 	//Padding occurred in struct

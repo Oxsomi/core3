@@ -271,6 +271,7 @@ ESHExtension Compiler_parseExtension(CharString extensionName) {
 			//CoopVecTraining (len 15): "CoopVecTraining"
 			if (
 				stageNameLen == 15 &&
+				Buffer_readU16(buf, 2, NULL, NULL) == C8x2('o', 'p') &&
 				Buffer_readU32(buf, 3, NULL, NULL) == C8x4('p', 'V', 'e', 'c') &&
 				Buffer_readU64(buf, 7, NULL, NULL) == C8x8('T', 'r', 'a', 'i', 'n', 'i', 'n', 'g')
 			)

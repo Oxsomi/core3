@@ -102,7 +102,7 @@ clean:
 	if(!s_uccess)
 		Log_errorLn(alloc,
 			"Couldn't return error as CompileError: %s:L#%zu:%zu (index: %zu): %s",
-			format, source, position.line, position.column, position.index, msg
+			source, position.line, position.column, position.index, msg
 		);
 
 	*success = s_uccess;
@@ -125,16 +125,25 @@ extern "C" Bool Compiler_processSPIRV(
 	Error *e_rr
 ) {
 
-	//Ensure we have a valid SPIRV file
-
-	const void *resultPtr = result->ptr;
-	U64 binLen = Buffer_length(*result);
-
 	Bool s_uccess = true;
 	SpvReflectResult res = SPV_REFLECT_RESULT_ERROR_NULL_POINTER;
 	ESHExtension exts = ESHExtension_None;
 	ESHExtension2 exts2 = ESHExtension2_None;
 	SpvReflectShaderModule spvMod{};
+
+	if(!demotions || !demotions2 || !result || !registers || !toCompile) {
+		if(e_rr)
+			*e_rr = Error_nullPointer(
+				0, "Compiler_processSPIRV() demotions, demotions2, result, registers and toCompile are required"
+			);
+
+		return false;
+	}
+
+	//Ensure we have a valid SPIRV file
+
+	const void *resultPtr = result->ptr;
+	U64 binLen = Buffer_length(*result);
 	Bool isRt = !!(toCompile->extensions & ESHExtension_RayQuery);
 
 	//Mesh/task shaders also need the >= 1.4 optimizer (SPV_EXT_mesh_shader).
@@ -179,11 +188,6 @@ extern "C" Bool Compiler_processSPIRV(
 		Buffer_readU32(*result, 0, NULL, NULL) != 0x07230203
 	)
 		retError(clean, Error_invalidState(2, "Compiler_processSPIRV() SPIRV returned is invalid"));
-
-	if(!demotions || !demotions2 || !result || !registers)
-		retError(clean, Error_nullPointer(
-			0, "Compiler_processSPIRV() demotions, demotions2, result and registers are required"
-		));
 
 	//Fix alignment up front: the caller's Buffer can be a ref at any address, and the optimizer below indexes
 	// it as U32s.
@@ -532,7 +536,7 @@ extern "C" Bool Compiler_processSPIRV(
 				if(semanticName >= 16)
 					retError(clean, Error_invalidState(1, "Compiler_processSPIRV() unique semantic name out of bounds"));
 
-				if(semanticValue >= 15)
+				if(semanticValue >= 16)
 					retError(clean, Error_invalidState(1, "Compiler_processSPIRV() unique semantic id out of bounds"));
 
 				//The index is kept even for a default semantic name.

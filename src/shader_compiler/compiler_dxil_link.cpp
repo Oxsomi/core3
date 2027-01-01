@@ -566,7 +566,7 @@ extern "C" Bool Compiler_linkDXIL(
 		);
 	}
 
-	if (SUCCEEDED(result->GetErrorBuffer(&errs)) && errs && errs->GetBufferSize()) {
+	if(result && SUCCEEDED(result->GetErrorBuffer(&errs)) && errs && errs->GetBufferSize()) {
 		CharString errStr = CharString_createRefSizedConst((const C8*) errs->GetBufferPointer(), errs->GetBufferSize(), false);
 		gotoIfError3(clean, Compiler_parseErrors(errStr, alloc, errors, &hasErrors, e_rr));
 	}
