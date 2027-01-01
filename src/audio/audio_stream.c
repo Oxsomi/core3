@@ -31,6 +31,7 @@
 #include "types/base/error.h"
 #include "types/base/constants.h"
 #include "types/base/mathi.h"
+#include "types/base/mathf.h"
 
 Bool AudioStreamRef_seekTime(AudioStreamRef *streamRef, Ns offset, Error *e_rr) {
 
@@ -259,14 +260,17 @@ Bool AudioDeviceRef_createStream(
 			1, 0, "AudioDeviceRef_createStream()::info.sampleRate is invalid"
 		));
 
-	if(!info->stream)
+	if(!info->stream || info->stream->refPtrType->typeId != (TypeId) EContainerTypeId_Stream)
 		retError(clean, Error_invalidParameter(1, 0, "AudioDeviceRef_createStream()::info.stream is required"));
 
 	OxStream *underlyingStream = RefPtr_data(info->stream, OxStream);
 
-	if(info->dataStart + AudioStreamInfo_dataLength(info) > underlyingStream->size)
+	if(!underlyingStream->read)
+		retError(clean, Error_invalidParameter(1, 0, "AudioDeviceRef_createStream()::info.stream must be readable"));
+
+	if(info->dataStart > underlyingStream->size || dataLength > underlyingStream->size - info->dataStart)
 		retError(clean, Error_outOfBounds(
-			0, info->dataStart + AudioStreamInfo_dataLength(info), underlyingStream->size,
+			0, info->dataStart, underlyingStream->size,
 			"AudioDeviceRef_createStream()::info dataStart + dataLength out of bounds"
 		));
 
@@ -290,9 +294,9 @@ Bool AudioDeviceRef_createStream(
 	if(!info->pitch)
 		info->pitch = 1;
 
-	if(info->pitch < 0)
+	if(!F32_isValid(info->pitch) || info->pitch < 0)
 		retError(clean, Error_invalidParameter(
-			1, 0, "AudioDeviceRef_createStream() reversing playing audio not supported yet"
+			1, 0, "AudioDeviceRef_createStream() pitch must be finite and non-negative"
 		));
 		
 	if (
@@ -345,8 +349,8 @@ Bool AudioDeviceRef_createFromFile(
 	AudioStreamInfo streamInfo = (AudioStreamInfo) { 0 };
 	U32 magic = 0;
 
-	if (pitch < 0)
-		retError(clean, Error_invalidState(0, "AudioDeviceRef_createFromFile() negative pitch not supported yet"));    //TODO:
+	if(!F32_isValid(pitch) || pitch < 0)
+		retError(clean, Error_invalidState(0, "AudioDeviceRef_createFromFile() invalid or negative pitch"));    //TODO:
 
 	if (!inputStream || inputStream->refPtrType->typeId != (TypeId)EContainerTypeId_Stream)
 		retError(clean, Error_nullPointer(0, "AudioDeviceRef_createFromFile()::inputStream is required"));
