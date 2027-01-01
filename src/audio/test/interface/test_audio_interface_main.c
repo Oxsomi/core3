@@ -1032,6 +1032,29 @@ void Test_audioStreamSeekClamp(Test *t) {
 
 		if (Test_assert(t, "create 24 bit stream", AudioIfTest_makeStream(t, ctx.device, &types, info, 100000, &stream24)))
 			Test_assert(t, "seek lands on a frame", AudioStreamRef_ptr(stream24)->streamOffset % 3 == 0);
+
+		//A looping stream sought to its exact duration (past tmpCvt's 64 KiB cache length) wraps into the next pass
+		// without evaluating an out-of-bounds cache pointer on a zero-byte read.
+
+		AudioStreamRef *loopEnd = NULL;
+		AudioStreamInfo loopInfo = AudioIfTest_monoInfo(88200);
+		loopInfo.flags4_format4 |= EAudioStreamInfoFlags_IsLoop;
+		loopInfo.loops = 2;
+		loopInfo.streamLength = 64 * 1024;
+		loopInfo.duration = SECOND;
+
+		if (Test_assert(
+			t, "create loop at end", AudioIfTest_makeStream(t, ctx.device, &types, loopInfo, loopInfo.duration, &loopEnd)
+		)) {
+			AudioStream *ls = AudioStreamRef_ptr(loopEnd);
+
+			Test_assert(t, "loop at end offset", ls->streamOffset == 88200);
+			Test_assert(t, "play loop at end", AudioStreamRef_play(loopEnd, t->alloc, &err));
+			Test_assert(t, "update loop at end", AudioDeviceRef_update(ctx.device, t->alloc, &err));
+			Test_assert(t, "loop wrapped and played second pass", ls->isPlaying && ls->loops == 2);
+			Test_assert(t, "stop loop at end", AudioStreamRef_stop(loopEnd, &err));
+			RefPtr_dec(&loopEnd);
+		}
 	}
 
 	RefPtr_dec(&stream24);

@@ -343,48 +343,54 @@ Bool AudioStream_update(AudioStream *stream, U64 index, const Allocator *alloc, 
 
 			while (isLoop || !stream->loops) {
 
-				U64 seekPos = stream->streamOffset + stream->info.dataStart;
-				gotoIfError3(clean, StreamCursor_read(&cursor, Buffer_createNull(), seekPos, 0, len, false, alloc, e_rr));
+				//A looping stream sought to its exact duration starts at len == 0; skipping the zero-byte read
+				// avoids cursor pointer arithmetic on an unpopulated cache before wrapping to the next pass.
 
-				U64 cvtOff = seekPos - cursor.lastLocation;
-				const void *src = cursor.cacheData.ptr + cvtOff;
+				if (len) {
 
-				if (isFallback) {
+					U64 seekPos = stream->streamOffset + stream->info.dataStart;
+					gotoIfError3(clean, StreamCursor_read(&cursor, Buffer_createNull(), seekPos, 0, len, false, alloc, e_rr));
 
-					U64 blocks = len / ogStride;
+					U64 cvtOff = seekPos - cursor.lastLocation;
+					const void *src = cursor.cacheData.ptr + cvtOff;
 
-					for (U64 j = 0, k = filled; j < blocks; j += inputStep, k += newStride) {
+					if (isFallback) {
 
-						U64 result = WAVFile_cvt(src, ogStride, newStride, j, ogPcm, newPcm);
+						U64 blocks = len / ogStride;
 
-						if (changeChannels)
-							result = WAVFile_avg(
-								result,
-								WAVFile_cvt(src, ogStride, newStride, j + 1, ogPcm, newPcm),
-								newStride,
-								newPcm
-							);
+						for (U64 j = 0, k = filled; j < blocks; j += inputStep, k += newStride) {
 
-						//Written byte by byte, little endian, because the sample can be 1, 2, 3, 4 or 8 bytes and unaligned.
+							U64 result = WAVFile_cvt(src, ogStride, newStride, j, ogPcm, newPcm);
 
-						for (U8 b = 0; b < newStride; ++b)
-							tmp8[k + b] = (U8) (result >> (b << 3));
+							if (changeChannels)
+								result = WAVFile_avg(
+									result,
+									WAVFile_cvt(src, ogStride, newStride, j + 1, ogPcm, newPcm),
+									newStride,
+									newPcm
+								);
+
+							//Written byte by byte, little endian (1, 2, 3, 4 or 8 byte unaligned samples).
+
+							for (U8 b = 0; b < newStride; ++b)
+								tmp8[k + b] = (U8) (result >> (b << 3));
+						}
+
+						consumed += len;
+						filled += (blocks / inputStep) * newStride;
 					}
 
-					consumed += len;
-					filled += (blocks / inputStep) * newStride;
-				}
+					//Loop, no conversion, memcpy chunk into tmp at current offset
+					else {
 
-				//Loop, no conversion, memcpy chunk into tmp at current offset
-				else {
+						Buffer_memcpy(
+							Buffer_createRef(tmp8 + filled, len),
+							Buffer_createRefConst(src, len)
+						);
 
-					Buffer_memcpy(
-						Buffer_createRef(tmp8 + filled, len),
-						Buffer_createRefConst(src, len)
-					);
-
-					filled += len;
-					consumed += len;
+						filled += len;
+						consumed += len;
+					}
 				}
 
 				//A pass ends when the read reaches the end of the data, whether or not that also fills the buffer.
