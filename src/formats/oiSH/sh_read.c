@@ -58,7 +58,7 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 	if (!shFile)
 		retError(clean, Error_nullPointer(2, "SHFile_read()::shFile is required"));
 
-	if (shFile->binaries.ptr)
+	if (shFile->entries.ptr || shFile->binaries.ptr || shFile->includes.ptr)
 		retError(clean, Error_invalidOperation(0, "SHFile_read()::shFile isn't empty, might indicate memleak"));
 
 	if (!streamRef || !offset)
@@ -184,6 +184,9 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 		header.includeFileCount * sizeof(U32) +
 		header.arrayDimCount * sizeof(U8);
 
+	if (*offset > inStream->size || staticSize > inStream->size - *offset)
+		retError(clean, Error_outOfBounds(0, staticSize, inStream->size, "SHFile_read() static section out of bounds"));
+
 	gotoIfError3(clean, Buffer_createUninitializedBytes(staticSize, alloc, &staticBuf, e_rr));
 	gotoIfError3(clean, StreamCursor_consume(&cursor, offset, staticBuf.ptrNonConst, staticSize, alloc, e_rr));
 
@@ -213,9 +216,14 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 		totalArrayElements += arrayDim;
 	}
 
-	gotoIfError3(clean, Buffer_createUninitializedBytes(totalArrayElements * sizeof(U32), alloc, &arraysBuf, e_rr));
+	const U64 arrayBytes = totalArrayElements * sizeof(U32);
+
+	if (*offset > inStream->size || arrayBytes > inStream->size - *offset)
+		retError(clean, Error_outOfBounds(0, arrayBytes, inStream->size, "SHFile_read() arrays section out of bounds"));
+
+	gotoIfError3(clean, Buffer_createUninitializedBytes(arrayBytes, alloc, &arraysBuf, e_rr));
 	gotoIfError3(clean, StreamCursor_consume(
-		&cursor, offset, arraysBuf.ptrNonConst, totalArrayElements * sizeof(U32), alloc, e_rr
+		&cursor, offset, arraysBuf.ptrNonConst, arrayBytes, alloc, e_rr
 	));
 
 	{
@@ -356,6 +364,9 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 			(U64) binary.uniformCount * sizeof(SHUniform) +
 			(U64) binary.registerCount * sizeof(SHRegister);
 
+		if (*offset > inStream->size || binaryDataSize > inStream->size - *offset)
+			retError(clean, Error_outOfBounds(0, binaryDataSize, inStream->size, "SHFile_read() binary data out of bounds"));
+
 		gotoIfError3(clean, Buffer_createUninitializedBytes(binaryDataSize, alloc, &tmp, e_rr));
 		gotoIfError3(clean, StreamCursor_consumeBuffer(&cursor, offset, tmp, alloc, e_rr));
 
@@ -426,6 +437,9 @@ Bool SHFile_read(StreamRef *streamRef, U64 *offset, Bool isSubFile, const Alloca
 		}
 
 		//Parse uniforms
+
+		if (*offset > inStream->size || maxOff > inStream->size - *offset)
+			retError(clean, Error_outOfBounds(0, maxOff, inStream->size, "SHFile_read() uniform data out of bounds"));
 
 		gotoIfError3(clean, ListU8_resize(&binaryInfo.identifier.uniformData, maxOff, alloc, e_rr));
 
