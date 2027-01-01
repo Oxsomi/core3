@@ -955,7 +955,7 @@ static inline I32x4 AESEncryptionContext_ghashN(I32x4 *restrict a, const I32x4 *
 	#ifdef HAS_CLMUL64x2
 	
 		//cryptoState >= 2: has AVX2, AVX512VL, VAES, VPCLMULQDQ
-		if(cryptoState >= 2 && N >= 2 && (use256Or512 & 1))
+		if(cryptoState >= 2 && N >= 2 && N <= 8 && (use256Or512 & 1))
 			AESEncryptionContext_ghashN2(a, H, N, clmuls);
 
 		else
@@ -1196,7 +1196,9 @@ static Bool AESEncryptionContext_accept(
 
 	if (isData) {
 		const U64 blocks = (len + 15) >> 4;
-		accept &= !(ctx->state & EAESContextState_PartialData) && blocks <= (((U64) 1 << 32) - 2) - offsetInBlocks;
+		accept &= !(ctx->state & EAESContextState_PartialData) &&
+			offsetInBlocks <= U32_MAX - 1 &&
+			blocks <= (U64) (U32_MAX - 1) - offsetInBlocks;
 		ctx->state |= EAESContextState_Data | ((len & 15) ? EAESContextState_PartialData : 0);
 	}
 
