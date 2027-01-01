@@ -514,7 +514,10 @@ extern "C" Bool Compiler_linkDXIL(
 			tmpWStr = ListU32{};
 		#endif
 
-		temp = NULL;  //Moved
+		//RegisterLibrary keeps its own reference to the blob for the linker's lifetime, so ours ends here.
+
+		temp->Release();
+		temp = NULL;
 	}
 
 	//Turn inputs into UTF16/UTF32

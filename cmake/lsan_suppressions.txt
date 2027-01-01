@@ -1,12 +1,12 @@
-# LeakSanitizer suppressions for third party code: the build time tools driving DXC or SPIRV-Reflect,
-# the tests that link the same compiler, and the Vulkan validation layer the graphics suite loads.
+# LeakSanitizer suppressions for third party code: the build time tools driving DXC, the tests that link
+# the same compiler, and the Vulkan validation layer the graphics suite loads.
 # Nothing here is an OxC3 allocation: every leak these cover is allocated below the entry points named,
 # with our frames appearing only as the caller. A leak in OxC3's own code still reports everywhere.
 #
 # Suppressed at the LIBRARY BOUNDARY rather than by leaf symbol on purpose. The leaks are spread over
-# many internal helpers (DefinesToString, ParseEntryPoints, ParseDescriptorSets, ...) that move
-# between versions, so naming them individually turns every dependency bump into whack a mole, while
-# these three entry points are stable public API.
+# many internal helpers (InternalDxcBlobEncoding::Alloc, CreateFromMalloc, DxcCreateBlobOnHeapCopy, ...)
+# that move between versions, so naming them individually turns every dependency bump into whack a mole,
+# while these entry points are stable public API.
 
 # One DXC bug, reached from everywhere: its Windows compatibility layer calls newlocale() per string
 # conversion and never freelocale()s it, so compiling, linking, reflecting and even stat'ing an
@@ -17,16 +17,13 @@
 # party by construction.
 leak:__newlocale
 
-# DXC blob allocations that outlive the compile, owned by its own IMalloc rather than ours.
+# DXC's DxcOutputObject::SetObjectData creates a blob and stores it in a CComPtr, which takes a second
+# reference, and never releases the one it obtained. Every IDxcResult output therefore keeps one blob
+# after the result is released. We release every result, blob and COM object we obtain.
 leak:hlsl::DxcCreateBlob
-leak:DxcUtils::CreateBlobFromPinned
 
 # DXC's SPIR-V backend interns type names into a context it never tears down.
 leak:clang::spirv::SpirvContext
-
-# SPIRV-Reflect leaves its parsed module tables to process exit. This is its internal entry point,
-# reached from spvReflectCreateShaderModule2; OxC3 has no symbol of this name.
-leak:CreateShaderModule
 
 # The validation layer keeps per thread state it never tears down, on threads it starts itself, so the
 # frames below the sanitizer's thread entry are all its own. Matched by module because the layer ships

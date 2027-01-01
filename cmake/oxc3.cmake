@@ -913,6 +913,11 @@ endfunction()
 
 set(OXC3_TEST_SKIPPED 77)
 
+# What the platform cleanup prints when allocations made through the platform allocator are still live.
+# Every suite fails on it, which is the one leak check that also exists on Windows.
+
+set(OXC3_LEAK_REGEX "Leaked [0-9]+ bytes in [0-9]+ allocations")
+
 # The run half on its own, for a target built by hand because it needs more than the wrapper does (a package attached
 # to it, a dylib it dlopens).
 # Registers with ctest, and runs it after building when OxC3TestAutoRun is on, which a consumer sets itself.
@@ -920,9 +925,13 @@ set(OXC3_TEST_SKIPPED 77)
 # A run is judged by its exit code and by what it printed (cmake/run_test.cmake).
 # EXPECT is a regex its stdout has to match (NO_EXPECT drops it), by default the "-- End: Success (N)" of a passed suite.
 # FAIL_ON is a regex that fails the run when either stream matches it, by default a UBSan report in a UBSan build.
+# The leak line (OXC3_LEAK_REGEX) is added to it, so it fails every run except an EXPECT_LEAK one.
 # The build step applies both, ctest only FAIL_ON (FAIL_REGULAR_EXPRESSION).
 # A run that exits with OXC3_TEST_SKIPPED is a skip, which EXPECT does not apply to.
 # FAIL_ON still fails a skip in the build step, while ctest marks it skipped whatever it printed.
+#
+# EXPECT_LEAK is the inverse of the leak check every other suite gets: ctest passes it only when the leak is reported,
+# and it is not run after building.
 #
 # GPU labels the test gpu in ctest, for one that needs a graphics device.
 # Every other suite gives the same result on any device, so a machine with one can run just these (ctest -L gpu),
@@ -930,7 +939,7 @@ set(OXC3_TEST_SKIPPED 77)
 
 function(oxc3_add_test_run)
 
-	set(options NO_AUTORUN NO_EXPECT GPU)
+	set(options NO_AUTORUN NO_EXPECT GPU EXPECT_LEAK)
 	set(oneValue NAME FOLDER WORKING_DIR EXPECT FAIL_ON)
 	set(multiValue DATA DEPS)
 	cmake_parse_arguments(T "${options}" "${oneValue}" "${multiValue}" ${ARGN})
@@ -958,6 +967,16 @@ function(oxc3_add_test_run)
 		set(T_FAIL_ON ": runtime error: |SUMMARY: UndefinedBehaviorSanitizer")
 	endif()
 
+	# A test that leaks on purpose (T_EXPECT_LEAK) is judged by ctest alone, so it runs no build step.
+
+	if(T_EXPECT_LEAK)
+		set(T_NO_AUTORUN ON)
+	elseif(T_FAIL_ON)
+		set(T_FAIL_ON "${T_FAIL_ON}|${OXC3_LEAK_REGEX}")
+	else()
+		set(T_FAIL_ON "${OXC3_LEAK_REGEX}")
+	endif()
+
 	if(T_WORKING_DIR)
 		add_test(NAME ${T_NAME} COMMAND ${T_NAME} WORKING_DIRECTORY "${T_WORKING_DIR}")
 	else()
@@ -966,7 +985,9 @@ function(oxc3_add_test_run)
 
 	set_tests_properties(${T_NAME} PROPERTIES SKIP_RETURN_CODE ${OXC3_TEST_SKIPPED})
 
-	if(T_FAIL_ON)
+	if(T_EXPECT_LEAK)
+		set_tests_properties(${T_NAME} PROPERTIES PASS_REGULAR_EXPRESSION "${OXC3_LEAK_REGEX}" LABELS leak_self_check)
+	elseif(T_FAIL_ON)
 		set_tests_properties(${T_NAME} PROPERTIES FAIL_REGULAR_EXPRESSION "${T_FAIL_ON}")
 	endif()
 
@@ -1086,6 +1107,7 @@ endfunction()
 # A test that is not an executable of its own (the CLI suite drives a python script against a built binary).
 # It hangs off the target it exercises, so it re-runs when that binary changes.
 # EXPECT and FAIL_ON judge its output as for oxc3_add_test_run, without defaults, and GPU labels it the same way.
+# The leak line still fails it, as it fails every other run.
 
 function(oxc3_add_test_command)
 
@@ -1103,6 +1125,12 @@ function(oxc3_add_test_command)
 
 	if(T_KEYWORDS_MISSING_VALUES)
 		message(FATAL_ERROR "oxc3_add_test_command: arguments missing a value: ${T_KEYWORDS_MISSING_VALUES}")
+	endif()
+
+	if(T_FAIL_ON)
+		set(T_FAIL_ON "${T_FAIL_ON}|${OXC3_LEAK_REGEX}")
+	else()
+		set(T_FAIL_ON "${OXC3_LEAK_REGEX}")
 	endif()
 
 	if(T_WORKING_DIR)
