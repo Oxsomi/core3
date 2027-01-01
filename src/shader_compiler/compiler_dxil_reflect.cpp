@@ -246,7 +246,7 @@ Bool Compiler_convertMemberDXIL(
 			ID3D12ShaderReflectionType *member = type->GetMemberTypeByIndex((U32) j);
 			const C8 *memberName = type->GetMemberTypeName((U32) j);
 
-			if(!memberName)
+			if(!member || !memberName)
 				retError(clean, Error_invalidState(0, "Compiler_convertShaderBufferDXIL() missing member or member name"));
 
 			D3D12_SHADER_TYPE_DESC memberDesc{};

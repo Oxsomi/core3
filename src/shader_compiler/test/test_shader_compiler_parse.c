@@ -24,8 +24,10 @@
 #include "shader_compiler/compiler.h"
 #include "platforms/platform.h"
 #include "types/container/log.h"
+#include "types/container/string.h"
 #include "types/base/error.h"
 #include "types/base/string_base.h"
+#include "types/base/string_read_helper.h"
 
 //Parse a trivial compute shader with an oxc:: annotation and verify the reflection round-trips:
 // one entrypoint is discovered and marked as a compute stage.
@@ -64,6 +66,48 @@ void Test_shaderCompilerParse(Test *t) {
 	Test_assert(t, "parse reports success", result.isSuccess);
 	Test_assert(t, "parse yields entrypoint reflection", result.type == ECompileResultType_SHEntryRuntime);
 	Test_assert(t, "exactly one entrypoint discovered", result.shEntriesRuntime.length == 1);
+
+	//Compiler_parseErrors: line-only forms, digit-suffixed names, 1-char filenames, and lineOffset reset.
+
+	{
+		static const struct { const C8 *in; const C8 *file; U32 line; U8 col; } errCases[] = {
+			{ "foo.hlsl:42: error: bad", "foo.hlsl", 42, 0 },
+			{ "shader2:21: error: bad", "shader2", 21, 0 },
+			{ "a:21: error: bad", "a", 21, 0 }
+		};
+
+		for(U64 i = 0; i < sizeof(errCases) / sizeof(errCases[0]); ++i) {
+
+			ListCompileError errs = (ListCompileError) { 0 };
+			Bool hasErr = false;
+
+			Bool ok = Compiler_parseErrors(CharString_createRefCStrConst(errCases[i].in), alloc, &errs, &hasErr, e_rr);
+			const CharString wantFile = CharString_createRefCStrConst(errCases[i].file);
+
+			Test_assert(
+				t, errCases[i].in,
+				ok && hasErr && errs.length == 1 &&
+				CharString_equalsStringSensitive(&errs.ptr[0].file, &wantFile) &&
+				CompileError_lineId(errs.ptr[0]) == errCases[i].line &&
+				errs.ptr[0].lineOffset == errCases[i].col
+			);
+
+			ListCompileError_freeUnderlying(&errs, alloc);
+		}
+
+		ListCompileError errs = (ListCompileError) { 0 };
+		Bool hasErr = false;
+		const CharString two = CharString_createRefCStrConst("foo.hlsl:10:5: error: one\nfoo.hlsl:20: error: two");
+
+		Test_assert(
+			t, "lineOffset resets after col-bearing error",
+			Compiler_parseErrors(two, alloc, &errs, &hasErr, e_rr) && hasErr && errs.length == 2 &&
+			CompileError_lineId(errs.ptr[0]) == 10 && errs.ptr[0].lineOffset == 5 &&
+			CompileError_lineId(errs.ptr[1]) == 20 && errs.ptr[1].lineOffset == 0
+		);
+
+		ListCompileError_freeUnderlying(&errs, alloc);
+	}
 
 clean:
 
