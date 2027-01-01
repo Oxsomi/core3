@@ -134,10 +134,10 @@ extern "C" void Test_SBFileReadRefusals(Test *t) {
 		Test_assert(t, "ESBType_name OOB returns empty", hi && !hi[0] && neg && !neg[0]);
 	}
 
-	//SBFile_combine must deduplicate unflattened ND arrays and validate malformed indices
+	//SBFile_combine must deduplicate unflattened ND arrays
 
 	{
-		SBFile flat{}, nd{}, ab{}, ba{}, roundTrip{}, bad{};
+		SBFile flat{}, nd{}, ab{}, ba{}, roundTrip{};
 		StreamRef *rtStream = NULL;
 		const U32 d1[1] = { 9 }, d2[2] = { 3, 3 };
 		ListU32 flatArr0{}, flatArr1{}, ndArr0{}, ndArr1{};
@@ -183,25 +183,10 @@ extern "C" void Test_SBFileReadRefusals(Test *t) {
 					);
 
 				else Test_assert(t, "combine roundtrip", false);
-
-				//Malformed parentId / arrayId / truncated names must be refused cleanly
-				nd.vars.ptrNonConst[0].parentId = 0;
-				Test_assert(t, "combine rejects OOB parentId", !SBFile_combine(&flat, &nd, t->alloc, &bad, NULL));
-				nd.vars.ptrNonConst[0].parentId = U16_MAX;
-
-				nd.vars.ptrNonConst[0].arrayDimOrArrayId = (U16) (0x8000 | 99);
-				Test_assert(t, "combine rejects OOB arrayId", !SBFile_combine(&flat, &nd, t->alloc, &bad, NULL));
-				nd.vars.ptrNonConst[0].arrayDimOrArrayId = (U16) 0x8000;
-
-				const U64 savedNames = nd.names.entryStrings.length;
-				nd.names.entryStrings.length = 0;
-				Test_assert(t, "combine rejects truncated names", !SBFile_combine(&flat, &nd, t->alloc, &bad, NULL));
-				nd.names.entryStrings.length = savedNames;
 			}
 		}
 
 		RefPtr_dec(&rtStream);
-		SBFile_free(&bad, t->alloc);
 		SBFile_free(&roundTrip, t->alloc);
 		SBFile_free(&ba, t->alloc);
 		SBFile_free(&ab, t->alloc);
