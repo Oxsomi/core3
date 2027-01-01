@@ -137,7 +137,7 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 ) {
 
 	Bool s_uccess = true;
-	const Allocator *alloc = GraphicsDeviceRef_getAlloc(dev);
+	const Allocator *alloc = NULL;
 
 	Bool init = false;
 
@@ -151,6 +151,8 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 
 	if(!dev || dev->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "DescriptorLayoutInfo_detect()::dev is required"));
+
+	alloc = GraphicsDeviceRef_getAlloc(dev);
 
 	//The sampler forms share storage, so one term catches an info that already bakes either of them; detect
 	// replaces flags wholesale below, which would strand the list and lie about which form it holds.
@@ -394,6 +396,11 @@ Bool GraphicsDeviceRef_detectLayoutFromEntries(
 							3, 0,
 							"DescriptorLayoutInfo_detect() pushConstant referenced a constant buffer >128 "
 							"which is illegal as push constants"
+						));
+
+					if(!pushConstantOut)
+						retError(clean, Error_nullPointer(
+							7, "DescriptorLayoutInfo_detect() shader declares push constants without pushConstantOut"
 						));
 
 					*pushConstantOut = binding;
@@ -710,12 +717,14 @@ Bool GraphicsDeviceRef_createDescriptorLayout(
 ) {
 
 	Bool s_uccess = true;
-	const Allocator *alloc = GraphicsDeviceRef_getAlloc(dev);
+	const Allocator *alloc = NULL;
 	Bool allocated = false;
 	ListRefPtr samplers = (ListRefPtr) { 0 };
 
 	if(!dev || dev->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_createDescriptorLayout()::dev is required"));
+
+	alloc = GraphicsDeviceRef_getAlloc(dev);
 
 	if(!info)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_createDescriptorLayout()::info is required"));

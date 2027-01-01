@@ -401,6 +401,7 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 	Test_assert(t, "setMany", table.setRange(0, 1, { desc, desc }, false, e_rr));
 	Test_assert(t, "setManyNoRef", !tablePtr->resources.list.length);
 	Test_assert(t, "setManyOOB", !table.setRange(0, 3, { desc, desc }));
+	Test_assert(t, "unsetOverflow", !table.unset(0, 1, ~0ULL));
 	Test_assert(t, "unsetMany", table.unset(0, 1, 2, e_rr));
 
 	//An empty list has nothing to bind and has to be refused on both binding shapes.
@@ -520,6 +521,72 @@ extern "C" void Test_graphicsDescriptorTable(oxc::c::Test *t, oxc::c::GraphicsDe
 		Test_assert(t, "findRegisterMissing", !table.findBindlessRegister(
 			c::EGfxRegisterType_Sampler, 0, foundBind, foundType, buffer.handle()
 		));
+
+		//Wrong RefPtr type as table must fail cleanly, and depth/stencil plane 0 (depth) vs plane 1 (stencil)
+		// must map to R32f vs R8u respectively rather than inverted.
+
+		{
+			using namespace oxc::c;
+
+			Test_assert(t, "findRegisterBadTable", !DescriptorTableRef_findBindlessRegister(
+				buffer.handle(), EGfxRegisterType_ByteAddressBuffer, 0, &foundBind, &foundType, buffer.handle(), 0, nullptr
+			));
+
+			//Put R8u before R32f so depth (plane 0) has to skip slot 0 on Vulkan and hit slot 1, catching both
+			// inverted planeId and wrong instance->api even on devices without stencil.
+
+			DescriptorBinding dsBindings[2] = {
+				Test_makeBinding(EGfxRegisterType_Texture2D, 2, 0, 0),
+				Test_makeBinding(EGfxRegisterType_Texture2D, 2, 0, 2)
+			};
+
+			dsBindings[0].textureFormat.formatId = ETextureFormatId_R8u;
+			dsBindings[1].textureFormat.formatId = ETextureFormatId_R32f;
+
+			DescriptorLayoutInfo dsInfo{};
+			dsInfo.flags = EDescriptorLayoutFlags_AllowBindlessOnArrays;
+
+			DescriptorHeapInfo dsHeapInfo{};
+			dsHeapInfo.flags = EDescriptorHeapFlags_AllowBindless;
+			dsHeapInfo.maxTextures = 4;
+			dsHeapInfo.maxDescriptorTables = 1;
+
+			const EGraphicsDataTypes dts = dev.info().capabilities.flags.dataTypes;
+			const EDepthStencilFormat dsFmt =
+				(dts & EGraphicsDataTypes_D32S8) ? EDepthStencilFormat_D32S8X24Ext :
+				(dts & EGraphicsDataTypes_D24S8) ? EDepthStencilFormat_D24S8Ext : EDepthStencilFormat_D32;
+			const Bool hasStencil = dsFmt >= EDepthStencilFormat_StencilStart;
+
+			gfx::DescriptorHeap dsHeap;
+			gfx::DescriptorLayout dsLayout;
+			gfx::DescriptorTable dsTable;
+			gfx::DepthStencil dsTex;
+
+			if (
+				Test_assert(t, "dsSetup",
+					ListDescriptorBinding_createRefConst(dsBindings, 2, &dsInfo.bindings, e_rr) &&
+					dev.createDescriptorHeap(dsHeapInfo, "DS bindless heap", dsHeap, e_rr) &&
+					dev.createDescriptorLayout(dsInfo, "DS bindless layout", dsLayout, e_rr) &&
+					dsHeap.createTable(dsLayout, "DS bindless table", dsTable, EDescriptorTableFlags_None, e_rr) &&
+					dev.createDepthStencil(4, 4, dsFmt, true, "DS bindless tex", dsTex, EMSAASamples_Off, e_rr)
+				)
+			) {
+				U16 dsBind = U16_MAX;
+				U8 dsType = U8_MAX;
+
+				Test_assert(t, "findDepthPlane0", dsTable.findBindlessRegister(
+					EGfxRegisterType_Texture2D, 0, dsBind, dsType, dsTex.handle(), 0, e_rr
+				) && dsBind == (dev.api() == EGraphicsApi_Vulkan ? 1 : 0));
+
+				if(hasStencil) {
+					dsBind = U16_MAX;
+
+					Test_assert(t, "findStencilPlane1", dsTable.findBindlessRegister(
+						EGfxRegisterType_Texture2D, 0, dsBind, dsType, dsTex.handle(), 1, e_rr
+					) && !dsBind);
+				}
+			}
+		}
 
 		//Resources can be routed into a table of the caller's own, which is what every creator's trailing
 		// bindlessTable parameter is for; leaving it null routes into the device's own table instead.
