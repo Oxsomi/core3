@@ -174,6 +174,12 @@ function(oxc3_add_bundled_test)
 
 	list(FILTER bundledSources EXCLUDE REGEX "/types/math/test/consumer/")
 
+	# platforms/test/interface/web/ needs emscripten, so only the web bundle keeps it.
+
+	if(NOT EMSCRIPTEN)
+		list(FILTER bundledSources EXCLUDE REGEX "/platforms/test/interface/web/")
+	endif()
+
 	# platforms/test/interface/<platform>/ holds the rows for one platform each, picked by the module's own CMakeLists.
 	# A bundle compiles every interface suite on every bundling platform, so it keeps the unix folder (android and web
 	#  are unix-like) and never the Windows or Linux one, which need Windows.h and Wayland.
