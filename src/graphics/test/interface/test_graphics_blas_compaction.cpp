@@ -27,6 +27,7 @@
 namespace oxc { namespace c {
 	#include "types/base/atomic.h"
 	#include "types/base/string_base.h"
+	#include "types/base/thread.h"
 	#include "types/container/list_basic_types.h"
 	#include "types/test/test.h"
 	#include "platforms/platform.h"
@@ -52,6 +53,31 @@ using namespace oxc;
 //What this module proves is that each of those turns into something visible. A call that cannot be legal
 //is refused outright; a caller who still owes a TLAS update is refused at submit; and where compaction IS
 //legal, including on a structure a TLAS has already adopted, it succeeds and the TLAS re-resolves.
+
+struct CompactionFailAlloc {
+	const c::Allocator *inner;
+	c::Allocator alloc;
+	c::U64 thread, failAt, count;
+};
+
+extern "C" {
+
+	static c::Bool testBlasCompactionFailAlloc(void *ptr, c::U64 len, c::Buffer *out, c::Error *e_rr) {
+		CompactionFailAlloc *f = (CompactionFailAlloc*) ptr;
+
+		if(f->failAt && c::Thread_getId() == f->thread && ++f->count == f->failAt) {
+			if(e_rr) *e_rr = c::Error_outOfMemory(0, "OOM");
+			return false;
+		}
+
+		return f->inner->alloc(f->inner->ptr, len, out, e_rr);
+	}
+
+	static void testBlasCompactionFailFree(void *ptr, c::Buffer buf) {
+		CompactionFailAlloc *f = (CompactionFailAlloc*) ptr;
+		f->inner->free(f->inner->ptr, buf);
+	}
+}
 
 namespace {
 
@@ -821,6 +847,150 @@ extern "C" void Test_graphicsBlasCompaction(oxc::c::Test *t, oxc::c::GraphicsDev
 						c::Test_assert(t, "buildSplitTlas", gfxtest::submitAndWait(t, dev, tlasList));
 				}
 			}
+		}
+	}
+
+	// -- Compaction pool OOM rollback ----------------------------------------
+
+	const c::Bool skipOom =
+		dev.api() == c::EGraphicsApi_Vulkan &&
+		(dev.info().capabilities.flags.featuresExt & c::EVkGraphicsFeatures_NoCompactionQuery);
+
+	if(!skipOom) {
+		const c::GraphicsDevice *suite = c::deviceOf(dev.handle());
+		const c::GraphicsInstance *suiteInst = c::instanceOf(suite->instance);
+
+		CompactionFailAlloc failing = {
+			c::Platform_instance->alloc, {}, c::Thread_getId(), 0, 0
+		};
+
+		failing.alloc = c::Allocator { &failing, testBlasCompactionFailAlloc, testBlasCompactionFailFree };
+
+		const c::GraphicsApplicationInfo appInfo = { c::CharString_createRefCStrConst("BLAS OOM"), 1 };
+		const c::RefPtrType instType = c::GraphicsInstance_makeType(suiteInst->api, &failing.alloc);
+		const c::EGraphicsInstanceFlags instFlags =
+			(c::EGraphicsInstanceFlags) (suiteInst->flags | c::EGraphicsInstanceFlags_DisableGPUBV);
+		c::GraphicsInstanceRef *fInstRef = nullptr;
+		c::GraphicsDeviceRef *fDevRef = nullptr;
+
+		if(c::Test_assert(t, "oomCompactionInst", c::GraphicsInstance_create(
+			&appInfo, suiteInst->api, instFlags, &failing.alloc, &instType, &fInstRef, e_rr
+		))) {
+			c::ListGraphicsDeviceInfo infos = {};
+
+			if(c::GraphicsInstance_getDeviceInfos(c::instanceOf(fInstRef), &infos, nullptr, e_rr))
+				for(c::U64 i = 0; i < infos.length; ++i) {
+
+					if(infos.ptr[i].ignored)
+						continue;
+
+					if(c::Buffer_eq(
+						c::Buffer_createRefConst(infos.ptr[i].name, sizeof(infos.ptr[i].name)),
+						c::Buffer_createRefConst(suite->info.name, sizeof(suite->info.name))
+					)) {
+						(void) c::GraphicsDeviceRef_create(
+							fInstRef, &infos.ptr[i], c::EGraphicsDeviceFlags_None,
+							c::EGraphicsBufferingMode_Default, nullptr, nullptr, nullptr, &fDevRef, e_rr
+						);
+
+						break;
+					}
+				}
+
+			c::ListGraphicsDeviceInfo_free(&infos, &failing.alloc);
+
+			if(c::Test_assert(t, "oomCompactionDev", fDevRef != nullptr)) {
+				{
+					gfx::Device fdev = gfx::Device::share(fDevRef);
+					const c::F32 triVerts[12] = { 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1 };
+					c::Buffer triData = c::Buffer_createRefConst(triVerts, sizeof(triVerts));
+					gfx::DeviceBuffer tri;
+					gfx::Blas warmBlas, oomBlas;
+					gfx::CommandList cmd;
+
+					c::Bool ready =
+						fdev.createBufferData(
+							c::EDeviceBufferUsage_ASReadExt, c::EGraphicsResourceFlag_None,
+							"OOM tri", &triData, tri, nullptr, e_rr
+						) &&
+						fdev.createCommandList(c::KIBI, 32, 32, cmd, true, e_rr);
+
+					const c::BLASGeometry g = c::BLASGeometry_unindexed(c::ETextureFormatId_RGBA32f, 0, 16, tri.region());
+					const c::BLASCreateInfo warmCi = c::BLASCreateInfo_single(c::ERTASBuildFlags_AllowUpdate, &g);
+					const c::BLASCreateInfo oomCi = c::BLASCreateInfo_single(c::ERTASBuildFlags_AllowCompaction, &g);
+					ready = ready && fdev.createBlas(warmCi, "Warm BLAS", warmBlas, e_rr) &&
+						fdev.createBlas(oomCi, "OOM BLAS", oomBlas, e_rr);
+
+					//Pre-warm all frames-in-flight slots so OOM lands on compaction pool allocation/push.
+
+					for(c::U32 w = 0; ready && w < 4; ++w) {
+						ready = cmd.begin(true, e_rr);
+
+						if(ready) {
+							gfx::CommandScope sc = cmd.scope({}, 0, {}, e_rr);
+							ready = (c::Bool) sc && sc.updateBlas(warmBlas, e_rr);
+						}
+
+						ready = ready && cmd.end(e_rr) && gfxtest::submitAndWait(t, fdev, cmd);
+					}
+
+					if(c::Test_assert(t, "oomCompactionSetup", ready)) {
+						c::GraphicsDevice *fdevPtr = c::deviceOf(fDevRef);
+						c::Bool invariant = true, sawRollback = false, completed = false;
+
+						for(c::U64 fa = 1; fa <= 64 && !completed; ++fa) {
+							if(!cmd.begin(true, e_rr)) { invariant = false; break; }
+							{
+								gfx::CommandScope sc = cmd.scope({}, 0, {}, e_rr);
+								if(!sc || !sc.updateBlas(oomBlas, e_rr)) { invariant = false; break; }
+							}
+							if(!cmd.end(e_rr)) { invariant = false; break; }
+
+							failing.count = 0; failing.failAt = fa;
+							c::CommandListRef *cl = cmd.handle();
+							c::ListCommandListRef cls = {};
+							c::ListCommandListRef_createRefConst(&cl, 1, &cls, nullptr);
+							c::Error subErr = c::Error_none();
+							(void) c::GraphicsDeviceRef_submitCommands(fDevRef, &cls, nullptr, 0.0f, 0.0f, &subErr);
+							failing.failAt = 0;
+							(void) c::GraphicsDeviceRef_wait(fDevRef, nullptr);
+
+							const c::U64 owned = oomBlas.data()->base.compactionQuery != c::U32_MAX ? 1 : 0;
+							const c::U64 freeLen = fdevPtr->compactionFreeQueries.length;
+							invariant &= (c::U64) fdevPtr->compactionQueryCount == freeLen + owned;
+
+							if(oomBlas.data()->base.isCompleted)
+								completed = true;
+							else if(!owned && !fdevPtr->compactionQueryCount)
+								sawRollback = true;
+						}
+
+						c::Test_assert(t, "oomCompactionRollbackInvariant", invariant && sawRollback && completed);
+
+						if(completed) {
+							c::Bool compactOk = cmd.begin(true, e_rr);
+
+							if(compactOk) {
+								gfx::CommandScope sc = cmd.scope({}, 0, {}, e_rr);
+								compactOk = (c::Bool) sc && sc.compactBlas(oomBlas, e_rr);
+							}
+
+							compactOk = compactOk && cmd.end(e_rr) && gfxtest::submitAndWait(t, fdev, cmd);
+							c::Test_assert(t, "oomCompactionCompactAfterRetry", compactOk && oomBlas.data()->base.isCompacted);
+						}
+					}
+				}
+
+				(void) c::GraphicsDeviceRef_wait(fDevRef, nullptr);
+				c::RefPtr_dec(&fDevRef);
+
+				c::Test_assert(
+					t, "oomCompactionZeroValidationErrors",
+					c::GraphicsInstance_getValidationErrors(c::instanceOf(fInstRef)) == 0
+				);
+			}
+
+			c::RefPtr_dec(&fInstRef);
 		}
 	}
 }
