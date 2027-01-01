@@ -74,3 +74,7 @@ add_test(
 	COMMAND OxC3_wtest
 		-packages "${testRoot}/../build/$<CONFIG>/web"
 )
+
+# A page to check web windows by hand in a browser, built next to the bundle.
+
+add_subdirectory(page)

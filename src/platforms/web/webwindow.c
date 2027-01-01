@@ -257,9 +257,22 @@ Bool WindowManager_createWindowPhysical(Window *w, Error *e_rr) {
 
 	w->flags |= EWindowFlags_IsActive;
 
+	//The canvas is the whole window: once the surface and its devices exist there is no compositor handshake
+	// left to wait for, so the window becomes ready here, exactly where a configure event would fire it on
+	// the desktop backends. The step loop skips a window until it is finalized, so
+	// onCreate, IsFinalized and the initial onResize have to happen here for a draw to ever follow.
+
+	if(w->callbacks.onCreate)
+		gotoIfError3(clean, w->callbacks.onCreate(w, e_rr));
+
+	w->flags |= EWindowFlags_IsFinalized;
+
+	if(w->callbacks.onResize)
+		gotoIfError3(clean, w->callbacks.onResize(w, e_rr));
+
 clean:
 
-	if(!s_uccess) {
+	if(!s_uccess && !(w->flags & EWindowFlags_IsActive)) {
 
 		InputDevice_free(&builtinKeyboard, Platform_instance->alloc);
 		InputDevice_free(&builtinMouse, Platform_instance->alloc);
