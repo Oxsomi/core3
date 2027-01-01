@@ -226,6 +226,8 @@ void Test_objWriteLocale(Test *t) {
 	MeshResult_free(t, &first);
 }
 
+static void dummyObjRefFree(void *p, const Allocator *a) { (void) p; (void) a; }
+
 void Test_objWriteNonFinite(Test *t) {
 
 	Test_setModule(t, "OBJ/writeNonFinite");
@@ -271,6 +273,38 @@ void Test_objWriteNonFinite(Test *t) {
 			RefPtr_dec(&output);
 			words[components[c]] = 0;
 		}
+
+	const RefPtrType badType = {
+		.typeId = 0x1234, .lengthAndAlignment = RefPtrType_pack(4, 4), .alloc = t->alloc, .free = dummyObjRefFree
+	};
+	RefPtr *badRef = NULL;
+
+	if(Test_assert(t, "non-stream RefPtr", RefPtr_create(&badType, &badRef, &t->err))) {
+		U64 off = 12;
+		Error err = Error_none();
+
+		Test_assert(t, "Obj_write rejects non-stream RefPtr",
+			!Obj_write(&input, &info, EMeshFlags_WideUvs, badRef, &off, t->alloc, &err) &&
+			err.genericError == EGenericError_InvalidParameter && off == 12
+		);
+
+		RefPtr_dec(&badRef);
+	}
+
+	if(Test_assert(t, "empty output for overflow off", MemoryStream_create(
+		0, EMemoryStreamFlags_WriteResize, &type, &output, &t->err
+	))) {
+		U64 off = U64_MAX - 1024;
+		Error err = Error_none();
+		const MemoryStream *ms = RefPtr_data(output, MemoryStream);
+
+		Test_assert(t, "Obj_write rejects >48-bit off without mutating stream",
+			!Obj_write(&input, &info, EMeshFlags_WideUvs, output, &off, t->alloc, &err) &&
+			err.genericError == EGenericError_OutOfBounds && off == U64_MAX - 1024 && !ms->data.ptr && !ms->parent.size
+		);
+
+		RefPtr_dec(&output);
+	}
 
 clean:
 	RefPtr_dec(&output);

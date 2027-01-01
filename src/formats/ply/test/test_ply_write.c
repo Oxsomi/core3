@@ -265,6 +265,8 @@ void Test_plyWriteLocale(Test *t) {
 	MeshResult_free(t, &first);
 }
 
+static void dummyPlyRefFree(void *p, const Allocator *a) { (void) p; (void) a; }
+
 void Test_plyWriteNonFinite(Test *t) {
 
 	Test_setModule(t, "PLY/writeNonFinite");
@@ -310,6 +312,46 @@ void Test_plyWriteNonFinite(Test *t) {
 			RefPtr_dec(&output);
 			words[components[c]] = 0;
 		}
+
+	const RefPtrType badType = {
+		.typeId = 0x1234, .lengthAndAlignment = RefPtrType_pack(4, 4), .alloc = t->alloc, .free = dummyPlyRefFree
+	};
+	RefPtr *badRef = NULL;
+
+	if(Test_assert(t, "non-stream RefPtr", RefPtr_create(&badType, &badRef, &t->err))) {
+		U64 off = 12;
+		Error err = Error_none();
+
+		Test_assert(t, "Ply_write rejects non-stream RefPtr",
+			!Ply_write(&input, &info, EMeshFlags_WideUvs, EPlyWriteFormat_Ascii, badRef, &off, t->alloc, &err) &&
+			err.genericError == EGenericError_InvalidParameter && off == 12
+		);
+
+		RefPtr_dec(&badRef);
+	}
+
+	if(Test_assert(t, "empty output for refusals", MemoryStream_create(
+		0, EMemoryStreamFlags_WriteResize, &type, &output, &t->err
+	))) {
+		U64 off = 0;
+		Error err = Error_none();
+
+		Test_assert(t, "Ply_write rejects negative format",
+			!Ply_write(&input, &info, EMeshFlags_WideUvs, (EPlyWriteFormat) -1, output, &off, t->alloc, &err) &&
+			err.genericError == EGenericError_InvalidParameter
+		);
+
+		off = U64_MAX - 1024;
+		err = Error_none();
+		const MemoryStream *ms = RefPtr_data(output, MemoryStream);
+
+		Test_assert(t, "Ply_write rejects >48-bit off without mutating stream",
+			!Ply_write(&input, &info, EMeshFlags_WideUvs, EPlyWriteFormat_Ascii, output, &off, t->alloc, &err) &&
+			err.genericError == EGenericError_OutOfBounds && off == U64_MAX - 1024 && !ms->data.ptr && !ms->parent.size
+		);
+
+		RefPtr_dec(&output);
+	}
 
 clean:
 	RefPtr_dec(&output);
