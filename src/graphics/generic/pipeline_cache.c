@@ -26,6 +26,7 @@
 #include "graphics/generic/instance.h"
 #include "graphics/generic/pipeline_layout.h"
 #include "graphics/generic/descriptor_layout.h"
+#include "graphics/generic/sampler.h"
 #include "platforms/logx.h"
 #include "types/container/buffer.h"
 #include "types/base/error.h"
@@ -66,7 +67,18 @@ static U64 Pipeline_hashDescriptorLayout(U64 hash, DescriptorLayoutRef *ref) {
 		return hash;
 
 	hash = Pipeline_hash(hash, &layout->info.flags, sizeof(layout->info.flags));
-	return Pipeline_hash(hash, layout->info.bindings.ptr, bindings * sizeof(layout->info.bindings.ptr[0]));
+	hash = Pipeline_hash(hash, layout->info.bindings.ptr, bindings * sizeof(layout->info.bindings.ptr[0]));
+
+	const U64 samplers = layout->info.immutableSamplers.length;
+	hash = Pipeline_hash(hash, &samplers, sizeof(samplers));
+
+	for(U64 i = 0; i < samplers; ++i) {
+		SamplerInfo sinfo = SamplerRef_ptr(layout->info.immutableSamplers.ptr[i])->info;
+		sinfo.padding = 0;
+		hash = Pipeline_hash(hash, &sinfo, sizeof(sinfo));
+	}
+
+	return hash;
 }
 
 U64 Pipeline_hashLayout(U64 hash, PipelineLayoutRef *ref) {

@@ -98,7 +98,8 @@ Bool GraphicsDeviceRef_createBLAS(
 ) {
 
 	Bool s_uccess = true;
-	const Allocator *alloc = GraphicsDeviceRef_getAlloc(dev);
+	const Allocator *alloc = NULL;
+	Bool allocated = false;
 
 	//Owned here until it is handed to the BLAS below, so a failure anywhere in between frees it.
 	//Declared before the first jump to clean, which frees it.
@@ -109,6 +110,8 @@ Bool GraphicsDeviceRef_createBLAS(
 
 	if(!dev || dev->refPtrType->typeId != (TypeId) EGraphicsTypeId_GraphicsDevice)
 		retError(clean, Error_nullPointer(0, "GraphicsDeviceRef_createBLAS()::dev is required"));
+
+	alloc = GraphicsDeviceRef_getAlloc(dev);
 
 	if(!blas)
 		retError(clean, Error_nullPointer(1, "GraphicsDeviceRef_createBLAS()::blas is required"));
@@ -468,6 +471,7 @@ Bool GraphicsDeviceRef_createBLAS(
 	//Allocate refPtr
 
 	gotoIfError3(clean, RefPtr_create(&GraphicsDeviceRef_getTypes(dev)->blas, blasRef, e_rr));
+	allocated = true;
 
 	//Fill ptr
 
@@ -481,11 +485,16 @@ Bool GraphicsDeviceRef_createBLAS(
 
 	blasPtr->base.tempScratchBuffer = NULL;
 
-	//The copy above carries the CALLER's geometries, which this BLAS has not referenced yet.
-	//Cleared before anything can fail, so a free on the way out never decs a reference it never took.
+	//The copy above carries the CALLER's payload, which this BLAS has not owned or referenced yet.
+	//Cleared before anything can fail, so a free on the way out never frees or decs caller resources.
 
-	if(blas->base.asConstructionType == EBLASConstructionType_Geometry)
-		blasPtr->geometries = (ListBLASGeometry) { 0 };
+	if(blas->base.asConstructionType == EBLASConstructionType_Serialized)
+		blasPtr->cpuData = Buffer_createNull();
+
+	else if(blas->base.asConstructionType == EBLASConstructionType_Procedural)
+		blasPtr->aabbBuffer = (DeviceData) { 0 };
+
+	else blasPtr->geometries = (ListBLASGeometry) { 0 };
 
 	//U32_MAX means no compacted size slot is claimed, which is what the free path reads to decide whether it
 	// has one to hand back.
@@ -567,7 +576,7 @@ clean:
 
 	ListBLASGeometry_free(&geometries, alloc);
 
-	if(!s_uccess)
+	if(!s_uccess && allocated)
 		RefPtr_dec(blasRef);
 
 	return s_uccess;

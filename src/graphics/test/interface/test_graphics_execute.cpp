@@ -1423,6 +1423,22 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 		Test_assert(t, "setInstancesNullList", !c::TLASRef_setInstancesExt(tlas.handle(), NULL, NULL));
 		Test_assert(t, "setInstancesWithoutAllowUpdate", !tlas.setInstances(&instance, 1, nullptr));
 
+		//Failed createBLAS must not release a caller's pre-existing handle.
+
+		{
+			using namespace oxc::c;
+
+			BLASRef *keepBlas = blas.handle();
+			const I64 refs = AtomicI64_load(&keepBlas->refCount);
+			const BLASCreateInfo dummy{};
+
+			Test_assert(t, "blasUsedOutputRefused", !GraphicsDeviceRef_createBLASExt(
+				deviceRef, &dummy, nullptr, &keepBlas, nullptr
+			));
+
+			Test_assert(t, "blasUsedOutputKept", keepBlas == blas.handle() && AtomicI64_load(&keepBlas->refCount) == refs);
+		}
+
 		//One that does allow updates, so the rest of the rules have something valid to run against.
 
 		gfx::Tlas updatable;
@@ -1440,8 +1456,36 @@ extern "C" void Test_graphicsAccelerationStructures(oxc::c::Test *t, oxc::c::Gra
 			Test_assert(t, "setInstancesWrongLength", !updatable.setInstances(pairData, 2, nullptr));
 			Test_assert(t, "setInstancesRejectedClean", !c::TLAS_hasFlag(updatable.data(), c::ETLASFlag_InstancesDirty));
 
+			c::TLASInstance zeroMask = instance;
+			zeroMask.data.instanceId24_mask8 &= 0x00FFFFFFu;
+
+			Test_assert(t, "setInstancesZeroMask", !updatable.setInstances(&zeroMask, 1, nullptr));
+			Test_assert(t, "setInstancesZeroMaskClean", !c::TLAS_hasFlag(updatable.data(), c::ETLASFlag_InstancesDirty));
+
+			c::TLASInstance hidden = instance;
+			hidden.data.blasCpu = nullptr;
+
+			Test_assert(t, "setInstancesHidden", updatable.setInstances(&hidden, 1, e_rr));
+			Test_assert(t, "setInstancesHiddenDataAccess", c::TLAS_hasFlag(updatable.data(), c::ETLASFlag_BlasDataAccessAll));
+
 			Test_assert(t, "setInstances", updatable.setInstances(&instance, 1, e_rr));
 			Test_assert(t, "setInstancesDirty", c::TLAS_hasFlag(updatable.data(), c::ETLASFlag_InstancesDirty));
+			Test_assert(t, "setInstancesClearsDataAccess", !c::TLAS_hasFlag(updatable.data(), c::ETLASFlag_BlasDataAccessAll));
+
+			//A BLAS with a pending compaction marks the TLAS stale without extending an earlier staleAtSubmitId.
+
+			c::DeviceBufferRef *const savedPending = blas.data()->base.pendingCompactBuffer;
+			blas.data()->base.pendingCompactBuffer = (c::DeviceBufferRef*) &instance;
+
+			Test_assert(t, "setInstancesPendingCompact", updatable.setInstances(&instance, 1, e_rr));
+			Test_assert(t, "setInstancesMarksStale", c::TLAS_hasFlag(updatable.data(), c::ETLASFlag_AddressesStale));
+
+			updatable.data()->staleAtSubmitId = 0;
+
+			Test_assert(t, "setInstancesKeepsEarlierStale", updatable.setInstances(&instance, 1, e_rr));
+			Test_assert(t, "setInstancesStaleNotExtended", updatable.data()->staleAtSubmitId == 0);
+
+			blas.data()->base.pendingCompactBuffer = savedPending;
 		}
 	}
 

@@ -83,6 +83,91 @@ extern "C" void Test_graphicsBindful(oxc::c::Test *t, oxc::c::GraphicsDeviceRef 
 	gfx::Device dev = gfx::Device::share(deviceRef);
 	c::Error *e_rr = &t->err;
 
+	//Failed createDescriptorHeap / createCommandList must not release a caller's live *outRef, and
+	// maxDescriptorTables must reject values that would overflow maxSets on Vulkan.
+
+	{
+		gfx::DescriptorHeap existingHeap;
+		gfx::CommandList existingList;
+
+		using namespace oxc::c;
+
+		const DescriptorHeapInfo validHeapInfo = { .maxBuffersRW = 1, .maxDescriptorTables = 1 };
+
+		if(Test_assert(t, "createExistingHeap", dev.createDescriptorHeap(validHeapInfo, "Keep heap", existingHeap, e_rr))) {
+			DescriptorHeapRef *keep = existingHeap.handle();
+			const I64 refs = AtomicI64_load(&keep->refCount);
+
+			Test_assert(t, "heapUsedOutputRefused", !GraphicsDeviceRef_createDescriptorHeap(
+				deviceRef, &validHeapInfo, nullptr, &keep, nullptr
+			));
+
+			Test_assert(t, "heapUsedOutputKept", keep == existingHeap.handle() && AtomicI64_load(&keep->refCount) == refs);
+
+			OpacityMicromapRef *keepOmm = (OpacityMicromapRef*) existingHeap.handle();
+
+			Test_assert(t, "ommUsedOutputRefused", !GraphicsDeviceRef_createOpacityMicromapExt(
+				deviceRef, nullptr, nullptr, &keepOmm, nullptr
+			));
+
+			Test_assert(
+				t, "ommUsedOutputKept", keepOmm == (OpacityMicromapRef*) existingHeap.handle() &&
+				AtomicI64_load(&existingHeap.handle()->refCount) == refs
+			);
+		}
+
+		//A wrong-type RefPtr whose payload begins with NULL must be rejected before GraphicsDeviceRef_getAlloc.
+
+		{
+			RefPtrType fakeType{};
+			fakeType.typeId = 0;
+
+			struct {
+				c::RefPtr hdr;
+				void *zero;
+			} fakeDev = { .hdr = { .refPtrType = &fakeType }, .zero = nullptr };
+
+			BLASRef *badBlas = nullptr;
+			OpacityMicromapRef *badOmm = nullptr;
+			TLASRef *badTlas = nullptr;
+			const BLASCreateInfo dummyBlas{};
+
+			Test_assert(t, "blasWrongDevRefused", !GraphicsDeviceRef_createBLASExt(
+				(GraphicsDeviceRef*) &fakeDev.hdr, &dummyBlas, nullptr, &badBlas, nullptr
+			) && !badBlas);
+
+			Test_assert(t, "ommWrongDevRefused", !GraphicsDeviceRef_createOpacityMicromapExt(
+				(GraphicsDeviceRef*) &fakeDev.hdr, nullptr, nullptr, &badOmm, nullptr
+			) && !badOmm);
+
+			Test_assert(t, "tlasWrongDevRefused", !GraphicsDeviceRef_createTLASExt(
+				(GraphicsDeviceRef*) &fakeDev.hdr, ERTASBuildFlags_None, nullptr, true, nullptr, nullptr, &badTlas, nullptr
+			) && !badTlas);
+		}
+
+		DescriptorHeapInfo hugeTables = validHeapInfo;
+		hugeTables.maxDescriptorTables = 0x40000000u;
+		DescriptorHeapRef *hugeHeap = nullptr;
+		Error hugeErr = Error_none();
+
+		Test_assert(
+			t, "heapMaxTablesOverflow",
+			!GraphicsDeviceRef_createDescriptorHeap(deviceRef, &hugeTables, nullptr, &hugeHeap, &hugeErr) &&
+			hugeErr.genericError == EGenericError_OutOfBounds && hugeErr.paramId == 1 && !hugeHeap
+		);
+
+		if(Test_assert(t, "createExistingList", dev.createCommandList(KIBI, 16, 8, existingList, true, e_rr))) {
+			CommandListRef *keep = existingList.handle();
+			const I64 refs = AtomicI64_load(&keep->refCount);
+
+			Test_assert(t, "cmdListUsedOutputRefused", !GraphicsDeviceRef_createCommandList(
+				deviceRef, KIBI, 16, 8, true, &keep, nullptr
+			));
+
+			Test_assert(t, "cmdListUsedOutputKept", keep == existingList.handle() && AtomicI64_load(&keep->refCount) == refs);
+		}
+	}
+
 	gfxtest::OwnedSHFile file(dev.alloc());
 
 	if (!gfxtest::loadFile(t, "//OxC3_gtest/test_shaders/test_bindful_write.oiSH", file.list)) {

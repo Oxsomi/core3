@@ -257,6 +257,122 @@ extern "C" void Test_graphicsPipelineCache(oxc::c::Test *t, oxc::c::GraphicsDevi
 					computeFile.list, "main", "Pipeline cache compute", result, {}, &pipelineLayout, e_rr
 				);
 			});
+
+		//Layouts differing only in baked immutable sampler state must hash to distinct pipeline cache keys,
+		// while padding bytes in SamplerInfo must not perturb the key.
+
+		if(entryId != c::U32_MAX) {
+			OwnedLayoutInfo infoA(dev.alloc()), infoAPad(dev.alloc()), infoB(dev.alloc());
+			c::DescriptorBinding pushA{}, pushAPad{}, pushB{};
+			c::SamplerInfo sampA{}, sampAPad{}, sampB{};
+			sampA.filter = c::ESamplerFilterMode_Nearest;
+			sampAPad = sampA;
+			sampAPad.padding = 0xBEEFu;
+			sampB.filter = c::ESamplerFilterMode_Linear;
+
+			c::U32 idA = 0, idAPad = 0, idB = 0;
+
+			const c::Bool infosOk =
+				c::Test_assert(t, "immSampDetectA", dev.detectLayout(
+					computeFile.list, entryId, infoA.list, nullptr, &pushA, {}, nullptr,
+					c::EDescriptorLayoutFlags_None, c::EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr
+				)) &&
+				c::Test_assert(t, "immSampDetectAPad", dev.detectLayout(
+					computeFile.list, entryId, infoAPad.list, nullptr, &pushAPad, {}, nullptr,
+					c::EDescriptorLayoutFlags_None, c::EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr
+				)) &&
+				c::Test_assert(t, "immSampDetectB", dev.detectLayout(
+					computeFile.list, entryId, infoB.list, nullptr, &pushB, {}, nullptr,
+					c::EDescriptorLayoutFlags_None, c::EDetectDescriptorLayoutFlags_AssumePushConstants, e_rr
+				)) &&
+				c::Test_assert(t, "immSampAddA", c::DescriptorLayoutInfo_addStaticSampler(
+					&infoA.list, sampA, &idA, alloc, e_rr
+				)) &&
+				c::Test_assert(t, "immSampAddAPad", c::DescriptorLayoutInfo_addStaticSampler(
+					&infoAPad.list, sampAPad, &idAPad, alloc, e_rr
+				)) &&
+				c::Test_assert(t, "immSampAddB", c::DescriptorLayoutInfo_addStaticSampler(
+					&infoB.list, sampB, &idB, alloc, e_rr
+				));
+
+			if(infosOk) {
+				c::DescriptorBinding bindA{};
+				bindA.registerType = c::EGfxRegisterType_Sampler;
+				bindA.count = 1;
+				bindA.binding = { .space = 0, .binding = 7u };
+				bindA.visibility = c::U32_MAX;
+				bindA.immutableSamplerId = idA;
+
+				c::DescriptorBinding bindAPad = bindA;
+				bindAPad.immutableSamplerId = idAPad;
+
+				c::DescriptorBinding bindB = bindA;
+				bindB.immutableSamplerId = idB;
+
+				const c::CharString bindName = c::CharString_createRefCStrConst("_cacheImmSampler");
+				DescriptorLayout layA, layAPad, layB;
+				PipelineLayout plA, plAPad, plB;
+
+				const c::Bool layoutsOk =
+					c::ListDescriptorBinding_pushBack(&infoA.list.bindings, bindA, alloc, e_rr) &&
+					c::ListCharString_pushBack(&infoA.list.bindingNames, bindName, alloc, e_rr) &&
+					c::ListDescriptorBinding_pushBack(&infoAPad.list.bindings, bindAPad, alloc, e_rr) &&
+					c::ListCharString_pushBack(&infoAPad.list.bindingNames, bindName, alloc, e_rr) &&
+					c::ListDescriptorBinding_pushBack(&infoB.list.bindings, bindB, alloc, e_rr) &&
+					c::ListCharString_pushBack(&infoB.list.bindingNames, bindName, alloc, e_rr) &&
+					c::Test_assert(t, "immSampLayoutA", dev.createDescriptorLayout(infoA.list, "ImmA", layA, e_rr)) &&
+					c::Test_assert(
+						t, "immSampLayoutAPad", dev.createDescriptorLayout(infoAPad.list, "ImmAPad", layAPad, e_rr)
+					) &&
+					c::Test_assert(t, "immSampLayoutB", dev.createDescriptorLayout(infoB.list, "ImmB", layB, e_rr));
+
+				c::PipelineLayoutInfo plInfoA{}, plInfoAPad{}, plInfoB{};
+				plInfoA.bindings = layA.handle();
+				plInfoA.pushConstants = pushA;
+				plInfoAPad.bindings = layAPad.handle();
+				plInfoAPad.pushConstants = pushAPad;
+				plInfoB.bindings = layB.handle();
+				plInfoB.pushConstants = pushB;
+
+				if (
+					layoutsOk &&
+					c::Test_assert(t, "immSampPlA", dev.createPipelineLayout(plInfoA, "ImmPlA", plA, e_rr)) &&
+					c::Test_assert(
+						t, "immSampPlAPad", dev.createPipelineLayout(plInfoAPad, "ImmPlAPad", plAPad, e_rr)
+					) &&
+					c::Test_assert(t, "immSampPlB", dev.createPipelineLayout(plInfoB, "ImmPlB", plB, e_rr))
+				) {
+					const c::U64 sizes0 = device->pipelineSizes.length;
+					Pipeline pipeA, pipeAPad, pipeB;
+
+					const c::Bool pipeAOk = c::Test_assert(t, "immSampPipeA", dev.createComputePipeline(
+						computeFile.list, "main", "ImmPipeA", pipeA, {}, &plA, e_rr
+					));
+
+					if(pipeAOk) {
+						const c::U64 sizes1 = device->pipelineSizes.length;
+
+						const c::Bool pipeAPadOk = c::Test_assert(t, "immSampPipeAPad", dev.createComputePipeline(
+							computeFile.list, "main", "ImmPipeAPad", pipeAPad, {}, &plAPad, e_rr
+						));
+
+						const c::U64 sizes2 = device->pipelineSizes.length;
+
+						const c::Bool pipeBOk = c::Test_assert(t, "immSampPipeB", dev.createComputePipeline(
+							computeFile.list, "main", "ImmPipeB", pipeB, {}, &plB, e_rr
+						));
+
+						if(pipeAPadOk && pipeBOk && sizes1 > sizes0) {
+							c::Test_assert(t, "immSampPaddingIgnored", sizes2 == sizes1);
+							c::Test_assert(
+								t, "immSampDistinctCacheKeys",
+								sizes1 == sizes0 + 2 && device->pipelineSizes.length == sizes2 + 2
+							);
+						}
+					}
+				}
+			}
+		}
 	}
 
 	//Graphics
