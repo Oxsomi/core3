@@ -203,12 +203,22 @@ void Test_filePaths(Test *t) {
 		Test_resolveFails(t, "D:/other",    "absolute outside base");
 		Test_resolveFails(t, "C:/other",    "same drive outside base");
 		Test_resolveFails(t, "0:/folder",   "non-alpha drive");
+		Test_resolveFails(t, "C:/..",       "windows root ..-escape");
+		Test_resolveFails(t, "C:/../foo",   "windows root ..-escape to relative");
+		Test_resolveFails(t, "C:/a/../../foo", "windows root ..-escape via subfolder");
+		Test_resolveFails(t, "C:/base/..",  "windows collapse onto root");
+		Test_resolveFails(t, "C:/.",        "windows dot at root");
 
 	#else
 
 		Test_resolveFails(t, "C:/folder",   "windows path on unix");
 		Test_resolveFails(t, "C:folder",    "drive-relative on unix");
 		Test_resolveFails(t, "/outside",    "absolute outside base");
+		Test_resolveFails(t, "/..",         "unix root ..-escape");
+		Test_resolveFails(t, "/../foo",     "unix root ..-escape to relative");
+		Test_resolveFails(t, "/a/../../foo", "unix root ..-escape via subfolder");
+		Test_resolveFails(t, "/base/..",    "unix collapse onto root");
+		Test_resolveFails(t, "/.",          "unix dot at root");
 
 	#endif
 
@@ -247,6 +257,8 @@ void Test_filePaths(Test *t) {
 
 	Test_resolveFails(t, "//..",       "virtual ..-escape");
 	Test_resolveFails(t, "//a/../..",  "virtual ..-escape via subfolder");
+	Test_resolveFails(t, "///..",      "virtual leading-slash ..-escape");
+	Test_resolveFails(t, "///../foo",  "virtual leading-slash ..-escape to relative");
 
 	// -- File_makeRelative --------------------------------------------------------------------------
 
