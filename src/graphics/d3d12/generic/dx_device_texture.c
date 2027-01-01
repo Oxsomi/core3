@@ -202,6 +202,8 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 
 				ListD3D12_TEXTURE_BARRIER_clear(&deviceExt->imageTransitions, e_rr);
 				ListD3D12_BUFFER_BARRIER_clear(&deviceExt->bufferTransitions, e_rr);
+				bufDep.NumBarriers = 0;
+				imgDep.NumBarriers = 0;
 			}
 
 			//The z coordinate is passed through DstZ; the subresource is always mip 0 of layer 0
@@ -409,6 +411,8 @@ Bool DX_WRAP_FUNC(DeviceTextureRef_flush)(
 
 				ListD3D12_TEXTURE_BARRIER_clear(&deviceExt->imageTransitions, e_rr);
 				ListD3D12_BUFFER_BARRIER_clear(&deviceExt->bufferTransitions, e_rr);
+				bufDep.NumBarriers = 0;
+				imgDep.NumBarriers = 0;
 			}
 
 			U64 allocRangeStart = allocRange;

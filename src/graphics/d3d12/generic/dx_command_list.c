@@ -179,6 +179,21 @@ D3D12_CPU_DESCRIPTOR_HANDLE createTempDSV(
 
 void GraphicsDevice_rebindDescriptors(GraphicsDevice *device, DxCommandBuffer *commandBuffer);
 
+static void DxCommandList_setDescriptorHeaps(DxCommandBuffer *buffer, const DxDescriptorHeap *heap) {
+
+	ID3D12DescriptorHeap *heaps[2];
+	U32 count = 0;
+
+	if(heap->resourcesHeap.heap)
+		heaps[count++] = heap->resourcesHeap.heap;
+
+	if(heap->samplerHeap.heap)
+		heaps[count++] = heap->samplerHeap.heap;
+
+	if(count)
+		buffer->lpVtbl->SetDescriptorHeaps(buffer, count, heaps);
+}
+
 //Bindful: descriptors are emitted lazily at the work op, where the pipeline (and so the root
 // signature) is known; binds only set state.
 //A custom layout switches the root signature, which drops EVERY root argument, so the default layout state
@@ -394,12 +409,7 @@ static void DxCommandBufferState_bindDescriptors(
 				//The table work below re-checks the same tracker, so binding early only makes it a no-op.
 
 				if (temp->lastBoundHeap != pushHeapRef) {
-
-					ID3D12DescriptorHeap *heaps[2] = {
-						pushHeap->resourcesHeap.heap, pushHeap->samplerHeap.heap
-					};
-
-					buffer->lpVtbl->SetDescriptorHeaps(buffer, pushHeap->samplerHeap.heap ? 2 : 1, heaps);
+					DxCommandList_setDescriptorHeaps(buffer, pushHeap);
 					temp->lastBoundHeap = pushHeapRef;
 				}
 
@@ -482,10 +492,7 @@ static void DxCommandBufferState_bindDescriptors(
 	// default rebind switches back through the dirty flag above.
 
 	if (temp->boundDescriptorHeap && temp->lastBoundHeap != temp->boundDescriptorHeap) {
-
-		ID3D12DescriptorHeap *descriptorHeaps[2] = { heap->resourcesHeap.heap, heap->samplerHeap.heap };
-		buffer->lpVtbl->SetDescriptorHeaps(buffer, heap->samplerHeap.heap ? 2 : 1, descriptorHeaps);
-
+		DxCommandList_setDescriptorHeaps(buffer, heap);
 		temp->lastBoundHeap = temp->boundDescriptorHeap;
 	}
 
@@ -858,12 +865,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 				// got to it first; a heap of this path's choosing would be a background switch.
 
 				if (temp->lastBoundHeap != temp->boundDescriptorHeap) {
-
-					ID3D12DescriptorHeap *heaps[2] = {
-						pushHeap->resourcesHeap.heap, pushHeap->samplerHeap.heap
-					};
-
-					buffer->lpVtbl->SetDescriptorHeaps(buffer, pushHeap->samplerHeap.heap ? 2 : 1, heaps);
+					DxCommandList_setDescriptorHeaps(buffer, pushHeap);
 					temp->lastBoundHeap = temp->boundDescriptorHeap;
 				}
 
@@ -1573,7 +1575,7 @@ void DX_WRAP_FUNC(CommandList_process)(
 				else buffer->lpVtbl->DrawInstanced(
 					buffer,
 					draw.count, draw.instanceCount,
-					draw.vertexOffset, draw.indexOffset
+					draw.vertexOffset, draw.instanceOffset
 				);
 			}
 
