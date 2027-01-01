@@ -463,6 +463,52 @@ void Test_shaderCompilerFeatures(Test *t) {
 		ListBuffer_freeUnderlying(&out, alloc);
 	}
 
+	//A DXIL library reflects each function's required extensions in turn; an undeclared extension in an earlier
+	// function must stay accumulated rather than being overwritten by a later function that needs none.
+
+	{
+
+		static const C8 *libF64[2] = {
+
+			"RWStructuredBuffer<double> buf;\n"
+			"struct P { float v; };\n"
+			"[[oxc::model(\"6.5\")]]\n[shader(\"raygeneration\")]\nvoid a_ray() { buf[0] = buf[0] + 1.0; }\n"
+			"[[oxc::model(\"6.5\")]]\n[shader(\"miss\")]\nvoid z_miss(inout P p) { p.v = 1.0f; }\n",
+
+			"RWStructuredBuffer<double> buf;\n"
+			"struct P { float v; };\n"
+			"[[oxc::extension(\"F64\")]]\n"
+			"[[oxc::model(\"6.5\")]]\n[shader(\"raygeneration\")]\nvoid a_ray() { buf[0] = buf[0] + 1.0; }\n"
+			"[[oxc::extension(\"F64\")]]\n"
+			"[[oxc::model(\"6.5\")]]\n[shader(\"miss\")]\nvoid z_miss(inout P p) { p.v = 1.0f; }\n"
+		};
+
+		ListBuffer out = (ListBuffer) { 0 };
+		SHFile shFile = (SHFile) { 0 };
+		Error declaredErr = Error_none(), bareErr = Error_none();
+
+		const Bool declared =
+			compileInlineShaders(
+				alloc, &libF64[1], 1, EGfxBinaryType_DXIL, 1, "lib_f64_declared", false, &out, &declaredErr
+			) &&
+			out.length == 1 && readOiSH(alloc, out.ptr[0], &shFile, &declaredErr) &&
+			shFile.binaries.length == 1 && shFile.entries.length == 2 &&
+			(shFile.binaries.ptr[0].identifier.extensions & ESHExtension_F64) &&
+			!(shFile.binaries.ptr[0].dormantExtensions & ESHExtension_F64);
+
+		Test_assert(t, "library F64 with extension compiles (dxil)", declared);
+		SHFile_free(&shFile, alloc);
+		ListBuffer_freeUnderlying(&out, alloc);
+		out = (ListBuffer) { 0 };
+
+		const Bool bare = compileInlineShaders(
+			alloc, &libF64[0], 1, EGfxBinaryType_DXIL, 1, "lib_f64_bare", false, &out, &bareErr
+		);
+
+		Test_assert(t, "library F64 without extension is refused (dxil)", !bare);
+		ListBuffer_freeUnderlying(&out, alloc);
+	}
+
 	//The experiment's instruction survives to the binary: a pass that stripped its set would leave a module that
 	// compiles and validates nothing, so only the disassembly can tell.
 
