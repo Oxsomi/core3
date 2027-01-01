@@ -106,7 +106,14 @@ Bool writeToDisk(const FileInfo *info, void *outputGeneric, const Allocator *all
 		));
 	}
 
-	else gotoIfError3(clean, File_add(&tmp, EFileType_Folder, false, alloc, e_rr));
+	else {
+
+		Error addErr = Error_none();
+
+		if(!File_add(&tmp, EFileType_Folder, false, alloc, &addErr))
+			if(addErr.genericError != EGenericError_AlreadyDefined || !File_hasFolder(&tmp, alloc))
+				retError(clean, addErr);
+	}
 
 clean:
 	CharString_free(&tmp, alloc);
@@ -187,7 +194,14 @@ Bool CLI_showFileStream(
 	else {
 
 		if (!size) {
+
+			if (length) {
+				Log_debugLnx("Section out of bounds.");
+				goto clean;
+			}
+
 			Log_debugLnx("Section is empty.");
+			s_uccess = true;
 			goto clean;
 		}
 
@@ -301,14 +315,16 @@ clean:
 
 //Storing file or folder on disk
 
-Bool CLI_storeFileOrFolder(const ParsedArgs *args, const CAFile *a, CAHandle handle, Bool *madeFile, U64 start, U64 len) {
+Bool CLI_storeFileOrFolder(const ParsedArgs *args, const CAFile *a, CAHandle handle, U64 start, U64 len) {
 
 	if(!args) return false;
 
+	Error err = Error_none(), *e_rr = &err;
+	CharString out = CharString_createNull();
 	CharString tmp = CharString_createNull();
 	FileInfo info = (FileInfo) { 0 };
+	Bool madeDir = false;
 	Bool s_uccess = false;
-	Error *e_rr = NULL;
 
 	const Allocator *alloc = Platform_instance->alloc;
 
@@ -319,15 +335,18 @@ Bool CLI_storeFileOrFolder(const ParsedArgs *args, const CAFile *a, CAHandle han
 		if(start || (len && len != CAFile_fileObjectCount(a, CAHandle_Root, true)))
 			Log_warnLnx("Folder output to disk ignores offset and/or count.");
 
-		CharString out = CharString_createNull();
-
 		if (!ParsedArgs_getArg(args, EOperationHasParameter_OutputShift, &out, NULL)) {
 			Log_errorLnx("Invalid argument -output <string>.");
 			goto clean;
 		}
 
-		gotoIfError3(clean, File_add(&out, EFileType_Folder, true, alloc, e_rr));
-		*madeFile = true;
+		Error addErr = Error_none();
+
+		if(File_add(&out, EFileType_Folder, false, alloc, &addErr))
+			madeDir = true;
+
+		else if(addErr.genericError != EGenericError_AlreadyDefined || !File_hasFolder(&out, alloc))
+			retError(clean, addErr);
 
 		gotoIfError3(clean, CharString_createCopy(out, alloc, &tmp, e_rr));
 		gotoIfError3(clean, CharString_append(&tmp, '/', alloc, e_rr));
@@ -351,7 +370,6 @@ Bool CLI_storeFileOrFolder(const ParsedArgs *args, const CAFile *a, CAHandle han
 		));
 
 		CharString_free(&tmp, alloc);
-		madeFile = false;            //We successfully wrote, so keep it from deleting the folder
 		s_uccess = true;
 
 		goto clean;
@@ -366,13 +384,19 @@ Bool CLI_storeFileOrFolder(const ParsedArgs *args, const CAFile *a, CAHandle han
 
 		gotoIfError3(clean, CLI_openArchiveEntry(a, handle, &entry, &base, &size, e_rr));
 
-		CLI_showFileStream(args, entry, base, size, start, len, ECLIShowFormat_Binary, false);
+		s_uccess = CLI_showFileStream(args, entry, base, size, start, len, ECLIShowFormat_Binary, false);
 		RefPtr_dec(&entry);
-		s_uccess = true;
 		goto clean;
 	}
 
 clean:
+
+	if(!s_uccess && madeDir)
+		File_remove(&out, 1 * SECOND, alloc, NULL);
+
+	if(err.genericError)
+		Error_print(alloc, &err, ELogLevel_Error, ELogOptions_NewLine);
+
 	FileInfo_free(&info, alloc);
 	CharString_free(&tmp, alloc);
 	return s_uccess;
@@ -387,6 +411,10 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 	Error err = Error_none(), *e_rr = &err;
 	Bool s_uccess = false;
+	Bool failed = false;        //Set by error paths that report without an Error, so they still fail the operation
+	Bool hasKey = false;        //The key wipe in clean: reads this on every exit path
+	U32 encryptionKeyV[8] = { 0 };
+	U32 *encryptionKey = NULL;            //Only if we have aes should encryption key be set.
 
 	CharString path = CharString_createNull();
 	CharString tmp = CharString_createNull();
@@ -484,12 +512,6 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 			goto clean;
 		}
 
-	//Parse encryption key
-
-	U32 encryptionKeyV[8] = { 0 };
-	U32 *encryptionKey = NULL;            //Only if we have aes should encryption key be set.
-	Bool hasKey = false;
-
 	//Parse encryption key (-aes / -aes-file / -aes-stdin)
 
 	gotoIfError3(clean, CLI_getAesKey(args, encryptionKeyV, &hasKey, e_rr));
@@ -561,9 +583,6 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 			ListCharString strings = { 0 };
 			U64 baseCount = 0;
 
-			Bool madeFile = false;
-			CharString out = CharString_createNull();
-
 			gotoIfError3(cleanCa, CAFile_read(stream, &types->encryptionStream, 0, encryptionKey, alloc, &file, e_rr));
 
 			if(encryptionKey)
@@ -583,6 +602,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 					if (!CharString_parseU64(entry, &index)) {
 						Log_errorLnx("Invalid argument -entry <uint> or <valid path> expected.");
+						failed = true;
 						goto cleanCa;
 					}
 
@@ -593,6 +613,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 							"Index out of bounds, max is %"PRIu64".", CAFile_fileObjectCount(&file, CAHandle_Root, false)
 						);
 
+						failed = true;
 						goto cleanCa;
 					}
 				}
@@ -600,7 +621,8 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 				//Output it to a folder on disk was requested
 
 				if (args->parameters & EOperationHasParameter_Output) {
-					CLI_storeFileOrFolder(args, &file, handle, &madeFile, start, length);
+					if(!CLI_storeFileOrFolder(args, &file, handle, start, length))
+						failed = true;
 					goto cleanCa;
 				}
 
@@ -645,7 +667,8 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 						Log_debugLnx("%.*s", CharString_length(entryPath), entryPath.ptr);
 						CharString_free(&entryPath, alloc);
 
-						CLI_showFileStream(args, entryStream, base, size, start, length, ECLIShowFormat_Detect, false);
+						if(!CLI_showFileStream(args, entryStream, base, size, start, length, ECLIShowFormat_Detect, false))
+							failed = true;
 						RefPtr_dec(&entryStream);
 						goto cleanCa;
 					}
@@ -658,7 +681,8 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 			else {
 
 				if (args->parameters & EOperationHasParameter_Output) {
-					CLI_storeFileOrFolder(args, &file, CAHandle_Root, &madeFile, start, length);
+					if(!CLI_storeFileOrFolder(args, &file, CAHandle_Root, start, length))
+						failed = true;
 					goto cleanCa;
 				}
 
@@ -730,16 +754,14 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 		cleanCa:
 
-			if(madeFile)
-				File_remove(&out, 1 * SECOND, alloc, NULL);
-
 			CAFile_free(&file, alloc);
 			ListCharString_freeUnderlying(&strings, alloc);
 			CharString_free(&tmp, alloc);
+			CharString_free(&tmp1, alloc);
 
 			RefPtr_dec(&stream);
 
-			if(err.genericError)
+			if(failed || err.genericError)
 				goto clean;
 
 			break;
@@ -777,11 +799,13 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 				if (!CharString_parseU64(entry, &entryI)) {
 					Log_errorLnx("Invalid argument -entry <uint> expected.");
+					failed = true;
 					goto cleanDl;
 				}
 
 				if (entryI >= DLFile_entryCount(&file)) {
 					Log_errorLnx("Index out of bounds, max is %"PRIu64, DLFile_entryCount(&file));
+					failed = true;
 					goto cleanDl;
 				}
 
@@ -793,7 +817,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 					const DLEntryStream entryStream = file.entryStreams.ptr[entryI];
 
-					CLI_showFileStream(
+					if(!CLI_showFileStream(
 						args,
 						entryStream.stream,
 						entryStream.dataOff,
@@ -802,7 +826,8 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 						length,
 						isAscii ? ECLIShowFormat_UTF8 : ECLIShowFormat_Binary,
 						false
-					);
+					))
+						failed = true;
 
 					goto cleanDl;
 				}
@@ -811,8 +836,10 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 					isAscii ? CharString_bufferConst(file.entryStrings.ptr[entryI]) :
 					file.entryBuffers.ptr[entryI];
 
-				if(!CLI_showFile(args, b, start, length, isAscii ? ECLIShowFormat_UTF8 : ECLIShowFormat_Binary, false))
+				if(!CLI_showFile(args, b, start, length, isAscii ? ECLIShowFormat_UTF8 : ECLIShowFormat_Binary, false)) {
+					failed = true;
 					goto cleanDl;
+				}
 			}
 
 			else {
@@ -849,7 +876,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 			RefPtr_dec(&stream);
 
-			if(err.genericError)
+			if(failed || err.genericError)
 				goto clean;
 
 			break;
@@ -877,6 +904,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 			if (binaryMode && includesMode) {
 				Log_errorLnx("oiSH file data can't use --bin and --includes at the same time");
+				failed = true;
 				goto cleanSh;
 			}
 
@@ -913,6 +941,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 				!(args->parameters & EOperationHasParameter_Entry)
 			)) {
 				Log_errorLnx("oiSH file data can't use --output if -entry, --bin and -compile-output aren't defined");
+				failed = true;
 				goto cleanSh;
 			}
 
@@ -946,6 +975,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 				if (includesMode) {
 					Log_errorLnx("oiSH file data includes mode doesn't support -entry, since all data is already displayed");
+					failed = true;
 					goto cleanSh;
 				}
 
@@ -958,11 +988,13 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 				if (needParse && !CharString_parseU64(entry, &entryI)) {
 					Log_errorLnx("Invalid argument -entry <uint> expected.");
+					failed = true;
 					goto cleanSh;
 				}
 
 				if (entryI >= count) {
 					Log_errorLnx("Index out of bounds, max is %"PRIu64, count);
+					failed = true;
 					goto cleanSh;
 				}
 
@@ -979,6 +1011,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 						if (!Buffer_length(binary)) {
 							Log_errorLnx("%s binary is missing at index %"PRIu64, EGfxBinaryType_names[binaryType], entryI);
+							failed = true;
 							goto cleanSh;
 						}
 
@@ -1003,7 +1036,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 									));
 
 									if(!CLI_showFile(args, isaText, start, length, ECLIShowFormat_UTF8, true))
-										goto cleanSh;
+										failed = true;
 
 									goto cleanSh;
 								}
@@ -1024,19 +1057,22 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 										"%s disassembly failed at index %"PRIu64, EGfxBinaryType_names[binaryType], entryI
 									);
 
+									failed = true;
 									goto cleanSh;
 								}
 
 								if(!CLI_showFile(args, CharString_bufferConst(tmp), start, length, ECLIShowFormat_UTF8, true))
-									goto cleanSh;
+									failed = true;
 
 								goto cleanSh;
 							}
 
 						#endif
 
-						if(!CLI_showFile(args, binary, start, length, ECLIShowFormat_Binary, false))
+						if(!CLI_showFile(args, binary, start, length, ECLIShowFormat_Binary, false)) {
+							failed = true;
 							goto cleanSh;
+						}
 					}
 
 					else SHBinaryInfo_print(&file.binaries.ptr[entryI], true, alloc);
@@ -1103,7 +1139,7 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 			RefPtr_dec(&stream);
 
-			if(err.genericError)
+			if(failed || err.genericError)
 				goto clean;
 
 			break;
@@ -1293,12 +1329,16 @@ Bool CLI_inspectData(const ParsedArgs *args) {
 
 clean:
 
+	if(hasKey)        //The key must not outlive the operation on any path
+		Buffer_clearAllSecure(Buffer_createRef(encryptionKeyV, sizeof(encryptionKeyV)));
+
 	if(err.genericError)
 		Error_print(alloc, &err, ELogLevel_Error, ELogOptions_NewLine);
 
 	StreamCursor_close(&cursor, alloc);
 	RefPtr_dec(&stream);
 	CharString_free(&tmp, alloc);
+	CharString_free(&tmp1, alloc);
 	Buffer_free(&isaText, alloc);
 	Buffer_free(&virtualBuf, alloc);
 	return s_uccess;
