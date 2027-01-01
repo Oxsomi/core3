@@ -26,6 +26,81 @@
 #include "graphics/vulkan/vk_device.h"
 #include "graphics/vulkan/vk_instance.h"
 #include "types/base/error.h"
+#include "types/base/string_read_helper.h"
+
+const C8 *VkPipeline_spirvEntrypoint(Buffer spirv, CharString preferred, U32 executionModel) {
+
+	const U32 *words = (const U32*) spirv.ptr;
+	const U64 wordCount = Buffer_length(spirv) >> 2;
+
+	if(!words || wordCount <= 5 || words[0] != 0x07230203)
+		return "main";
+
+	const C8 *byModel = NULL;
+	const C8 *first = NULL;
+
+	for(U64 w = 5; w < wordCount; ) {
+
+		const U32 op = words[w] & 0xFFFF;
+		const U32 len = words[w] >> 16;
+
+		if(!len)
+			break;
+
+		//OpEntryPoint (opcode 15) is execution model, id, then the null terminated name.
+
+		if(op == 15 && len >= 4 && w + len <= wordCount) {
+
+			const C8 *name = (const C8*) (words + w + 3);
+			const U64 maxLen = (U64) (len - 3) * sizeof(U32);
+			Bool terminated = false;
+
+			for(U64 i = 0; i < maxLen && !terminated; ++i)
+				terminated = !name[i];
+
+			if(terminated) {
+
+				if (
+					words[w + 1] == executionModel && CharString_length(preferred) &&
+					CharString_equalsCStringSensitive(&preferred, name)
+				)
+					return name;
+
+				if(words[w + 1] == executionModel && !byModel)
+					byModel = name;
+
+				if(!first)
+					first = name;
+			}
+		}
+
+		w += len;
+	}
+
+	return byModel ? byModel : first ? first : "main";
+}
+
+static U32 vkToGfxShaderStages(VkShaderStageFlags stages) {
+
+	U32 vis = 0;
+
+	if(stages & VK_SHADER_STAGE_VERTEX_BIT)                  vis |= (U32) 1 << EGfxPipelineStage_Vertex;
+	if(stages & VK_SHADER_STAGE_FRAGMENT_BIT)                vis |= (U32) 1 << EGfxPipelineStage_Pixel;
+	if(stages & VK_SHADER_STAGE_COMPUTE_BIT)                 vis |= (U32) 1 << EGfxPipelineStage_Compute;
+	if(stages & VK_SHADER_STAGE_GEOMETRY_BIT)                vis |= (U32) 1 << EGfxPipelineStage_GeometryExt;
+	if(stages & VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT)    vis |= (U32) 1 << EGfxPipelineStage_Hull;
+	if(stages & VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT) vis |= (U32) 1 << EGfxPipelineStage_Domain;
+	if(stages & VK_SHADER_STAGE_RAYGEN_BIT_KHR)              vis |= (U32) 1 << EGfxPipelineStage_RaygenExt;
+	if(stages & VK_SHADER_STAGE_CALLABLE_BIT_KHR)            vis |= (U32) 1 << EGfxPipelineStage_CallableExt;
+	if(stages & VK_SHADER_STAGE_MISS_BIT_KHR)                vis |= (U32) 1 << EGfxPipelineStage_MissExt;
+	if(stages & VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR)         vis |= (U32) 1 << EGfxPipelineStage_ClosestHitExt;
+	if(stages & VK_SHADER_STAGE_ANY_HIT_BIT_KHR)             vis |= (U32) 1 << EGfxPipelineStage_AnyHitExt;
+	if(stages & VK_SHADER_STAGE_INTERSECTION_BIT_KHR)        vis |= (U32) 1 << EGfxPipelineStage_IntersectionExt;
+	if(stages & VK_SHADER_STAGE_MESH_BIT_EXT)                vis |= (U32) 1 << EGfxPipelineStage_MeshExt;
+	if(stages & VK_SHADER_STAGE_TASK_BIT_EXT)                vis |= (U32) 1 << EGfxPipelineStage_TaskExt;
+
+	return vis;
+}
 
 TListImpl(VkPipelineShaderStageCreateInfo);
 
@@ -201,7 +276,7 @@ Bool VK_WRAP_FUNC(Pipeline_getExecutables)(
 	for(U32 i = 0; i < execCount; ++i) {
 
 		PipelineExecutable *exec = &executables.ptrNonConst[i];
-		exec->stages = (U32) props[i].stages;
+		exec->stages = vkToGfxShaderStages(props[i].stages);
 		exec->subgroupSize = props[i].subgroupSize;
 
 		CharString name = CharString_createRefCStrConst(props[i].name);

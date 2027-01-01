@@ -113,62 +113,7 @@ static inline VkBlendFactor mapVkBlend(EBlend op) {
 	}
 }
 
-//Name of the SPIR-V entrypoint a stage binds, or "main" when the module can't be read.
-//vkCreateGraphicsPipelines requires pName to be a real OpEntryPoint, and the name the oiSH records isn't always
-// that name: a single entry module has its sole entrypoint renamed to "main", while a library keeps the HLSL names
-// and holds one OpEntryPoint per stage it carries.
-//So the entrypoint the oiSH names wins when the module has it, then the one whose execution model is this stage's,
-// and only a module with neither falls back to its first.
-
-static const C8 *VkGraphicsPipeline_spirvEntrypoint(Buffer spirv, CharString preferred, U32 executionModel) {
-
-	const U32 *words = (const U32*) spirv.ptr;
-	const U64 wordCount = Buffer_length(spirv) >> 2;
-
-	if(!words || wordCount <= 5 || words[0] != 0x07230203)
-		return "main";
-
-	const C8 *byModel = NULL;
-	const C8 *first = NULL;
-
-	for (U64 w = 5; w < wordCount; ) {
-
-		const U32 op = words[w] & 0xFFFF;
-		const U32 len = words[w] >> 16;
-
-		if(!len)
-			break;
-
-		//OpEntryPoint (opcode 15) is execution model, id, then the null terminated name.
-		//The name has to end inside the instruction, or a malformed module would be read past its end.
-
-		if (op == 15 && len >= 4 && w + len <= wordCount) {
-
-			const C8 *name = (const C8*) (words + w + 3);
-			const U64 maxLen = (U64) (len - 3) * sizeof(U32);
-			Bool terminated = false;
-
-			for(U64 i = 0; i < maxLen && !terminated; ++i)
-				terminated = !name[i];
-
-			if (terminated) {
-
-				if(CharString_equalsCStringSensitive(&preferred, name))
-					return name;
-
-				if(words[w + 1] == executionModel && !byModel)
-					byModel = name;
-
-				if(!first)
-					first = name;
-			}
-		}
-
-		w += len;
-	}
-
-	return byModel ? byModel : first ? first : "main";
-}
+const C8 *VkPipeline_spirvEntrypoint(Buffer spirv, CharString preferred, U32 executionModel);
 
 Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 	GraphicsDevice *device,
@@ -361,7 +306,7 @@ Bool VK_WRAP_FUNC(GraphicsDevice_createPipelineGraphics)(
 
 		const Buffer stageSpirv = buf->binaries[EGfxBinaryType_SPIRV];
 		pipeline->irBytes += (U32) Buffer_length(stageSpirv);        //Counted once the pipeline exists
-		const C8 *entryPoint = VkGraphicsPipeline_spirvEntrypoint(stageSpirv, entry->name, executionModel);
+		const C8 *entryPoint = VkPipeline_spirvEntrypoint(stageSpirv, entry->name, executionModel);
 
 		key = Pipeline_hash(key, &stage.stageType, sizeof(stage.stageType));
 		key = Pipeline_hash(key, stageSpirv.ptr, Buffer_length(stageSpirv));

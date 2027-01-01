@@ -58,6 +58,11 @@ void VK_WRAP_FUNC(UnifiedTexture_free)(TextureRef *textureRef) {
 			(utex.resource.flags & EGraphicsResourceFlag_InternalOwnsImages)
 		))
 			deviceExt->destroyImage(deviceExt->device, image->image, NULL);
+
+		image->image = VK_NULL_HANDLE;
+		image->lastLayout = 0;
+		image->lastStage = 0;
+		image->lastAccess = 0;
 	}
 }
 
@@ -219,6 +224,10 @@ Bool VK_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 		}
 	}
 
+	if((device->flags & EGraphicsDeviceFlags_IsDebug) && name && CharString_length(*name) && instanceExt->debugSetName)
+		if(!CharString_isNullTerminated(*name))
+			gotoIfError3(clean, CharString_createCopy(*name, alloc, &temp, e_rr));
+
 	for(U8 i = 0; i < texture->images; ++i) {
 
 		VkUnifiedTexture *managedImageExt = TextureRef_getImgExtT(textureRef, Vk, 0, i);
@@ -228,7 +237,7 @@ Bool VK_WRAP_FUNC(UnifiedTexture_create)(TextureRef *textureRef, const CharStrin
 			VkDebugUtilsObjectNameInfoEXT debugName = (VkDebugUtilsObjectNameInfoEXT) {
 				.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
 				.objectType = VK_OBJECT_TYPE_IMAGE,
-				.pObjectName = name->ptr,
+				.pObjectName = temp.ptr ? temp.ptr : name->ptr,
 				.objectHandle =  (U64) managedImageExt->image
 			};
 

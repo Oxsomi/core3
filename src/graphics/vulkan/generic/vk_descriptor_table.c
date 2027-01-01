@@ -36,7 +36,7 @@
 #include "platforms/logx.h"
 #include "types/base/constants.h"
 
-void VkDescriptor_loseRef(RefPtr *resource, TextureDescriptorRange texture, EGfxRegisterType registerType) {
+void VkDescriptor_loseRef(RefPtr *resource, U8 imageId, U32 viewId) {
 
 	Bool s_uccess = true;
 
@@ -44,7 +44,7 @@ void VkDescriptor_loseRef(RefPtr *resource, TextureDescriptorRange texture, EGfx
 		return;
 
 	UnifiedTexture tex = TextureRef_getUnifiedTexture(resource, NULL);
-	VkUnifiedTexture *texExt = TextureRef_getImgExtT(resource, Vk, 0, texture.imageId);
+	VkUnifiedTexture *texExt = TextureRef_getImgExtT(resource, Vk, 0, imageId);
 
 	SpinLock *lock = &texExt->lock;
 	ELockAcquire acq = SpinLock_lock(lock, 1 * SECOND);
@@ -55,26 +55,15 @@ void VkDescriptor_loseRef(RefPtr *resource, TextureDescriptorRange texture, EGfx
 
 	VkGraphicsDevice *deviceExt = GraphicsDevice_ext(GraphicsDeviceRef_ptr(tex.resource.device), Vk);
 
-	const VkImageViewType viewType = VkRegisterType_viewType(registerType);
+	if(viewId < texExt->views.length && texExt->views.ptr[viewId].view) {
 
-	U64 dat = 0;
-	Buffer_memcpy(Buffer_createRef(&dat, sizeof(dat)), Buffer_createRefConst(&texture, sizeof(texture)));
+		U64 refCnt = --texExt->views.ptrNonConst[viewId].refCount;
 
-	for (U64 viewId = 0; viewId < texExt->views.length; ++viewId)
-		if (
-			texExt->views.ptr[viewId].view && texExt->views.ptr[viewId].textureDescU64 == dat &&
-			texExt->views.ptr[viewId].viewType == viewType
-		) {
-
-			U64 refCnt = --texExt->views.ptrNonConst[viewId].refCount;
-
-			if (!refCnt) {
-				deviceExt->destroyImageView(deviceExt->device, texExt->views.ptr[viewId].view, NULL);
-				texExt->views.ptrNonConst[viewId].view = NULL;        //Can't pop it, others might reference beyond this
-			}
-
-			break;
+		if(!refCnt) {
+			deviceExt->destroyImageView(deviceExt->device, texExt->views.ptr[viewId].view, NULL);
+			texExt->views.ptrNonConst[viewId].view = NULL;        //Can't pop it, others might reference beyond this
 		}
+	}
 
 clean:
 
@@ -86,6 +75,12 @@ clean:
 
 void VkDescriptorTable_loseRef(DescriptorTable *table, U64 i, U64 j) {
 
+	VkDescriptorTable *tableExt = DescriptorTable_ext(table, Vk);
+	const U32 oldLoc = tableExt->ranges.ptr[i].views.ptr[j];
+
+	if(!oldLoc)
+		return;
+
 	DescriptorLayout *layout = DescriptorLayoutRef_ptr(table->layout);
 
 	DescriptorBinding layoutBind = layout->info.bindings.ptr[i];
@@ -93,16 +88,16 @@ void VkDescriptorTable_loseRef(DescriptorTable *table, U64 i, U64 j) {
 
 	EGfxRegisterType type = layoutBind.registerType & EGfxRegisterType_TypeMask;
 
-	//Clean up the views
+	//Clean up the views by stored viewId (oldLoc - 1), since the table holds unnormalized ranges.
 
 	if(type >= EGfxRegisterType_TextureStart && type < EGfxRegisterType_TextureEnd) {
 
 		if(layoutBind.count > 1)
 			VkDescriptor_loseRef(
-				tableBind.multiple.resources.ptr[j], tableBind.multiple.textures.ptr[j], layoutBind.registerType
+				tableBind.multiple.resources.ptr[j], tableBind.multiple.textures.ptr[j].imageId, oldLoc - 1
 			);
 
-		else VkDescriptor_loseRef(tableBind.single.resource, tableBind.single.texture, layoutBind.registerType);
+		else VkDescriptor_loseRef(tableBind.single.resource, tableBind.single.texture.imageId, oldLoc - 1);
 	}
 }
 
@@ -535,12 +530,11 @@ Bool VK_WRAP_FUNC(DescriptorTable_setDescriptors)(
 
 			allocatedNewViews = false;        //Success, no need to free the views
 
-			//Stored as viewId + 1: the value is only used as a "was set" flag
-			//(free re-derives the view from the texture descriptor), but viewId 0 is valid
-			//(first view of a texture), so 0 is reserved to mean "never set".
+			//Stored as viewId + 1 so VkDescriptorTable_loseRef releases the exact cached view index
+			// on overwrite/free; viewId 0 is valid, so 0 is reserved to mean "never set".
 
 			for(U64 i = 0; i < darr->length; ++i)
-				tableExt->ranges.ptr[bindId].views.ptrNonConst[arrayId + i] = newViews[i] + 1;
+				tableExt->ranges.ptr[bindId].views.ptrNonConst[arrayId + i] = darr->ptr[i].resource ? newViews[i] + 1 : 0;
 
 			break;
 		}

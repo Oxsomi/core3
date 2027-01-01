@@ -526,6 +526,76 @@ extern "C" void Test_graphicsShaderPipelineIsa(oxc::c::Test *t, oxc::c::Graphics
 
 	gfx::Pipeline pipeline(oxc::RefPtr<c::Pipeline>::adopt(pipelineRaw));
 
+	//Compute shader with non-"main" SPIR-V OpEntryPoint ("mainSingle") created with entryName == NULL.
+
+	{
+		using namespace oxc::c;
+
+		gfxtest::OwnedSHFile copyShader(alloc);
+
+		if(gfxtest::loadFile(t, "//OxC3_graphics/shaders/image_copy.oiSH", copyShader.list)) {
+			const CharString defPair[2] = {
+				CharString_createRefCStrConst("TEXEL"), CharString_createRefCStrConst("U32x4")
+			};
+
+			const CharString uniPair[2] = {
+				CharString_createRefCStrConst("ROTATE"), CharString_createRefCStrConst("false")
+			};
+
+			ListCharString defs{}, unis{};
+			ListCharString_createRefConst(defPair, 2, &defs, NULL);
+			ListCharString_createRefConst(uniPair, 2, &unis, NULL);
+
+			const CharString mainSingle = CharString_createRefCStrConst("mainSingle");
+			const U32 copyEntryId = GraphicsDeviceRef_getFirstShaderEntry(
+				(GraphicsDeviceRef*) dev.handle(), &copyShader.list, &mainSingle,
+				&defs, &unis, ESHExtension_None, ESHExtension_None
+			);
+
+			if(Test_assert(t, "nonMainCopyEntry", copyEntryId != U32_MAX)) {
+				gfxtest::OwnedLayoutInfo info(alloc), pushInfo(alloc);
+				DescriptorBinding pushConst{};
+				gfx::DescriptorLayout descLay, pushLay;
+				gfx::PipelineLayout copyLayout;
+
+				const Bool layoutOk =
+					dev.detectLayout(
+						copyShader.list, copyEntryId, info.list, nullptr, &pushConst, {}, &pushInfo.list,
+						EDescriptorLayoutFlags_None,
+						(EDetectDescriptorLayoutFlags) (
+							EDetectDescriptorLayoutFlags_AssumePushDescriptors |
+							EDetectDescriptorLayoutFlags_AssumePushConstants
+						),
+						e_rr
+					) &&
+					(!info.list.bindings.length || dev.createDescriptorLayout(info.list, "NonMainDesc", descLay, e_rr)) &&
+					(
+						!pushInfo.list.bindings.length ||
+						dev.createDescriptorLayout(pushInfo.list, "NonMainPush", pushLay, e_rr)
+					) &&
+					dev.createPipelineLayout(
+						{
+							.bindings = descLay.handle(),
+							.pushDescriptors = pushLay.handle(),
+							.pushConstants = pushConst
+						},
+						"NonMainPl", copyLayout, e_rr
+					);
+
+				if(Test_assert(t, "nonMainCopyLayout", layoutOk)) {
+					const CharString copyName = CharString_createRefCStrConst("Non-main compute");
+					PipelineRef *copyPipeRaw = NULL;
+
+					if(Test_assert(t, "createComputeNullEntryName", GraphicsDeviceRef_createPipelineCompute(
+						(GraphicsDeviceRef*) dev.handle(), &copyShader.list, &copyName, copyEntryId, NULL,
+						EPipelineFlags_None, copyLayout.handle(), &copyPipeRaw, e_rr
+					)))
+						gfx::Pipeline copyPipe(oxc::RefPtr<Pipeline>::adopt(copyPipeRaw));
+				}
+			}
+		}
+	}
+
 	if (!(dev.info().capabilities.flags.features2 & c::EGraphicsFeatures2_PipelineExecutableInfo)) {
 		c::Test_print(t, "Device exposes no pipeline introspection, so only the pipeline itself was covered");
 		return;
@@ -548,6 +618,7 @@ extern "C" void Test_graphicsShaderPipelineIsa(oxc::c::Test *t, oxc::c::Graphics
 		const c::PipelineExecutable exec = execs.list.ptr[i];
 
 		Test_assert(t, "executableNamed", c::CharString_length(exec.name) != 0);
+		Test_assert(t, "executableStages", exec.stages == ((c::U32) 1 << (c::U32) c::EGfxPipelineStage_Compute));
 
 		const c::U64 len = c::CharString_length(exec.disassembly);
 

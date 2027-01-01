@@ -312,7 +312,140 @@ extern "C" void Test_graphicsVirtualSwapchain(oxc::c::Test *t, oxc::c::GraphicsD
 					Test_assert(t, "submitRender", submitted && rendered.count == 1);
 					Test_assert(t, "renderCurrentImage", !rendered.mismatches && rendered.first == expected);
 				}
+
+				//Resizing a virtual swapchain replaces its underlying images; the new images must start with clean
+				// layout tracking so the first clear/render after resize succeeds without validation errors.
+
+				const I32x2 resized = I32x2_create2(32, 32);
+				window->size = resized;
+
+				if(Test_assert(t, "virtualResize", SwapchainRef_resize(swapchain.handle(), e_rr))) {
+					const UnifiedTexture resizedTex = TextureRef_getUnifiedTexture(swapchain.handle(), NULL);
+					Test_assert(t, "virtualResizedDims", resizedTex.width == 32 && resizedTex.height == 32);
+
+					AttachmentInfo color = { .image = swapchain.handle(), .load = ELoadAttachmentType_Clear };
+					color.color.colorf[1] = 1;
+					color.color.colorf[3] = 1;
+
+					Test_assert(t, "beginResized", commandList.begin(true, e_rr));
+
+					{
+						gfx::CommandScope scope = commandList.scope({}, 1, {}, e_rr);
+						CommandRender render = scope.render(I32x2_zero, resized, { color }, NULL, e_rr);
+						Test_assert(t, "renderResized", (Bool) render);
+					}
+
+					PullResult afterResize = {};
+
+					const Bool resizedOk =
+						commandList.end(e_rr) &&
+						TextureRef_pullRegion(swapchain.handle(), 0, 0, 0, 0, 0, 0, 0, onPulled, &afterResize, e_rr) &&
+						dev.submit({ &commandList }, { &swapchain }, 0, 0, e_rr) && dev.wait(e_rr);
+
+					Test_assert(t, "submitResized", resizedOk && afterResize.count == 1);
+					Test_assert(t, "resizedPixelGreen", !afterResize.mismatches && afterResize.first == 0xFF00FF00u);
+				}
 			}
+		}
+
+		//Non-null-terminated debug names must be copied safely when setting Vulkan debug object names.
+
+		{
+			using namespace oxc::c;
+
+			oxc::Buffer rawName(*dev.alloc());
+
+			if(Test_assert(t, "rawNameAlloc", rawName.createUninitializedBytes(4, e_rr))) {
+				rawName.handle().ptrNonConst[0] = 'n';
+				rawName.handle().ptrNonConst[1] = 'o';
+				rawName.handle().ptrNonConst[2] = '0';
+				rawName.handle().ptrNonConst[3] = '!';
+
+				const CharString slice = CharString_createRefSizedConst(
+					(const C8*) rawName.handle().ptr, 4, false
+				);
+
+				SamplerRef *samp = NULL;
+				DescriptorHeapRef *dheap = NULL;
+				DeviceBufferRef *dbuf = NULL;
+				RenderTextureRef *rtex = NULL;
+
+				const SamplerInfo sinfo = { .filter = ESamplerFilterMode_Nearest };
+				const DescriptorHeapInfo hinfo = { .maxBuffersRW = 1, .maxDescriptorTables = 1 };
+
+				Test_assert(t, "nonNulSampler", GraphicsDeviceRef_createSampler(
+					deviceRef, sinfo, true, NULL, &slice, &samp, e_rr
+				));
+
+				Test_assert(t, "nonNulHeap", GraphicsDeviceRef_createDescriptorHeap(
+					deviceRef, &hinfo, &slice, &dheap, e_rr
+				));
+
+				Test_assert(t, "nonNulBuffer", GraphicsDeviceRef_createBuffer(
+					deviceRef, EDeviceBufferUsage_None, EGraphicsResourceFlag_None, NULL, &slice, 64, &dbuf, e_rr
+				));
+
+				Test_assert(t, "nonNulRenderTex", GraphicsDeviceRef_createRenderTexture(
+					deviceRef, ETextureType_2D, 4, 4, 1, ETextureFormatId_RGBA8, EGraphicsResourceFlag_None,
+					EMSAASamples_Off, NULL, &slice, &rtex, e_rr
+				));
+
+				RefPtr_dec((c::RefPtr**) &samp);
+				RefPtr_dec((c::RefPtr**) &dheap);
+				RefPtr_dec((c::RefPtr**) &dbuf);
+				RefPtr_dec((c::RefPtr**) &rtex);
+			}
+		}
+
+		//Overwriting/unsetting a texture descriptor with unnormalized range (mipCount == 0, arrayCount == 0)
+		// must release the cached view via stored viewId rather than leaking it on table destruction.
+
+		{
+			using namespace oxc::c;
+
+			DescriptorLayoutInfo texLayInfo{};
+			const DescriptorBinding texBind = {
+				.registerType = EGfxRegisterType_Texture2D,
+				.count = 1,
+				.binding = { .space = 0, .binding = 0 },
+				.visibility = U32_MAX
+			};
+
+			const CharString texBindName = CharString_createRefCStrConst("_unnormTex");
+			gfx::DescriptorLayout texLay;
+			gfx::DescriptorHeap texHeap;
+			gfx::DescriptorTable texTable;
+			gfx::RenderTexture texA, texB;
+
+			const DescriptorHeapInfo texHeapInfo = { .maxTextures = 2, .maxDescriptorTables = 1 };
+
+			if (
+				ListDescriptorBinding_pushBack(&texLayInfo.bindings, texBind, dev.alloc(), e_rr) &&
+				ListCharString_pushBack(&texLayInfo.bindingNames, texBindName, dev.alloc(), e_rr) &&
+				Test_assert(t, "unnormTexLay", dev.createDescriptorLayout(texLayInfo, "UnnormTexLay", texLay, e_rr)) &&
+				Test_assert(t, "unnormTexHeap", dev.createDescriptorHeap(texHeapInfo, "UnnormTexHeap", texHeap, e_rr)) &&
+				Test_assert(t, "unnormTexTable", texHeap.createTable(
+					texLay, "UnnormTexTable", texTable, EDescriptorTableFlags_None, e_rr
+				)) &&
+				Test_assert(t, "unnormTexA", dev.createRenderTexture(
+					4, 4, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderRead, "UnnormA", texA,
+					EMSAASamples_Off, nullptr, e_rr
+				)) &&
+				Test_assert(t, "unnormTexB", dev.createRenderTexture(
+					4, 4, ETextureFormatId_RGBA8, EGraphicsResourceFlag_ShaderRead, "UnnormB", texB,
+					EMSAASamples_Off, nullptr, e_rr
+				))
+			) {
+				gfxtest::TableGuard texGuard{ { &texTable } };
+				const Descriptor descA = Descriptor_texture(texA.handle(), 0, 0, 0, 0, 0, 0);
+				const Descriptor descB = Descriptor_texture(texB.handle(), 0, 0, 0, 0, 0, 0);
+
+				Test_assert(t, "unnormSetA", texTable.setByName("_unnormTex", descA, 0, false, e_rr));
+				Test_assert(t, "unnormOverwriteB", texTable.setByName("_unnormTex", descB, 0, false, e_rr));
+				Test_assert(t, "unnormClear", texTable.unsetByName("_unnormTex", 0, 1, e_rr));
+			}
+
+			DescriptorLayoutInfo_free(&texLayInfo, dev.alloc());
 		}
 
 		//Before the window, since the swapchain holds a WEAK reference to it.

@@ -414,6 +414,19 @@ Bool VK_WRAP_FUNC(GraphicsDeviceRef_createSwapchain)(GraphicsDeviceRef *deviceRe
 		));
 	}
 
+	//Destroy cached image views from the previous swapchain before replacing the underlying VkImages.
+
+	for(U8 i = 0; i < swapchain->base.images; ++i) {
+		VkUnifiedTexture *prevImage = TextureRef_getImgExtT(swapchainRef, Vk, 0, i);
+
+		for(U64 j = 0; j < prevImage->views.length; ++j)
+			if(prevImage->views.ptr[j].view)
+				deviceExt->destroyImageView(deviceExt->device, prevImage->views.ptr[j].view, NULL);
+
+		ListVkImageViewMapping_free(&prevImage->views, alloc);
+		prevImage->image = VK_NULL_HANDLE;
+	}
+
 	swapchain->base.images = (U8) imageCount;
 
 	//Only recreate semaphores once.
