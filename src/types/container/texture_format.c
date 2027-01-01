@@ -82,6 +82,9 @@ const C8 *ETextureFormatId_name[ETextureFormatId_Count] = {
 
 void ETextureFormatId_encode(U8 *dst, ETextureFormatId id, const F32 *src, U8 srcCount) {
 
+	if(!dst || !ETextureFormatId_canCodec(id) || (srcCount && !src))
+		return;
+
 	if(id == ETextureFormatId_BGR10A2 || id == ETextureFormatId_RGB9E5) {
 
 		F32 channels[4] = { 0 };
@@ -189,6 +192,15 @@ void ETextureFormatId_encode(U8 *dst, ETextureFormatId id, const F32 *src, U8 sr
 }
 
 void ETextureFormatId_decode(const U8 *src, ETextureFormatId id, F32 *dst, U8 dstCount) {
+
+	if(!dst)
+		return;
+
+	if(!src || !ETextureFormatId_canCodec(id)) {
+		for(U8 i = 0; i < dstCount; ++i)
+			dst[i] = 0;
+		return;
+	}
 
 	if(id == ETextureFormatId_BGR10A2 || id == ETextureFormatId_RGB9E5) {
 

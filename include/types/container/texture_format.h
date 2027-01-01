@@ -796,7 +796,7 @@ static inline ETextureFormatId DXFormat_toTextureFormatId(DXFormat format) {
 
 static inline Bool ETextureFormatId_canCodec(ETextureFormatId id) {
 
-	if(!id || id >= ETextureFormatId_Count)
+	if(!id || (U64) id >= ETextureFormatId_Count)
 		return false;
 
 	const ETextureFormat f = ETextureFormatId_unpack[id];
@@ -812,6 +812,10 @@ static inline Bool ETextureFormatId_canCodec(ETextureFormatId id) {
 // per block and not per texel.
 
 static inline U8 ETextureFormatId_texelBytes(ETextureFormatId id) {
+
+	if(!ETextureFormatId_canCodec(id))
+		return 0;
+
 	return (U8) (ETextureFormat_getBits(ETextureFormatId_unpack[id]) >> 3);
 }
 
@@ -867,6 +871,10 @@ static const U8 ETextureFormatId_toDXFormatArr[ETextureFormatId_Count] = {
 };
 
 static inline DXFormat ETextureFormatId_toDXFormat(ETextureFormatId format) {
+
+	if((U64) format >= ETextureFormatId_Count)
+		return 0;
+
 	return ETextureFormatId_toDXFormatArr[format];
 }
 

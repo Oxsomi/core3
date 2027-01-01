@@ -378,4 +378,49 @@ void Test_textureCodec(Test *t) {
 
 		Test_assert(t, "special codec alpha", decoded[3] == (i == 2 ? 0 : 1));
 	}
+
+	//Invalid, compressed, and out-of-range formats plus NULL pointers must be safe no-ops / zero outputs.
+	Test_assert(t, "toDXFormat OOB is 0",
+		!ETextureFormatId_toDXFormat(ETextureFormatId_Count) && !ETextureFormatId_toDXFormat((ETextureFormatId) -1)
+	);
+
+	Test_assert(t, "texelBytes guards invalid and compressed",
+		!ETextureFormatId_texelBytes(ETextureFormatId_Undefined) &&
+		!ETextureFormatId_texelBytes(ETextureFormatId_BC7) &&
+		!ETextureFormatId_texelBytes(ETextureFormatId_Count) &&
+		!ETextureFormatId_texelBytes((ETextureFormatId) -1) &&
+		ETextureFormatId_texelBytes(ETextureFormatId_RGBA8) == 4
+	);
+
+	const ETextureFormatId badIds[] = {
+		ETextureFormatId_Undefined, ETextureFormatId_BC4, ETextureFormatId_BC7,
+		ETextureFormatId_Count, (ETextureFormatId) -1
+	};
+
+	U8 sentinel[16];
+
+	for(U8 i = 0; i < 16; ++i)
+		sentinel[i] = 0xA5;
+
+	const F32 vals[4] = { 1, 2, 3, 4 };
+	ETextureFormatId_encode(NULL, ETextureFormatId_RGBA8, vals, 4);
+	ETextureFormatId_encode(sentinel, ETextureFormatId_RGBA8, NULL, 4);
+	ETextureFormatId_decode(sentinel, ETextureFormatId_RGBA8, NULL, 4);
+
+	Bool untouched = true, zeroed = true;
+
+	for(U8 b = 0; b < sizeof(badIds) / sizeof(badIds[0]); ++b) {
+		ETextureFormatId_encode(sentinel, badIds[b], vals, 4);
+		F32 out[4] = { 9, 9, 9, 9 };
+		ETextureFormatId_decode(sentinel, badIds[b], out, 4);
+		zeroed &= !out[0] && !out[1] && !out[2] && !out[3];
+	}
+
+	for(U8 i = 0; i < 16; ++i)
+		untouched &= sentinel[i] == 0xA5;
+
+	F32 nullOut[4] = { 5, 5, 5, 5 };
+	ETextureFormatId_decode(NULL, ETextureFormatId_RGBA8, nullOut, 4);
+	zeroed &= !nullOut[0] && !nullOut[1] && !nullOut[2] && !nullOut[3];
+	Test_assert(t, "invalid codec calls safe", untouched && zeroed);
 }
