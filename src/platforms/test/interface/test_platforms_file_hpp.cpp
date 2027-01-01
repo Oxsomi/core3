@@ -86,6 +86,46 @@ extern "C" void Test_fileHandleHpp(oxc::c::Test *t) {
 		handle.release();
 	}
 
+	//File_read must also reject out-of-bounds lengths before allocating.
+
+	{
+		Error fileReadErr = Error_none();
+		oxc::Buffer oobBuf(alloc);
+
+		Test_assert(
+			t, "fileReadHugeLenOutOfBounds",
+			!file::read(loc, types, oobBuf, 0, U64_MAX / 2, 0, &fileReadErr) &&
+			fileReadErr.genericError == EGenericError_OutOfBounds && !Buffer_length(oobBuf.handle())
+		);
+	}
+
+	//Extending a ReadWrite file via FileHandleRef_write updates cached fileSize so read-back works immediately.
+
+	const StringView rwLoc("platform_test_hpp_rw_grow.bin");
+	(void) file::remove(rwLoc, &alloc, nullptr, 1 * SECOND);
+
+	if(Test_assert(t, "openReadWriteGrow", oxc::FileHandle::open(rwLoc, types, handle, EFileOpenType_ReadWrite, true, e_rr))) {
+
+		oxc::Buffer grown(alloc);
+		Error ovfErr = Error_none();
+
+		Test_assert(t, "writeGrowsHandle", handle.write(Buffer_createRefConst(payload, length), 0, 0, e_rr));
+		Test_assert(t, "cachedSizeUpdated", FileHandle_fileSize(handle.data()) == length);
+		Test_assert(t, "readBackAfterGrow", handle.read(grown, 0, length, e_rr) && Buffer_eq(
+			grown.handle(), Buffer_createRefConst(payload, length)
+		));
+
+		Test_assert(
+			t, "writeMaxOffsetRefused",
+			!handle.write(Buffer_createRefConst(payload, 1), U64_MAX, 1, &ovfErr) &&
+			ovfErr.genericError == EGenericError_OutOfBounds
+		);
+
+		handle.release();
+	}
+
+	(void) file::remove(rwLoc, &alloc, nullptr, 1 * SECOND);
+
 	c::Error refusedErr = c::Error_none();
 
 	Test_assert(

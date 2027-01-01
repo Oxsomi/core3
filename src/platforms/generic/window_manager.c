@@ -381,8 +381,11 @@ Bool WindowManager_createWindow(
 
 		w->flags |= EWindowFlags_IsActive;
 
-		if(w->callbacks.onCreate)
-			gotoIfError3(clean, w->callbacks.onCreate(w, e_rr));
+		if(w->callbacks.onCreate && !w->callbacks.onCreate(w, e_rr)) {
+			w->callbacks.onDestroy = NULL;        //onCreate failed, so don't fire onDestroy during rollback.
+			s_uccess = false;
+			goto clean;
+		}
 
 		w->flags |= EWindowFlags_IsFinalized;
 
@@ -453,7 +456,7 @@ Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_
 			const Ns now = Time_now();
 
 			if (w->callbacks.onUpdate) {
-				const F64 dt = w->lastUpdate ? (now - w->lastUpdate) / (F64) SECOND : 0;
+				const F64 dt = w->lastUpdate ? (F64) (now - w->lastUpdate) / (F64) SECOND : 0;
 				w->callbacks.onUpdate(w, dt);
 			}
 
@@ -490,7 +493,7 @@ Bool WindowManager_step(WindowManager *manager, Window *forcingUpdate, Error *e_
 	const Ns now = Time_now();
 
 	if(manager->callbacks.onUpdate) {
-		const F64 dt = manager->lastUpdate ? (now - manager->lastUpdate) / (F64) SECOND : 0;
+		const F64 dt = manager->lastUpdate ? (F64) (now - manager->lastUpdate) / (F64) SECOND : 0;
 		manager->callbacks.onUpdate(manager, dt);
 	}
 
@@ -571,6 +574,11 @@ Bool WindowManager_adaptSizes(I32x2 *sizep, I32x2 *minSizep, I32x2 *maxSizep, Er
 	if(I32x2_any(I32x2_gt(maxSize, I32x2_xx2(16384))) || I32x2_any(I32x2_lt(maxSize, I32x2_zero)))
 		retError(clean, Error_invalidParameter(
 			4, 0, "WindowManager_adaptSizes()::*maxSizep should be >=0 && <16384"
+		));
+
+	if(I32x2_any(I32x2_lt(maxSize, minSize)))
+		retError(clean, Error_invalidParameter(
+			4, 1, "WindowManager_adaptSizes()::*maxSizep should be >= *minSizep"
 		));
 
 	*minSizep = minSize;

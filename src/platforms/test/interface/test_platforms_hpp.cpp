@@ -689,4 +689,33 @@ extern "C" void Test_platformsWindowDeviceHpp(oxc::c::Test *t) {
 		Test_windowDevice(w, &device, false);
 		Test_assert(t, "device removed", received[i]->removed == &device);
 	}
+
+	//Virtual onCreate failure must not fire onDestroy, and maxSize < minSize must be rejected.
+
+	struct FailingApp {
+		Bool destroyed = false;
+		Bool onCreate(win::Window, Error *e_rr) {
+			if(e_rr) *e_rr = Error_invalidOperation(0, "simulated onCreate failure");
+			return false;
+		}
+		void onDestroy(win::Window) { destroyed = true; }
+	} failApp{};
+
+	Error winErr = Error_none();
+
+	Test_assert(
+		t, "virtual onCreate failure suppresses onDestroy",
+		!manager.createWindow(failApp, size, "fail create", 0, &winErr, EWindowType_Virtual) && !failApp.destroyed
+	);
+
+	winErr = Error_none();
+
+	Test_assert(
+		t, "maxSize smaller than minSize refused",
+		!manager.createWindow(
+			plain, I32x2_create2(800, 600), "bad bounds", sizeof(DeviceApp), &winErr,
+			EWindowType_Virtual, EWindowFormat_RGBA8, EWindowHint_None,
+			I32x2_zero, I32x2_create2(800, 600), I32x2_create2(640, 480)
+		) && winErr.genericError == EGenericError_InvalidParameter
+	);
 }

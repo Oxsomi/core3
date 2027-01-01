@@ -635,8 +635,20 @@ Bool FileHandleRef_write(FileHandleRef *handleRef, U64 offset, U64 length, const
 	if(length > Buffer_length(*buf))
 		retError(clean, Error_outOfBounds(2, length, bufl, "FileHandleRef_write() length exceeds buffer size"));
 
-	if(length)
+	const U64 maxFileSize = U64_MAX >> 2;
+
+	if(offset > maxFileSize || length > maxFileSize - offset)
+		retError(clean, Error_outOfBounds(1, offset, maxFileSize, "FileHandleRef_write() write exceeds max file size"));
+
+	if(length) {
+
 		gotoIfError3(clean, FileHandle_writePhysical(handle, offset, length, buf, e_rr));
+
+		const U64 newEnd = offset + length;
+
+		if(newEnd > FileHandle_fileSize(handle))
+			handle->fileSizeType = FileHandle_makeFileSizeType(newEnd, FileHandle_fileType(handle));
+	}
 
 clean:
 	return s_uccess;
@@ -776,6 +788,9 @@ Bool File_read(
 			retError(clean, Error_invalidOperation(0, "File_read() offset out of bounds"));
 
 		U64 size = !len ? fileSize - off : len;
+
+		if(size > fileSize - off)
+			retError(clean, Error_outOfBounds(3, size, fileSize - off, "File_read() length out of bounds"));
 
 		gotoIfError3(clean, Buffer_createUninitializedBytes(size, ptrType->alloc, output, e_rr));
 		allocate = true;
@@ -938,6 +953,7 @@ Bool File_readVirtualInternal(void *outputGeneric, const CharString *loc, const 
 	Buffer *output = (Buffer*) outputGeneric;
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	CharString subPath  = CharString_createNull();
 	const VirtualSection *section = NULL;
@@ -974,6 +990,7 @@ Bool File_readVirtualInternal(void *outputGeneric, const CharString *loc, const 
 
 		U64 fileSize = CAFile_fileSize(caFile, handle);
 		gotoIfError3(clean, Buffer_createUninitializedBytes(fileSize, alloc, output, e_rr));
+		allocated = true;
 
 		OxStream *stream = RefPtr_data(streamRef, OxStream);
 
@@ -998,6 +1015,9 @@ Bool File_readVirtualInternal(void *outputGeneric, const CharString *loc, const 
 	}
 
 clean:
+
+	if(!s_uccess && allocated)
+		Buffer_free(output, alloc);
 
 	RefPtr_dec(&streamRef);
 
