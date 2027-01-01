@@ -328,7 +328,7 @@ Bool MemoryStream_move(MemoryStreamRef **streamRef, Buffer *output, Error *e_rr)
 	Bool s_uccess = true;
 
 	if (
-		!streamRef || !*streamRef || !(*streamRef)->refPtrType ||
+		!streamRef || !*streamRef ||
 		(*streamRef)->refPtrType->typeId != (TypeId) EContainerTypeId_Stream
 	)
 		retError(clean, Error_nullPointer(0, "MemoryStream_move()::streamRef is required"));
