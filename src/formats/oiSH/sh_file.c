@@ -97,16 +97,18 @@ Bool SHFile_create(
 ) {
 
 	Bool s_uccess = true;
+	Bool allocated = false;
 
 	if (!shFile)
 		retError(clean, Error_nullPointer(0, "SHFile_create()::shFile is required"));
 
-	if(shFile->entries.ptr)
+	if(shFile->entries.ptr || shFile->binaries.ptr || shFile->includes.ptr)
 		retError(clean, Error_invalidOperation(0, "SHFile_create()::shFile isn't empty, might indicate memleak"));
 
 	if(flags & ESHSettingsFlags_Invalid)
 		retError(clean, Error_invalidParameter(0, 3, "SHFile_create()::flags contained unsupported flag"));
 
+	allocated = true;
 	gotoIfError3(clean, ListSHEntry_reserve(&shFile->entries, 8, alloc, e_rr));
 	gotoIfError3(clean, ListSHBinaryInfo_reserve(&shFile->binaries, 4, alloc, e_rr));
 	gotoIfError3(clean, ListSHInclude_reserve(&shFile->includes, 16, alloc, e_rr));
@@ -116,6 +118,10 @@ Bool SHFile_create(
 	shFile->sourceHash = sourceHash;
 
 clean:
+
+	if(!s_uccess && allocated)
+		SHFile_free(shFile, alloc);
+
 	return s_uccess;
 }
 
@@ -144,7 +150,7 @@ Bool SHFile_isComplete(const SHFile *shFile) {
 
 void SHFile_free(SHFile *shFile, const Allocator *alloc) {
 
-	if(!shFile || !shFile->entries.ptr)
+	if(!shFile)
 		return;
 
 	for(U64 i = 0; i < shFile->entries.length; ++i) {
@@ -442,15 +448,33 @@ static inline Bool SHValue_stringifyWithFlavor(
 ) {
 
 	Bool s_uccess = true;
+	Bool owned = false;
 
 	if (!val || CharString_length(*val))
 		retError(clean, Error_invalidState(0, "SHValue_stringify()::val is required but should be empty"));
 
+	if(ETypeId_isObject(typeId))
+		retError(clean, Error_invalidParameter(1, 0, "SHValue_stringify()::typeId cannot be an object"));
+
+	const EDataType type = ETypeId_getDataType(typeId);
+	const EDataTypeStride stride = ETypeId_getDataTypeStride(typeId);
+
+	if (
+		(type != EDataType_Bool && type != EDataType_UInt && type != EDataType_Int && type != EDataType_Float) ||
+		(type == EDataType_Float && stride == EDataTypeStride_8)
+	)
+		retError(clean, Error_invalidParameter(1, 0, "SHValue_stringify()::typeId is invalid"));
+
+	owned = true;
 	U64 counter = 0;
 	U8 localCounter = 0;
 	gotoIfError3(clean, SHValue_stringifyOne(value, typeId, &counter, &localCounter, flavor, flags, alloc, val, e_rr));
 
 clean:
+
+	if(!s_uccess && owned)
+		CharString_free(val, alloc);
+
 	return s_uccess;
 }
 
@@ -573,10 +597,13 @@ Bool SHValue_parse(CharString str, TypeId typeId, SHValue *value, Error *e_rr) {
 					finite = EFloatType_isFinite(EFloatType_F32, value->vu32[0]);
 					break;
 
-				default:
+				case EDataTypeStride_64:
 					value->vf64[0] = v;
 					finite = EFloatType_isFinite(EFloatType_F64, value->vu64[0]);
 					break;
+
+				default:
+					retError(clean, Error_invalidParameter(1, 0, "SHValue_parse()::8-bit float typeId is invalid"));
 			}
 
 			if(!finite)
@@ -598,8 +625,10 @@ Bool SHValue_equals(const SHValue *a, const SHValue *b, TypeId typeId) {
 	if(!a || !b)
 		return a == b;
 
-	if(ETypeId_getDataType(typeId) == EDataType_Bool)
-		return (a->vu8[0] & 1) == (b->vu8[0] & 1);
+	if(ETypeId_getDataType(typeId) == EDataType_Bool) {
+		const U64 mask = ((U64) 1 << ETypeId_getElements(typeId)) - 1;
+		return (a->vu64[0] & mask) == (b->vu64[0] & mask);
+	}
 
 	const U64 len = ETypeId_getBytes(typeId);
 	return Buffer_eq(Buffer_createRefConst(a, len), Buffer_createRefConst(b, len));

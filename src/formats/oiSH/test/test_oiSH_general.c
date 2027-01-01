@@ -21,6 +21,7 @@
 //formats/oiSH/test/test_oiSH_general.c
 
 #include "test_oiSH_shared.h"
+#include "types/base/allocator.h"
 #include "types/container/list_basic_types.h"
 #include "types/base/string_base.h"
 #include "types/base/string_read_helper.h"
@@ -28,6 +29,26 @@
 static inline Bool cmpstr(const C8 *a, const C8 *b) {
 	const CharString str = CharString_createRefCStrConst(a);
 	return CharString_equalsCStringSensitive(&str, b);
+}
+
+typedef struct SHFailAlloc { const Allocator *inner; U32 left; } SHFailAlloc;
+
+static Bool shBudgetAlloc(void *ptr, U64 len, Buffer *out, Error *e_rr) {
+	SHFailAlloc *a = (SHFailAlloc*) ptr;
+
+	if(!a->left) {
+		if(e_rr)
+			*e_rr = Error_outOfMemory(0, "budget");
+		return false;
+	}
+
+	--a->left;
+	return a->inner->alloc(a->inner->ptr, len, out, e_rr);
+}
+
+static void shBudgetFree(void *ptr, Buffer b) {
+	SHFailAlloc *a = (SHFailAlloc*) ptr;
+	a->inner->free(a->inner->ptr, b);
 }
 
 //Simple checks
@@ -56,6 +77,15 @@ void Test_SHFileCreateFree(Test *t) {
 	//Double-free must be a no-op
 	SHFile_free(&sh, t->alloc);
 	Test_assert(t, "double free safe", sh.entries.ptr == NULL);
+
+	for (U32 budget = 1; budget <= 2; ++budget) {
+		SHFailAlloc fa = { .inner = t->alloc, .left = budget };
+		const Allocator ba = { .ptr = &fa, .alloc = shBudgetAlloc, .free = shBudgetFree };
+		Test_assert(t, "create rolls back on OOM",
+			!SHFile_create(ESHSettingsFlags_None, OXC3_VERSION, 0, &ba, &sh, NULL) &&
+			!sh.entries.ptr && !sh.binaries.ptr && !sh.includes.ptr
+		);
+	}
 }
 
 void Test_SHFileCreateAlreadyAllocated(Test *t) {
@@ -547,4 +577,19 @@ void Test_SHValueParse(Test *t) {
 
 		CharString_free(&str, alloc);
 	}
+
+	//Bool vectors compare all packed bits; invalid TypeIds are refused cleanly.
+	SHValue ba = { .vu64 = { 0x5 } }, bb = { .vu64 = { 0x1 } }, bc = { .vu64 = { 0x3 } };
+	Test_assert(t, "B1x2 equals compares bit 1",
+		SHValue_equals(&ba, &bb, (TypeId) ETypeId_B1x2) && !SHValue_equals(&bb, &bc, (TypeId) ETypeId_B1x2)
+	);
+
+	CharString badStr = CharString_createNull();
+	const TypeId f8 = makeTypeId(LIBRARYID_DEFAULT, 0, 1, 1, EDataTypeStride_8, EDataType_Float);
+	Test_assert(t, "invalid TypeIds rejected",
+		!SHValue_stringify(&bb, (TypeId) ETypeId_Undefined, alloc, &badStr, NULL) &&
+		!SHValue_stringify(&bb, makeObjectId(LIBRARYID_DEFAULT, 0, 0), alloc, &badStr, NULL) &&
+		!SHValue_stringify(&bb, f8, alloc, &badStr, NULL) && !badStr.ptr &&
+		!SHValue_parse(CharString_createRefCStrConst("1.0"), f8, &ba, NULL)
+	);
 }
